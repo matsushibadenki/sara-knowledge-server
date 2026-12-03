@@ -9,6 +9,8 @@ const modelUrl = process.env.SARA_EVAL_OLLAMA_URL;
 const model = 'lfm3-omni:latest';
 const options = { temperature: 0, seed: 42, num_ctx: 2048, num_predict: 96 };
 const locales = ['ja', 'en', 'zh-CN'];
+const runControl = process.env.RUN_G2_LLM_CONTROL === '1';
+const rebuildIndex = process.env.RUN_G2_REINDEX === '1';
 
 async function ollama(path, body) {
   const response = await fetch(new URL(path, modelUrl), {
@@ -77,6 +79,53 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
     expect(malformed.response.status).toBe(400);
     const candidate = await request('/api/v1/search/hybrid?q=PostgreSQL&mode=candidate&as_of=2024-06-01', { headers });
     expect(candidate.response.status).toBe(400);
+
+
+    if (rebuildIndex) {
+      // Keep a pre-rebuild snapshot open so the concurrent rebuild cannot
+      // finish before the historical reads have actually been checked.
+      let rebuild;
+      const started = performance.now();
+      try {
+        await sql.begin('ISOLATION LEVEL REPEATABLE READ READ ONLY', async (snapshot) => {
+          await snapshot`SELECT count(*) FROM dataset.record_search_chunks`;
+          rebuild = sql`REINDEX TABLE CONCURRENTLY dataset.record_search_chunks`.then(
+            () => ({ ok: true }), (error) => ({ error }),
+          );
+          let phase;
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const [progress] = await sql`SELECT phase FROM pg_stat_progress_create_index
+              WHERE relid='dataset.record_search_chunks'::regclass AND command='REINDEX CONCURRENTLY'`;
+            if (progress?.phase === 'waiting for old snapshots') {
+              phase = progress.phase;
+              break;
+            }
+            await Bun.sleep(50);
+          }
+          expect(phase).toBe('waiting for old snapshots');
+          for (const q of ['PostgreSQL obsolete ingestion copy', 'SQLite obsolete ingestion copy']) {
+            const day = '2024-06-01';
+            const path = '/api/v1/search/hybrid?' + new URLSearchParams({ q, as_of: day, mode: 'confirmed', limit: '100' });
+            const result = await request(path, { headers });
+            expect(result.response.status).toBe(200);
+            expect(result.body.data.length).toBeGreaterThan(0);
+            for (const { id, source_id, source_revision } of result.body.data) {
+              const doc = corpus.get(id);
+              expect({ source_id, source_revision }).toEqual({ source_id: doc.source, source_revision: 1 });
+              expect(!doc.state && doc.from <= day && (!doc.until || day < doc.until)).toBe(true);
+            }
+            const denied = await request(path, { headers: restricted });
+            expect(denied.response.status).toBe(403);
+            expect(denied.body.data).toBeNull();
+          }
+        });
+      } finally {
+        const outcome = await rebuild;
+        if (outcome?.error) throw outcome.error;
+      }
+      console.log(JSON.stringify({ reindex: { concurrent: true, observed_phase: 'waiting for old snapshots',
+        eligible_lookups: 2, denied_lookups: 2, forbidden_results: 0, wall_ms: performance.now() - started } }));
+    }
 
     let order = 0;
     for (const [name, day, target, gold, texts] of questions) {
@@ -151,7 +200,24 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
             retrieval_ms: retrievalMs, wall_ms: performance.now() - started,
           };
         }
-        console.log(JSON.stringify({ case: name, day, locale: locales[index], target, gold, ...paired }));
+        // Offline control. Only answerable authorized cases are sent to the
+        // model, and its uncited result never enters a served answer.
+        let control = null;
+        if (runControl && modelUrl && target) {
+          const started = performance.now();
+          const reply = await ollama('/api/generate', {
+            model, options, format: { type: 'object', required: ['value'],
+              properties: { value: { type: 'string' } } },
+            stream: false, keep_alive: '10m',
+            prompt: `Return JSON value (the exact command or option). If unknown, use ABSTAIN.\nQuestion: ${q}`,
+          });
+          const { value } = JSON.parse(reply.response || '{}');
+          control = { value, correct: value === gold, input: reply.prompt_eval_count ?? 0,
+            output: reply.eval_count ?? 0, model_ms: (reply.total_duration ?? 0) / 1e6,
+            wall_ms: performance.now() - started };
+        }
+        console.log(JSON.stringify({ case: name, day, locale: locales[index], target, gold, ...paired,
+          ...(runControl ? { llm_only: control } : {}) }));
       }
     }
   });
