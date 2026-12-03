@@ -82,7 +82,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] Graph探索の停止理由・上限・タイムアウトと、失効根拠を除外する回答用API。[仕様・検証](graph-retrieval.md)。
 - 🟢 [Done] Graph／非同期バンドルのOpenAPI契約と、回答コンテキスト・学習バンドル取得CLI。[使い方・検証](retrieval-clients.md)。
 - 🟢 [Done] Record検索・出典版・差分・レビューの最小管理画面を日本語／English／简体中文で実装。[画面検証](admin-review.md)。
-- 🟠 [Next] 訂正・撤回・時点・権限・矛盾を含む固定評価セットと比較レポート
+- 🟢 [Done] 訂正・撤回・時点・権限・矛盾を含む固定API評価セットと三言語の比較レポート。[検証結果](retrieval-fixed-evaluation.md)。
+- 🟠 [Next] 同一コーパス・モデル・予算で単純RAGと回答品質・費用・遅延を比較し、G2の完了条件を評価。
 
 **完了条件:** [成功基準](success-criteria.md)のG2指標を実測する。同じコーパス・モデル・予算で、PostgreSQL + pgvectorの単純RAGと比較する。Graphitiも可能な同条件で比較し、動かしていない構成を順位付けしない。検索index再構築中でも厳格な読取から失効知識が漏れない。
 
