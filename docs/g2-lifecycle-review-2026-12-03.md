@@ -81,3 +81,9 @@ Submit separate CSV files without merging them manually. Blank rows can overlap.
 `source_family_coverage` はsplitごとに、承認のある出典系列数を表示する。同一項目を複数言語で承認した場合も、出典系列は1件として数える。
 
 `source_family_coverage` 按划分统计已有批准的不同来源系列。同一题的不同语言版本获批时，仍只计为一个来源系列。
+
+`lifecycle_approval_gaps` lists the scenarios still lacking an approval in each split and language. An approval in the pilot-derived split contributes to that split's coverage.
+
+`lifecycle_approval_gaps` は、承認が揃っていないシナリオをsplit・言語別に表示する。予備比較由来の承認はそのsplitの充足状況に反映する。
+
+`lifecycle_approval_gaps` 按划分与语言列出仍缺批准的场景。试验来源的批准计入对应划分。

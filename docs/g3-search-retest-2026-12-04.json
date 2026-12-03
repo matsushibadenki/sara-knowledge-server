@@ -1,0 +1,132 @@
+{
+  "before": {
+    "scale": 100000,
+    "clients": 20,
+    "calls_per_path": 100,
+    "seed_ms": 31198.793723,
+    "load": {
+      "lexical": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 2506.2545830000017,
+        "p50_ms": 482.40879100000166,
+        "p95_ms": 718.674831999997
+      },
+      "hybrid": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 5334.069294000001,
+        "p50_ms": 1001.1300839999967,
+        "p95_ms": 1274.038833999999
+      },
+      "hybrid-vector": {
+        "requested": 20,
+        "statuses": {
+          "503": 20
+        },
+        "wrong": 0,
+        "target_hits": 0,
+        "wall_ms": 6252.653420000002,
+        "p50_ms": null,
+        "p95_ms": null
+      }
+    },
+    "correction": {
+      "old_excluded_ms": 99.40670800000225,
+      "index_and_check_ms": 22.795458000000508,
+      "new_vector_visible_ms": 163.22495799999888,
+      "old_chunk_count_during_exclusion": 1,
+      "revalidation_statement_start_ms": 414.952,
+      "forbidden_versions": 0
+    },
+    "fixture": {
+      "terms": 100,
+      "text_bytes": 425,
+      "hot_query_fraction": 0,
+      "encoder": "char-ngram-hash/1",
+      "source_corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 366615575,
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    }
+  },
+  "after": {
+    "scale": 100000,
+    "clients": 20,
+    "calls_per_path": 100,
+    "seed_ms": 19879.4473,
+    "load": {
+      "lexical": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 1192.3784589999996,
+        "p50_ms": 211.4301250000026,
+        "p95_ms": 330.87887500000215
+      },
+      "hybrid": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 1416.8760419999999,
+        "p50_ms": 275.25570900000093,
+        "p95_ms": 318.6990420000002
+      },
+      "hybrid-vector": {
+        "requested": 20,
+        "statuses": {
+          "200": 20
+        },
+        "wrong": 0,
+        "target_hits": 0,
+        "wall_ms": 3968.0879600000007,
+        "p50_ms": 2111.027417000001,
+        "p95_ms": 3901.697752
+      }
+    },
+    "correction": {
+      "old_excluded_ms": 10.840791000002355,
+      "index_and_check_ms": 13.16254200000185,
+      "new_vector_visible_ms": 41.712750000002416,
+      "old_chunk_count_during_exclusion": 1,
+      "revalidation_statement_start_ms": 272.643,
+      "forbidden_versions": 0
+    },
+    "fixture": {
+      "terms": 100,
+      "text_bytes": 425,
+      "hot_query_fraction": 0,
+      "encoder": "char-ngram-hash/1",
+      "source_corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 366558231,
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    }
+  }
+}

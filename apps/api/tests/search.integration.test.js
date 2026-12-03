@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/client.js';
 import { memoryRelationEvidence } from '../src/db/schema/index.js';
+import { ENCODER, encodeSearchText } from '../src/services/search-encoder.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const integrationTest = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
@@ -118,5 +119,37 @@ integrationTest('multilingual literal search separates candidates and excludes s
     expect((await confirmed()).body.data).toEqual([]);
     expect((await retrieve()).body.data.evidence).toEqual([]);
     expect((await request('/api/v1/search?q=test&mode=confirmed')).response.status).toBe(401);
+  });
+}, 30_000);
+
+integrationTest('hybrid ranking fills literal results first and then scores each Record once', async () => {
+  await withWorkspaceFixture(async ({ request, headers }) => {
+    const q = `fallback-${crypto.randomUUID()}`;
+    async function createRecord(text) {
+      const reply = await request('/api/v1/records', {
+        method: 'POST', headers, body: JSON.stringify({ record_type: 'plain_text', content: { text } }),
+      });
+      expect(reply.response.status).toBe(201);
+      return reply.body.data;
+    }
+    const literal = await createRecord(q);
+    const candidate = await createRecord('Unrelated literal text');
+    const chunk = JSON.stringify(encodeSearchText(q));
+    await db.execute(sql`
+      INSERT INTO dataset.record_search_chunks (record_version_id, encoder, ordinal, content, embedding)
+      VALUES (${candidate.current_version.id}, ${ENCODER}, 0, 'first', ${chunk}::vector),
+             (${candidate.current_version.id}, ${ENCODER}, 1, 'second', ${chunk}::vector)`);
+    const search = async (limit) => {
+      const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({
+        q, mode: 'candidate', limit: String(limit),
+      }), { headers });
+      expect(reply.response.status).toBe(200);
+      return reply.body.data;
+    };
+    expect((await search(1)).map(({ id }) => id)).toEqual([literal.id]);
+    const both = await search(2);
+    expect(both.map(({ id, lexical_match }) => [id, lexical_match]))
+      .toEqual([[literal.id, true], [candidate.id, false]]);
+    expect(both[1].similarity).toBeCloseTo(1);
   });
 }, 30_000);

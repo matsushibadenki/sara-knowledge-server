@@ -55,11 +55,18 @@ search.get('/', requireAuth, requireScopes('records:read', 'memory:read'), requi
   const recordMatches = sql`
     SELECT 'record'::text AS kind, r.id, v.id AS version_id, v.version_number AS revision,
            COALESCE(v.context_snapshot->>'title', r.title) AS label, r.status AS state
-    FROM dataset.records r
-    JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
+    FROM (
+      WITH hits AS MATERIALIZED (
+        SELECT v.id, v.record_id, v.version_number, v.context_snapshot, v.source_id,
+               v.source_revision, v.source_pin_state, v.deleted_at, v.is_current
+        FROM dataset.record_versions v
+        WHERE v.is_current AND v.deleted_at IS NULL AND ${literalMatches(recordDocument, terms)}
+      )
+      SELECT * FROM hits
+    ) v
+    JOIN dataset.records r ON r.current_version_id=v.id AND v.record_id=r.id
     LEFT JOIN dataset.sources s ON s.id=v.source_id
     WHERE ${recordEligibility(confirmed)}
-      AND ${literalMatches(recordDocument, terms)}
       ${cursor ? sql`AND ('record'::text, r.id) > (${cursor.kind}::text, ${cursor.id}::uuid)` : sql``}`;
   const relationMatches = sql`
     SELECT 'relation'::text AS kind, r.id, NULL::uuid AS version_id, r.revision,
@@ -134,37 +141,58 @@ search.get('/hybrid',
     const queryVector = JSON.stringify(embedding);
     const data = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
-      // Literal hits always sort before vector-only hits. When they fill the
-      // page, compute cosine scores only to order that literal subset.
+      const eligibility = sql`${recordEligibility(mode === 'confirmed')}
+        ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}`;
+      const projection = sql`r.id, v.id AS version_id, v.version_number AS revision,
+        v.context_snapshot->>'title' AS label, r.status AS state
+        ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
+          left(v.plain_text, 2000) AS excerpt` : sql``}`;
+
+      // Keep literal matching independent of result ID order so it can use the
+      // trigram index. Vector fallback scores chunk sets rather than probing
+      // each eligible version separately.
       return tx.execute(sql`
-        WITH eligible AS NOT MATERIALIZED (
-          SELECT r.id, v.id AS version_id, v.version_number AS revision,
-                 v.context_snapshot->>'title' AS label, r.status AS state,
-                 (${literal}) AS lexical_match
-                 ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
-                     left(v.plain_text, 2000) AS excerpt` : sql``}
-          FROM dataset.records r
-          JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
-          LEFT JOIN dataset.sources s ON s.id=v.source_id
-          WHERE ${recordEligibility(mode === 'confirmed')}
-          ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
+        WITH literal_versions AS MATERIALIZED (
+          SELECT v.id
+          FROM dataset.record_versions v
+          WHERE v.is_current AND v.deleted_at IS NULL AND ${literal}
         ), lexical_hits AS MATERIALIZED (
-          SELECT * FROM eligible WHERE lexical_match
-        ), candidates AS (
-          SELECT * FROM lexical_hits
-          UNION ALL
-          SELECT * FROM eligible WHERE NOT lexical_match
-            AND (SELECT count(*) FROM lexical_hits) < ${limit}
-        ), matches AS (
-          SELECT candidates.*, ranked.similarity
-          FROM candidates
+          SELECT ${projection}
+          FROM literal_versions l
+          JOIN dataset.record_versions v ON v.id=l.id
+          JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+          LEFT JOIN dataset.sources s ON s.id=v.source_id
+          WHERE ${eligibility}
+        ), lexical_ranked AS (
+          SELECT h.*, true AS lexical_match, score.similarity
+          FROM lexical_hits h
           LEFT JOIN LATERAL (
-            SELECT max(1 - (chunk.embedding <=> ${queryVector}::vector)) AS similarity
-            FROM dataset.record_search_chunks chunk
-            WHERE chunk.record_version_id=candidates.version_id AND chunk.encoder=${ENCODER}
-          ) ranked ON true
+            SELECT max(1 - (c.embedding <=> ${queryVector}::vector)) AS similarity
+            FROM dataset.record_search_chunks c
+            WHERE c.record_version_id=h.version_id AND c.encoder=${ENCODER}
+          ) score ON true
+        ), vector_scores AS MATERIALIZED (
+          SELECT c.record_version_id, max(1 - (c.embedding <=> ${queryVector}::vector)) AS similarity
+          FROM dataset.record_search_chunks c
+          JOIN dataset.record_versions v ON v.id=c.record_version_id
+          JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+          LEFT JOIN dataset.sources s ON s.id=v.source_id
+          WHERE (SELECT count(*) FROM lexical_hits) < ${limit}
+            AND c.encoder=${ENCODER} AND ${eligibility}
+            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
+          GROUP BY c.record_version_id, r.id
+          HAVING max(1 - (c.embedding <=> ${queryVector}::vector)) >= ${asOf ? 0 : 0.5}
+          ORDER BY similarity DESC, r.id LIMIT ${limit}
+        ), vector_ranked AS (
+          SELECT ${projection}, false AS lexical_match, score.similarity
+          FROM vector_scores score
+          JOIN dataset.record_versions v ON v.id=score.record_version_id
+          JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+          LEFT JOIN dataset.sources s ON s.id=v.source_id
         )
-        SELECT * FROM matches WHERE lexical_match OR similarity >= ${asOf ? 0 : 0.5}
+        SELECT * FROM (
+          SELECT * FROM lexical_ranked UNION ALL SELECT * FROM vector_ranked
+        ) ranked
         ORDER BY lexical_match DESC, similarity DESC NULLS LAST, id LIMIT ${limit}`);
     }).catch((error) => {
       if (unwrapDatabaseError(error)?.code === '57014') return null;

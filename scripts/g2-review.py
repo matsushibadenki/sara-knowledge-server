@@ -143,6 +143,14 @@ def main():
         families[split].add(case["source_family"])
         if case["id"] in approvals:
             approved_families[split].add(case["source_family"])
+    lifecycle_gaps = []
+    for split in sorted(families):
+        for lang in ("en", "ja", "zh-CN"):
+            missing = sorted(
+                scenario for scenario in LIFECYCLE
+                if not coverage.get((split, lang, scenario), {}).get("approved", 0)
+            )
+            lifecycle_gaps.append({"split": split, "language": lang, "missing_approved_scenarios": missing})
     print(json.dumps({
         "candidate_count": len(rows),
         "submitted_rows": len(seen),
@@ -153,6 +161,7 @@ def main():
         "total_active_seconds": sum(sum(samples) for samples in work.values()),
         "counts": groups,
         "coverage": published_coverage,
+        "lifecycle_approval_gaps": lifecycle_gaps,
         "source_family_coverage": [
             {"split": split, "candidates": len(source_families),
              "with_approval": len(approved_families[split])}
