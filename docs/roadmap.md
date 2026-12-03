@@ -173,6 +173,8 @@ English. The synthetic hold-out tied at 3/6 across fixed weights, grid search an
 
 - 🔴 [Later] Structure／Delta／Transformation、構造共有・未知関係生成、factorization／composition
 - 🔴 [Later] cross-modal Factor、自己組織化Unit／Assembly、Stability／Replay、Spectral scorer
+- 🟢 [Done] 固定アンカーを使うレビュー候補選択を合成データで試験。[実験結果](platonic-anchor-selection.md)。
+- 🔴 [Later] 原出典単位で分割した実クロスモーダルデータで、同予算の無作為・層化選択と比較し、アンカーが欠落させる属性を測る。
 - 🔴 [Later] Fractal Canopy FC-0〜5、HLC-0〜4、ICP-0〜5、SNN-L0〜5、RISA／SARA Engine
 
 詳細な個別項目と段階名は[旧roadmap](roadmap-archive-2026-09-05.md)および各研究文書を保持する。研究ごとに一つの仮説、単純baseline、held-out分割、計算予算、失敗条件を事前固定する。toy experimentで価値が出る前に本番schemaを追加しない。研究が失敗してもG0〜G3は成立する構成を維持する。
