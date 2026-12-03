@@ -103,11 +103,30 @@ search.put('/records/:id/versions/:versionId/index',
     return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: chunks.length }, meta: {}, error: null });
   });
 
+// Edition applicability is recorded on the immutable Record version. Unknown
+// or malformed dates never qualify. The current approval and source pin still apply.
+const editionFrom = sql`v.context_snapshot->'metadata'->>'effective_from'`;
+const editionUntil = sql`v.context_snapshot->'metadata'->>'effective_until'`;
+function editionEligibility(day) {
+  return sql`v.source_pin_state='pinned'
+    AND CASE WHEN ${editionFrom} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      AND pg_input_is_valid(${editionFrom}, 'date')
+      THEN (${editionFrom})::date <= ${day}::date ELSE false END
+    AND CASE WHEN ${editionUntil} IS NULL THEN true
+      WHEN ${editionUntil} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        AND pg_input_is_valid(${editionUntil}, 'date')
+      THEN ${day}::date < (${editionUntil})::date ELSE false END`;
+}
+
 search.get('/hybrid',
-  requireAuth, requireScopes('records:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'), async (c) => {
-    const parsed = querySchema.pick({ q: true, mode: true, limit: true }).safeParse(c.req.query());
+  requireAuth, requireScopes('records:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'),
+  (c, next) => c.req.query('as_of') === undefined ? next() : requireScopes('sources:read')(c, next),
+  async (c) => {
+    const parsed = querySchema.pick({ q: true, mode: true, limit: true })
+      .extend({ as_of: z.string().date().optional() }).safeParse(c.req.query());
     if (!parsed.success) return invalid(c, 'Invalid hybrid query.');
-    const { q, mode, limit } = parsed.data;
+    const { q, mode, limit, as_of: asOf } = parsed.data;
+    if (asOf && mode !== 'confirmed') return invalid(c, 'as_of requires confirmed mode.');
     const terms = q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean);
     const embedding = encodeSearchText(q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
@@ -120,6 +139,8 @@ search.get('/hybrid',
           SELECT r.id, v.id AS version_id, v.version_number AS revision,
                  v.context_snapshot->>'title' AS label, r.status AS state,
                  (${literal}) AS lexical_match, ranked.similarity
+                 ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
+                     left(v.plain_text, 2000) AS excerpt` : sql``}
           FROM dataset.records r
           JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
@@ -129,15 +150,16 @@ search.get('/hybrid',
             WHERE chunk.record_version_id=v.id AND chunk.encoder=${ENCODER}
           ) ranked ON true
           WHERE ${recordEligibility(mode === 'confirmed')}
+          ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
         )
-        SELECT * FROM matches WHERE lexical_match OR similarity >= 0.5
+        SELECT * FROM matches WHERE lexical_match OR similarity >= ${asOf ? 0 : 0.5}
         ORDER BY lexical_match DESC, similarity DESC NULLS LAST, id LIMIT ${limit}`);
     }).catch((error) => {
       if ((error.code ?? error.cause?.code) === '57014') return null;
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
-    return c.json({ data, meta: { mode, encoder: ENCODER, comparison: 'lexical-first-cosine' }, error: null });
+    return c.json({ data, meta: { mode, encoder: ENCODER, comparison: 'lexical-first-cosine', ...(asOf ? { as_of: asOf } : {}) }, error: null });
   });
 
 export default search;

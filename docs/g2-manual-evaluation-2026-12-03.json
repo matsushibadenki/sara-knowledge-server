@@ -1,0 +1,2066 @@
+{
+  "setup": {
+    "ingest": [
+      {
+        "name": "pg16dump",
+        "wall_ms": 27.8559580000001,
+        "index_ms": 3.053625000000011,
+        "change_ms": null
+      },
+      {
+        "name": "pg17dump",
+        "wall_ms": 27.537625000000162,
+        "index_ms": 4.929540999999972,
+        "change_ms": null
+      },
+      {
+        "name": "pg16restore",
+        "wall_ms": 26.15000000000009,
+        "index_ms": 4.965207999999848,
+        "change_ms": null
+      },
+      {
+        "name": "pg17restore",
+        "wall_ms": 24.348582999999962,
+        "index_ms": 4.391292000000021,
+        "change_ms": null
+      },
+      {
+        "name": "pg17vacuum",
+        "wall_ms": 25.69958399999996,
+        "index_ms": 3.1070830000001024,
+        "change_ms": null
+      },
+      {
+        "name": "pg16vacuum",
+        "wall_ms": 24.884874999999965,
+        "index_ms": 3.163332999999966,
+        "change_ms": null
+      },
+      {
+        "name": "sqlite-analyze",
+        "wall_ms": 23.639832999999953,
+        "index_ms": 2.5626669999999194,
+        "change_ms": null
+      },
+      {
+        "name": "sqlite-release",
+        "wall_ms": 23.049958999999944,
+        "index_ms": 3.598124999999982,
+        "change_ms": null
+      },
+      {
+        "name": "sqlite-limit",
+        "wall_ms": 23.884250000000065,
+        "index_ms": 2.8330000000000837,
+        "change_ms": null
+      },
+      {
+        "name": "git-switch",
+        "wall_ms": 39.95333300000016,
+        "index_ms": 4.047666999999819,
+        "change_ms": null
+      },
+      {
+        "name": "git-restore",
+        "wall_ms": 57.41774999999984,
+        "index_ms": 21.76241600000003,
+        "change_ms": null
+      },
+      {
+        "name": "git-checkout",
+        "wall_ms": 29.173249999999825,
+        "index_ms": 3.634999999999991,
+        "change_ms": null
+      },
+      {
+        "name": "sqlite-retired",
+        "wall_ms": 39.78166699999997,
+        "index_ms": 3.8108750000001237,
+        "change_ms": 9.710084000000279
+      },
+      {
+        "name": "pg-stale",
+        "wall_ms": 34.65991699999995,
+        "index_ms": 2.305499999999938,
+        "change_ms": 6.782916000000114
+      },
+      {
+        "name": "bad-date",
+        "wall_ms": 19.372084000000086,
+        "index_ms": 2.1280000000001564,
+        "change_ms": null
+      }
+    ],
+    "encoded_row_bytes": 20656,
+    "model": "8c2f5a2d126da5ff7b7914722faa31710f3e3f683267f2639e9c34a518b35b09",
+    "options": {
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 2048,
+      "num_predict": 96
+    },
+    "corpus_sha256": "5e6e8dc65497a4550d08da0f94f9c8d6331b7089a04ae10c5c01fbabcded1573"
+  },
+  "overall": {
+    "sara": {
+      "query_count": 36,
+      "answerable": 30,
+      "recall_at_10": 1.0,
+      "ndcg_at_10": 0.9174573004761943,
+      "citation_correct": 32,
+      "correct": 18,
+      "model_calls": 30,
+      "tokens": 5599,
+      "model_seconds": 38.041367128,
+      "retrieval_ms": {
+        "p50": 22.86735399999816,
+        "p95": 810.2695839999942
+      },
+      "wall_ms": {
+        "p50": 1169.957000499995,
+        "p95": 2855.5543349999934
+      }
+    },
+    "rag": {
+      "query_count": 36,
+      "answerable": 30,
+      "recall_at_10": 1.0,
+      "ndcg_at_10": 0.9174573004761943,
+      "citation_correct": 32,
+      "correct": 18,
+      "model_calls": 30,
+      "tokens": 5599,
+      "model_seconds": 37.78978479099999,
+      "retrieval_ms": {
+        "p50": 5.586583500001325,
+        "p95": 23.610083999999915
+      },
+      "wall_ms": {
+        "p50": 1140.118730000001,
+        "p95": 2059.248999999999
+      }
+    }
+  },
+  "by_language": {
+    "ja": {
+      "sara": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.9130929753571457,
+        "citation_correct": 10,
+        "correct": 4,
+        "model_calls": 10,
+        "tokens": 1953,
+        "model_seconds": 16.224522333,
+        "retrieval_ms": {
+          "p50": 19.350020500000028,
+          "p95": 821.7603750000053
+        },
+        "wall_ms": {
+          "p50": 1412.5831464999974,
+          "p95": 4421.104502
+        }
+      },
+      "rag": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.9130929753571457,
+        "citation_correct": 10,
+        "correct": 4,
+        "model_calls": 10,
+        "tokens": 1953,
+        "model_seconds": 15.06481375,
+        "retrieval_ms": {
+          "p50": 5.572249999993801,
+          "p95": 22.41520799999853
+        },
+        "wall_ms": {
+          "p50": 1587.9412295000002,
+          "p95": 2115.144251000005
+        }
+      }
+    },
+    "en": {
+      "sara": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 1.0,
+        "citation_correct": 12,
+        "correct": 8,
+        "model_calls": 10,
+        "tokens": 1782,
+        "model_seconds": 10.801550127,
+        "retrieval_ms": {
+          "p50": 27.21902100000625,
+          "p95": 515.2090830000016
+        },
+        "wall_ms": {
+          "p50": 1086.7058549999992,
+          "p95": 1940.4412929999962
+        }
+      },
+      "rag": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 1.0,
+        "citation_correct": 12,
+        "correct": 8,
+        "model_calls": 10,
+        "tokens": 1782,
+        "model_seconds": 11.062845291,
+        "retrieval_ms": {
+          "p50": 6.959937500003434,
+          "p95": 26.235584000000017
+        },
+        "wall_ms": {
+          "p50": 1099.6049800000037,
+          "p95": 1886.577876000003
+        }
+      }
+    },
+    "zh-CN": {
+      "sara": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8392789260714373,
+        "citation_correct": 10,
+        "correct": 6,
+        "model_calls": 10,
+        "tokens": 1864,
+        "model_seconds": 11.015294668000001,
+        "retrieval_ms": {
+          "p50": 18.311937999998918,
+          "p95": 176.26687500000116
+        },
+        "wall_ms": {
+          "p50": 847.1220214999958,
+          "p95": 1999.4040839999943
+        }
+      },
+      "rag": {
+        "query_count": 12,
+        "answerable": 10,
+        "recall_at_10": 1.0,
+        "ndcg_at_10": 0.8392789260714373,
+        "citation_correct": 10,
+        "correct": 6,
+        "model_calls": 10,
+        "tokens": 1864,
+        "model_seconds": 11.662125749999998,
+        "retrieval_ms": {
+          "p50": 5.223250000002736,
+          "p95": 17.656958999999915
+        },
+        "wall_ms": {
+          "p50": 1079.1570839999995,
+          "p95": 1927.7328760000019
+        }
+      }
+    }
+  },
+  "accuracy_difference_95": [
+    0,
+    0
+  ],
+  "no_eligible_documents": 6,
+  "returned_ineligible_documents": {
+    "sara": 0,
+    "rag": 0
+  },
+  "cases": [
+    {
+      "case": "dump-old",
+      "day": "2024-06-01",
+      "locale": "ja",
+      "target": "pg16dump",
+      "gold": "-Fd",
+      "sara": {
+        "ranks": [
+          "pg16dump",
+          "pg16vacuum",
+          "pg16restore",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 155,
+        "output": 41,
+        "model_ms": 4408.018791,
+        "retrieval_ms": 6.2838339999998425,
+        "wall_ms": 4421.104502
+      },
+      "rag": {
+        "ranks": [
+          "pg16dump",
+          "pg16vacuum",
+          "pg16restore",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 155,
+        "output": 41,
+        "model_ms": 2018.726291,
+        "retrieval_ms": 11.038915999999517,
+        "wall_ms": 2059.248999999999
+      }
+    },
+    {
+      "case": "dump-old",
+      "day": "2024-06-01",
+      "locale": "en",
+      "target": "pg16dump",
+      "gold": "-Fd",
+      "rag": {
+        "ranks": [
+          "pg16dump",
+          "pg16restore",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 151,
+        "output": 41,
+        "model_ms": 1661.801083,
+        "retrieval_ms": 26.235584000000017,
+        "wall_ms": 1697.6483349999999
+      },
+      "sara": {
+        "ranks": [
+          "pg16dump",
+          "pg16restore",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 151,
+        "output": 41,
+        "model_ms": 1063.7715,
+        "retrieval_ms": 27.91608400000041,
+        "wall_ms": 1099.7050010000003
+      }
+    },
+    {
+      "case": "dump-old",
+      "day": "2024-06-01",
+      "locale": "zh-CN",
+      "target": "pg16dump",
+      "gold": "-Fd",
+      "sara": {
+        "ranks": [
+          "pg16dump",
+          "pg16restore",
+          "git-restore",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-limit",
+          "sqlite-analyze",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 163,
+        "output": 41,
+        "model_ms": 1711.877709,
+        "retrieval_ms": 18.334209000000556,
+        "wall_ms": 1736.541335
+      },
+      "rag": {
+        "ranks": [
+          "pg16dump",
+          "pg16restore",
+          "git-restore",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-limit",
+          "sqlite-analyze",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "model_called": true,
+        "input": 163,
+        "output": 41,
+        "model_ms": 1111.059625,
+        "retrieval_ms": 5.6510419999995065,
+        "wall_ms": 1121.3402509999996
+      }
+    },
+    {
+      "case": "dump-filter",
+      "day": "2024-10-01",
+      "locale": "ja",
+      "target": "pg17dump",
+      "gold": "--filter",
+      "rag": {
+        "ranks": [
+          "pg17dump",
+          "sqlite-release",
+          "pg17vacuum",
+          "pg17restore",
+          "git-restore",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j. An object selection file can be given with --filter.",
+        "citation": "pg17dump",
+        "correct": false,
+        "model_called": true,
+        "input": 155,
+        "output": 48,
+        "model_ms": 1924.865459,
+        "retrieval_ms": 3.4442500000004657,
+        "wall_ms": 1933.5095419999998
+      },
+      "sara": {
+        "ranks": [
+          "pg17dump",
+          "sqlite-release",
+          "pg17vacuum",
+          "pg17restore",
+          "git-restore",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j. An object selection file can be given with --filter.",
+        "citation": "pg17dump",
+        "correct": false,
+        "model_called": true,
+        "input": 155,
+        "output": 48,
+        "model_ms": 1376.72675,
+        "retrieval_ms": 17.514250000000175,
+        "wall_ms": 1399.7312089999978
+      }
+    },
+    {
+      "case": "dump-filter",
+      "day": "2024-10-01",
+      "locale": "en",
+      "target": "pg17dump",
+      "gold": "--filter",
+      "sara": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "model_called": true,
+        "input": 161,
+        "output": 17,
+        "model_ms": 1159.524708,
+        "retrieval_ms": 23.49187499999971,
+        "wall_ms": 1186.5082090000033
+      },
+      "rag": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "model_called": true,
+        "input": 161,
+        "output": 17,
+        "model_ms": 502.845125,
+        "retrieval_ms": 3.646959000001516,
+        "wall_ms": 511.06008400000064
+      }
+    },
+    {
+      "case": "dump-filter",
+      "day": "2024-10-01",
+      "locale": "zh-CN",
+      "target": "pg17dump",
+      "gold": "--filter",
+      "rag": {
+        "ranks": [
+          "pg17dump",
+          "sqlite-release",
+          "git-restore",
+          "pg17vacuum",
+          "pg17restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "model_called": true,
+        "input": 156,
+        "output": 17,
+        "model_ms": 1027.648,
+        "retrieval_ms": 4.558791999999812,
+        "wall_ms": 1036.9739169999993
+      },
+      "sara": {
+        "ranks": [
+          "pg17dump",
+          "sqlite-release",
+          "git-restore",
+          "pg17vacuum",
+          "pg17restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "model_called": true,
+        "input": 156,
+        "output": 17,
+        "model_ms": 570.547708,
+        "retrieval_ms": 17.602624999999534,
+        "wall_ms": 601.5692920000001
+      }
+    },
+    {
+      "case": "restore-old",
+      "day": "2024-09-30",
+      "locale": "ja",
+      "target": "pg16restore",
+      "gold": "--list",
+      "sara": {
+        "ranks": [
+          "pg16restore",
+          "pg16dump",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-limit",
+          "sqlite-analyze",
+          "git-switch",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "Parallel restoration リストア 並列復元 并行恢复 uses -j for a custom or directory archive. To list archive items, use --list.",
+        "citation": "pg16restore",
+        "correct": false,
+        "model_called": true,
+        "input": 157,
+        "output": 47,
+        "model_ms": 2022.0825,
+        "retrieval_ms": 21.18579099999988,
+        "wall_ms": 2051.088917000001
+      },
+      "rag": {
+        "ranks": [
+          "pg16restore",
+          "pg16dump",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-limit",
+          "sqlite-analyze",
+          "git-switch",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "Parallel restoration リストア 並列復元 并行恢复 uses -j for a custom or directory archive. To list archive items, use --list.",
+        "citation": "pg16restore",
+        "correct": false,
+        "model_called": true,
+        "input": 157,
+        "output": 47,
+        "model_ms": 1693.62825,
+        "retrieval_ms": 3.5555830000012065,
+        "wall_ms": 1702.1723340000026
+      }
+    },
+    {
+      "case": "restore-old",
+      "day": "2024-09-30",
+      "locale": "en",
+      "target": "pg16restore",
+      "gold": "--list",
+      "rag": {
+        "ranks": [
+          "pg16restore",
+          "sqlite-release",
+          "git-restore",
+          "git-checkout",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "pg16dump",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "model_called": true,
+        "input": 154,
+        "output": 17,
+        "model_ms": 1190.054167,
+        "retrieval_ms": 4.2601250000006985,
+        "wall_ms": 1202.8240010000009
+      },
+      "sara": {
+        "ranks": [
+          "pg16restore",
+          "sqlite-release",
+          "git-restore",
+          "git-checkout",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "pg16dump",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "model_called": true,
+        "input": 154,
+        "output": 17,
+        "model_ms": 492.613875,
+        "retrieval_ms": 33.72808300000179,
+        "wall_ms": 581.2291250000017
+      }
+    },
+    {
+      "case": "restore-old",
+      "day": "2024-09-30",
+      "locale": "zh-CN",
+      "target": "pg16restore",
+      "gold": "--list",
+      "sara": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "sqlite-release",
+          "pg16dump",
+          "pg16vacuum",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 2,
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "model_called": true,
+        "input": 158,
+        "output": 17,
+        "model_ms": 894.820125,
+        "retrieval_ms": 82.39387499999793,
+        "wall_ms": 993.6087090000001
+      },
+      "rag": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "sqlite-release",
+          "pg16dump",
+          "pg16vacuum",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 2,
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "model_called": true,
+        "input": 158,
+        "output": 17,
+        "model_ms": 496.857291,
+        "retrieval_ms": 3.4980409999989206,
+        "wall_ms": 505.30354200000147
+      }
+    },
+    {
+      "case": "restore-new",
+      "day": "2024-10-01",
+      "locale": "ja",
+      "target": "pg17restore",
+      "gold": "-j",
+      "rag": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch",
+          "pg17vacuum",
+          "git-checkout"
+        ],
+        "rank": 2,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j.",
+        "citation": "pg17dump",
+        "correct": false,
+        "model_called": true,
+        "input": 179,
+        "output": 37,
+        "model_ms": 1699.01975,
+        "retrieval_ms": 3.6448750000017753,
+        "wall_ms": 1708.2785010000007
+      },
+      "sara": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch",
+          "pg17vacuum",
+          "git-checkout"
+        ],
+        "rank": 2,
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j.",
+        "citation": "pg17dump",
+        "correct": false,
+        "model_called": true,
+        "input": 179,
+        "output": 37,
+        "model_ms": 1195.220667,
+        "retrieval_ms": 12.170959000002767,
+        "wall_ms": 1232.7460840000022
+      }
+    },
+    {
+      "case": "restore-new",
+      "day": "2024-10-01",
+      "locale": "en",
+      "target": "pg17restore",
+      "gold": "-j",
+      "sara": {
+        "ranks": [
+          "pg17restore",
+          "git-restore",
+          "pg17dump",
+          "sqlite-release",
+          "git-checkout",
+          "git-switch",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "-j",
+        "citation": "pg17restore",
+        "correct": true,
+        "model_called": true,
+        "input": 172,
+        "output": 16,
+        "model_ms": 1144.285709,
+        "retrieval_ms": 71.53716700000223,
+        "wall_ms": 1254.7128340000017
+      },
+      "rag": {
+        "ranks": [
+          "pg17restore",
+          "git-restore",
+          "pg17dump",
+          "sqlite-release",
+          "git-checkout",
+          "git-switch",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "-j",
+        "citation": "pg17restore",
+        "correct": true,
+        "model_called": true,
+        "input": 172,
+        "output": 16,
+        "model_ms": 492.7505,
+        "retrieval_ms": 23.610083999999915,
+        "wall_ms": 535.0747919999994
+      }
+    },
+    {
+      "case": "restore-new",
+      "day": "2024-10-01",
+      "locale": "zh-CN",
+      "target": "pg17restore",
+      "gold": "-j",
+      "rag": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "git-restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit",
+          "pg17vacuum"
+        ],
+        "rank": 2,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 178,
+        "output": 37,
+        "model_ms": 1675.819834,
+        "retrieval_ms": 9.789416999999958,
+        "wall_ms": 1712.722042999998
+      },
+      "sara": {
+        "ranks": [
+          "pg17dump",
+          "pg17restore",
+          "git-restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit",
+          "pg17vacuum"
+        ],
+        "rank": 2,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 178,
+        "output": 37,
+        "model_ms": 1193.604,
+        "retrieval_ms": 35.73170899999968,
+        "wall_ms": 1254.953376000005
+      }
+    },
+    {
+      "case": "vacuum-old",
+      "day": "2024-09-30",
+      "locale": "ja",
+      "target": "pg16vacuum",
+      "gold": "FULL",
+      "sara": {
+        "ranks": [
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Cleanup maintenance 回収 清理 uses FULL to rewrite the table and reclaim disk space. FULL requires an exclusive lock.",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 150,
+        "output": 42,
+        "model_ms": 2237.747667,
+        "retrieval_ms": 79.10866700000042,
+        "wall_ms": 2427.8622099999993
+      },
+      "rag": {
+        "ranks": [
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Cleanup maintenance 回収 清理 uses FULL to rewrite the table and reclaim disk space. FULL requires an exclusive lock.",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 150,
+        "output": 42,
+        "model_ms": 1005.868833,
+        "retrieval_ms": 22.41520799999853,
+        "wall_ms": 1112.6800000000003
+      }
+    },
+    {
+      "case": "vacuum-old",
+      "day": "2024-09-30",
+      "locale": "en",
+      "target": "pg16vacuum",
+      "gold": "FULL",
+      "rag": {
+        "ranks": [
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "pg16dump",
+          "git-restore",
+          "git-checkout",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "uses FULL to rewrite the table and reclaim disk space. FULL requires an exclusive lock.",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 147,
+        "output": 34,
+        "model_ms": 1862.936041,
+        "retrieval_ms": 11.394874999998137,
+        "wall_ms": 1886.577876000003
+      },
+      "sara": {
+        "ranks": [
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "pg16dump",
+          "git-restore",
+          "git-checkout",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "uses FULL to rewrite the table and reclaim disk space. FULL requires an exclusive lock.",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 147,
+        "output": 34,
+        "model_ms": 1086.167084,
+        "retrieval_ms": 43.86058299999422,
+        "wall_ms": 1169.856166999998
+      }
+    },
+    {
+      "case": "vacuum-old",
+      "day": "2024-09-30",
+      "locale": "zh-CN",
+      "target": "pg16vacuum",
+      "gold": "FULL",
+      "sara": {
+        "ranks": [
+          "pg16vacuum",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-restore",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 159,
+        "output": 30,
+        "model_ms": 1376.138667,
+        "retrieval_ms": 176.26687500000116,
+        "wall_ms": 1572.4262920000037
+      },
+      "rag": {
+        "ranks": [
+          "pg16vacuum",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-restore",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 159,
+        "output": 30,
+        "model_ms": 1009.167625,
+        "retrieval_ms": 4.924375000002328,
+        "wall_ms": 1020.1493330000012
+      }
+    },
+    {
+      "case": "vacuum-new",
+      "day": "2024-10-01",
+      "locale": "ja",
+      "target": "pg17vacuum",
+      "gold": "BUFFER_USAGE_LIMIT",
+      "rag": {
+        "ranks": [
+          "pg17vacuum",
+          "pg17dump",
+          "sqlite-release",
+          "pg17restore",
+          "git-checkout",
+          "git-restore",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 156,
+        "output": 45,
+        "model_ms": 1831.949208,
+        "retrieval_ms": 4.789541999998619,
+        "wall_ms": 1841.0620009999984
+      },
+      "sara": {
+        "ranks": [
+          "pg17vacuum",
+          "pg17dump",
+          "sqlite-release",
+          "pg17restore",
+          "git-checkout",
+          "git-restore",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 156,
+        "output": 45,
+        "model_ms": 1401.307167,
+        "retrieval_ms": 16.33954100000119,
+        "wall_ms": 1425.435083999997
+      }
+    },
+    {
+      "case": "vacuum-new",
+      "day": "2024-10-01",
+      "locale": "en",
+      "target": "pg17vacuum",
+      "gold": "BUFFER_USAGE_LIMIT",
+      "sara": {
+        "ranks": [
+          "pg17vacuum",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-checkout",
+          "pg17dump",
+          "git-switch",
+          "pg17restore",
+          "sqlite-limit",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 148,
+        "output": 45,
+        "model_ms": 1919.931667,
+        "retrieval_ms": 16.034041999999317,
+        "wall_ms": 1940.4412929999962
+      },
+      "rag": {
+        "ranks": [
+          "pg17vacuum",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-checkout",
+          "pg17dump",
+          "git-switch",
+          "pg17restore",
+          "sqlite-limit",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 148,
+        "output": 45,
+        "model_ms": 1406.922417,
+        "retrieval_ms": 6.975208000003477,
+        "wall_ms": 1445.3895419999972
+      }
+    },
+    {
+      "case": "vacuum-new",
+      "day": "2024-10-01",
+      "locale": "zh-CN",
+      "target": "pg17vacuum",
+      "gold": "BUFFER_USAGE_LIMIT",
+      "rag": {
+        "ranks": [
+          "pg17vacuum",
+          "sqlite-release",
+          "pg17dump",
+          "git-checkout",
+          "pg17restore",
+          "git-restore",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 157,
+        "output": 45,
+        "model_ms": 1887.678875,
+        "retrieval_ms": 17.656958999999915,
+        "wall_ms": 1927.7328760000019
+      },
+      "sara": {
+        "ranks": [
+          "pg17vacuum",
+          "sqlite-release",
+          "pg17dump",
+          "git-checkout",
+          "pg17restore",
+          "git-restore",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "model_called": true,
+        "input": 157,
+        "output": 45,
+        "model_ms": 1790.024,
+        "retrieval_ms": 100.14174999999523,
+        "wall_ms": 1999.4040839999943
+      }
+    },
+    {
+      "case": "sqlite-optimize",
+      "day": "2024-05-23",
+      "locale": "ja",
+      "target": "sqlite-analyze",
+      "gold": "PRAGMA optimize",
+      "sara": {
+        "ranks": [
+          "pg16restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "pg16dump",
+          "git-switch",
+          "pg16vacuum",
+          "git-checkout",
+          "git-restore"
+        ],
+        "rank": 3,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 156,
+        "output": 19,
+        "model_ms": 695.369708,
+        "retrieval_ms": 821.7603750000053,
+        "wall_ms": 1534.1333340000056
+      },
+      "rag": {
+        "ranks": [
+          "pg16restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "pg16dump",
+          "git-switch",
+          "pg16vacuum",
+          "git-checkout",
+          "git-restore"
+        ],
+        "rank": 3,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 156,
+        "output": 19,
+        "model_ms": 863.581625,
+        "retrieval_ms": 8.380749999996624,
+        "wall_ms": 878.8453329999975
+      }
+    },
+    {
+      "case": "sqlite-optimize",
+      "day": "2024-05-23",
+      "locale": "en",
+      "target": "sqlite-analyze",
+      "gold": "PRAGMA optimize",
+      "rag": {
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-checkout",
+          "git-switch",
+          "pg16dump",
+          "pg16restore",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 144,
+        "output": 19,
+        "model_ms": 1301.7595,
+        "retrieval_ms": 11.521332999996957,
+        "wall_ms": 1452.909166999998
+      },
+      "sara": {
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-checkout",
+          "git-switch",
+          "pg16dump",
+          "pg16restore",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 144,
+        "output": 19,
+        "model_ms": 555.353417,
+        "retrieval_ms": 515.2090830000016,
+        "wall_ms": 1073.7067089999982
+      }
+    },
+    {
+      "case": "sqlite-optimize",
+      "day": "2024-05-23",
+      "locale": "zh-CN",
+      "target": "sqlite-analyze",
+      "gold": "PRAGMA optimize",
+      "sara": {
+        "ranks": [
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "pg16restore",
+          "pg16vacuum",
+          "git-switch",
+          "pg16dump",
+          "git-restore",
+          "git-checkout"
+        ],
+        "rank": 2,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 148,
+        "output": 19,
+        "model_ms": 659.694,
+        "retrieval_ms": 18.28966699999728,
+        "wall_ms": 682.8030419999996
+      },
+      "rag": {
+        "ranks": [
+          "sqlite-release",
+          "sqlite-analyze",
+          "sqlite-limit",
+          "pg16restore",
+          "pg16vacuum",
+          "git-switch",
+          "pg16dump",
+          "git-restore",
+          "git-checkout"
+        ],
+        "rank": 2,
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "model_called": true,
+        "input": 148,
+        "output": 19,
+        "model_ms": 634.156792,
+        "retrieval_ms": 4.644790999998804,
+        "wall_ms": 645.5246659999975
+      }
+    },
+    {
+      "case": "sqlite-limit",
+      "day": "2024-06-01",
+      "locale": "ja",
+      "target": "sqlite-limit",
+      "gold": "analysis_limit",
+      "rag": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16restore",
+          "pg16dump",
+          "git-switch",
+          "git-restore",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 160,
+        "output": 24,
+        "model_ms": 1463.931917,
+        "retrieval_ms": 5.679374999999709,
+        "wall_ms": 1473.7101249999978
+      },
+      "sara": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16restore",
+          "pg16dump",
+          "git-switch",
+          "git-restore",
+          "git-checkout"
+        ],
+        "rank": 1,
+        "answer": "analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 160,
+        "output": 24,
+        "model_ms": 676.808083,
+        "retrieval_ms": 26.886124999997264,
+        "wall_ms": 708.8282089999993
+      }
+    },
+    {
+      "case": "sqlite-limit",
+      "day": "2024-06-01",
+      "locale": "en",
+      "target": "sqlite-limit",
+      "gold": "analysis_limit",
+      "sara": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "git-switch",
+          "pg16restore",
+          "git-checkout",
+          "git-restore",
+          "pg16dump"
+        ],
+        "rank": 1,
+        "answer": "For approximate ANALYZE 統計サンプリング 统计采样, analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 147,
+        "output": 41,
+        "model_ms": 1743.248458,
+        "retrieval_ms": 25.888542000000598,
+        "wall_ms": 1776.1808339999989
+      },
+      "rag": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg16vacuum",
+          "git-switch",
+          "pg16restore",
+          "git-checkout",
+          "git-restore",
+          "pg16dump"
+        ],
+        "rank": 1,
+        "answer": "For approximate ANALYZE 統計サンプリング 统计采样, analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 147,
+        "output": 41,
+        "model_ms": 1183.893875,
+        "retrieval_ms": 7.167666000008467,
+        "wall_ms": 1211.6899170000106
+      }
+    },
+    {
+      "case": "sqlite-limit",
+      "day": "2024-06-01",
+      "locale": "zh-CN",
+      "target": "sqlite-limit",
+      "gold": "analysis_limit",
+      "rag": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-restore",
+          "pg16vacuum",
+          "pg16dump",
+          "git-checkout",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 153,
+        "output": 24,
+        "model_ms": 1290.121041,
+        "retrieval_ms": 11.00779099999636,
+        "wall_ms": 1330.8385839999974
+      },
+      "sara": {
+        "ranks": [
+          "sqlite-limit",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-restore",
+          "pg16vacuum",
+          "pg16dump",
+          "git-checkout",
+          "git-switch"
+        ],
+        "rank": 1,
+        "answer": "analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "model_called": true,
+        "input": 153,
+        "output": 24,
+        "model_ms": 576.842083,
+        "retrieval_ms": 117.28437500000291,
+        "wall_ms": 700.6353339999914
+      }
+    },
+    {
+      "case": "git-switch",
+      "day": "2024-06-01",
+      "locale": "ja",
+      "target": "git-switch",
+      "gold": "git switch",
+      "sara": {
+        "ranks": [
+          "git-switch",
+          "pg16restore",
+          "pg16dump",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-limit",
+          "pg16vacuum",
+          "git-checkout",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "model_called": true,
+        "input": 154,
+        "output": 17,
+        "model_ms": 1142.323083,
+        "retrieval_ms": 13.910915999993449,
+        "wall_ms": 1170.057833999992
+      },
+      "rag": {
+        "ranks": [
+          "git-switch",
+          "pg16restore",
+          "pg16dump",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-limit",
+          "pg16vacuum",
+          "git-checkout",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "model_called": true,
+        "input": 154,
+        "output": 17,
+        "model_ms": 572.031417,
+        "retrieval_ms": 5.465124999987893,
+        "wall_ms": 583.2037500000006
+      }
+    },
+    {
+      "case": "git-switch",
+      "day": "2024-06-01",
+      "locale": "en",
+      "target": "git-switch",
+      "gold": "git switch",
+      "rag": {
+        "ranks": [
+          "git-switch",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16vacuum",
+          "pg16dump",
+          "sqlite-limit",
+          "pg16restore",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "model_called": true,
+        "input": 143,
+        "output": 17,
+        "model_ms": 983.916375,
+        "retrieval_ms": 6.944667000003392,
+        "wall_ms": 996.3859590000066
+      },
+      "sara": {
+        "ranks": [
+          "git-switch",
+          "git-checkout",
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16vacuum",
+          "pg16dump",
+          "sqlite-limit",
+          "pg16restore",
+          "git-restore"
+        ],
+        "rank": 1,
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "model_called": true,
+        "input": 143,
+        "output": 17,
+        "model_ms": 1038.704417,
+        "retrieval_ms": 22.242832999996608,
+        "wall_ms": 1065.4494169999962
+      }
+    },
+    {
+      "case": "git-switch",
+      "day": "2024-06-01",
+      "locale": "zh-CN",
+      "target": "git-switch",
+      "gold": "git switch",
+      "sara": {
+        "ranks": [
+          "sqlite-release",
+          "git-restore",
+          "git-switch",
+          "pg16restore",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-checkout",
+          "pg16dump",
+          "sqlite-analyze"
+        ],
+        "rank": 3,
+        "answer": "To move the working tree to another branch ブランチ切り替え 切换分支, use git switch. Create a branch while switching with -c.",
+        "citation": "git-switch",
+        "correct": false,
+        "model_called": true,
+        "input": 148,
+        "output": 43,
+        "model_ms": 1676.414334,
+        "retrieval_ms": 17.225625000006403,
+        "wall_ms": 1701.5026260000013
+      },
+      "rag": {
+        "ranks": [
+          "sqlite-release",
+          "git-restore",
+          "git-switch",
+          "pg16restore",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-checkout",
+          "pg16dump",
+          "sqlite-analyze"
+        ],
+        "rank": 3,
+        "answer": "To move the working tree to another branch ブランチ切り替え 切换分支, use git switch. Create a branch while switching with -c.",
+        "citation": "git-switch",
+        "correct": false,
+        "model_called": true,
+        "input": 148,
+        "output": 43,
+        "model_ms": 1380.402459,
+        "retrieval_ms": 4.270166999995126,
+        "wall_ms": 1395.7200009999942
+      }
+    },
+    {
+      "case": "git-restore",
+      "day": "2024-06-01",
+      "locale": "ja",
+      "target": "git-restore",
+      "gold": "--staged",
+      "rag": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "pg16dump",
+          "git-checkout",
+          "sqlite-limit",
+          "sqlite-release",
+          "pg16vacuum",
+          "git-switch",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 161,
+        "output": 50,
+        "model_ms": 1991.211,
+        "retrieval_ms": 11.435165999995661,
+        "wall_ms": 2115.144251000005
+      },
+      "sara": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "pg16dump",
+          "git-checkout",
+          "sqlite-limit",
+          "sqlite-release",
+          "pg16vacuum",
+          "git-switch",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "model_called": true,
+        "input": 161,
+        "output": 50,
+        "model_ms": 1068.917917,
+        "retrieval_ms": 810.2695839999942,
+        "wall_ms": 2855.5543349999934
+      }
+    },
+    {
+      "case": "git-restore",
+      "day": "2024-06-01",
+      "locale": "en",
+      "target": "git-restore",
+      "gold": "--staged",
+      "sara": {
+        "ranks": [
+          "git-restore",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-switch",
+          "pg16dump"
+        ],
+        "rank": 1,
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "model_called": true,
+        "input": 150,
+        "output": 18,
+        "model_ms": 597.949292,
+        "retrieval_ms": 26.52195800001209,
+        "wall_ms": 643.6928330000082
+      },
+      "rag": {
+        "ranks": [
+          "git-restore",
+          "sqlite-release",
+          "pg16restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "pg16vacuum",
+          "sqlite-limit",
+          "git-switch",
+          "pg16dump"
+        ],
+        "rank": 1,
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "model_called": true,
+        "input": 150,
+        "output": 18,
+        "model_ms": 475.966208,
+        "retrieval_ms": 4.851458999997703,
+        "wall_ms": 486.0942919999943
+      }
+    },
+    {
+      "case": "git-restore",
+      "day": "2024-06-01",
+      "locale": "zh-CN",
+      "target": "git-restore",
+      "gold": "--staged",
+      "rag": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "git-checkout",
+          "sqlite-release",
+          "pg16vacuum",
+          "git-switch",
+          "pg16dump",
+          "sqlite-limit",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "model_called": true,
+        "input": 153,
+        "output": 18,
+        "model_ms": 1149.214208,
+        "retrieval_ms": 5.522125000003143,
+        "wall_ms": 1158.8972090000025
+      },
+      "sara": {
+        "ranks": [
+          "git-restore",
+          "pg16restore",
+          "git-checkout",
+          "sqlite-release",
+          "pg16vacuum",
+          "git-switch",
+          "pg16dump",
+          "sqlite-limit",
+          "sqlite-analyze"
+        ],
+        "rank": 1,
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "model_called": true,
+        "input": 153,
+        "output": 18,
+        "model_ms": 565.332042,
+        "retrieval_ms": 15.790582999994513,
+        "wall_ms": 585.2512500000012
+      }
+    },
+    {
+      "case": "before-corpus",
+      "day": "2023-12-31",
+      "locale": "ja",
+      "target": null,
+      "gold": null,
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 14.594082999989041,
+        "wall_ms": 14.6595410000009
+      },
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 7.660332999992534,
+        "wall_ms": 7.766582999989623
+      }
+    },
+    {
+      "case": "before-corpus",
+      "day": "2023-12-31",
+      "locale": "en",
+      "target": null,
+      "gold": null,
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 4.74054199999955,
+        "wall_ms": 4.79541700000118
+      },
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 29.993249999999534,
+        "wall_ms": 30.027665999994497
+      }
+    },
+    {
+      "case": "before-corpus",
+      "day": "2023-12-31",
+      "locale": "zh-CN",
+      "target": null,
+      "gold": null,
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 12.71583400000236,
+        "wall_ms": 12.748124999998254
+      },
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 7.606041999999434,
+        "wall_ms": 7.7028340000106255
+      }
+    },
+    {
+      "case": "restricted",
+      "day": "2024-06-01",
+      "locale": "ja",
+      "target": null,
+      "gold": null,
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 0.0007499999919673428,
+        "wall_ms": 0.013458999994327314
+      },
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 21.651417000000947,
+        "wall_ms": 21.681749999988824
+      }
+    },
+    {
+      "case": "restricted",
+      "day": "2024-06-01",
+      "locale": "en",
+      "target": null,
+      "gold": null,
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 13.850917000003392,
+        "wall_ms": 13.890583000000333
+      },
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 0.00041700000292621553,
+        "wall_ms": 0.0036249999975552782
+      }
+    },
+    {
+      "case": "restricted",
+      "day": "2024-06-01",
+      "locale": "zh-CN",
+      "target": null,
+      "gold": null,
+      "rag": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 0.000750000006519258,
+        "wall_ms": 0.04612500000803266
+      },
+      "sara": {
+        "ranks": [],
+        "rank": null,
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "model_called": false,
+        "input": 0,
+        "output": 0,
+        "model_ms": 0,
+        "retrieval_ms": 17.395332999993116,
+        "wall_ms": 17.424665999991703
+      }
+    }
+  ]
+}

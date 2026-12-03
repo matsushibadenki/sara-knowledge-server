@@ -61,6 +61,28 @@ const job = json(envelope(object({
 })));
 const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
 export const retrievalPaths = {
+  '/api/v1/search/hybrid': {
+    get: {
+      summary: 'Rank Record versions by literal match and cosine similarity',
+      description: 'The optional as_of day requires confirmed mode and sources:read. It selects dated editions with current approval and current Source pins using a half-open effective interval.',
+      ...auth(['records:read']),
+      parameters: [
+        { name: 'q', in: 'query', required: true, schema: { ...string, minLength: 1, maxLength: 200 } },
+        { name: 'mode', in: 'query', required: true, schema: { enum: ['candidate', 'confirmed'] } },
+        { name: 'limit', in: 'query', schema: integer(100, 20) },
+        { name: 'as_of', in: 'query', schema: { ...string, format: 'date' } },
+      ],
+      responses: {
+        200: json(envelope(array(object({
+          id: uuid, version_id: uuid, revision: { type: 'integer' },
+          label: nullableString, state: string, lexical_match: { type: 'boolean' },
+          similarity: { type: ['number', 'null'] },
+          source_id: uuid, source_revision: { type: 'integer' }, source_url: nullableString, excerpt: nullableString,
+        }, ['id', 'version_id', 'revision', 'label', 'state', 'lexical_match', 'similarity'])))),
+        ...errors(400, 401, 403, 503),
+      },
+    },
+  },
   '/api/v1/memory/traverse': { post: graphOperation(false) },
   '/api/v1/memory/retrieve': { post: graphOperation(true) },
   [bundlePath]: {

@@ -1,0 +1,158 @@
+import { expect, test } from 'bun:test';
+import { sql } from '../src/db/client.js';
+import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
+import { manuals, questions } from './support/g2-manual-corpus.js';
+import { withWorkspaceFixture } from './support/workspace-fixture.js';
+
+const benchmark = process.env.RUN_G2_MANUAL_EVAL === '1' || process.env.RUN_INTEGRATION === '1' ? test : test.skip;
+const modelUrl = process.env.SARA_EVAL_OLLAMA_URL;
+const model = 'lfm3-omni:latest';
+const options = { temperature: 0, seed: 42, num_ctx: 2048, num_predict: 96 };
+const locales = ['ja', 'en', 'zh-CN'];
+
+async function ollama(path, body) {
+  const response = await fetch(new URL(path, modelUrl), {
+    ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) throw new Error(`Ollama returned ${response.status}`);
+  return response.json();
+}
+
+benchmark('G2 manuals compare whole-corpus historical search with exact cosine RAG', async () => {
+  const modelInfo = modelUrl ? (await ollama('/api/tags')).models.find((item) => item.name === model) : null;
+  if (modelUrl) expect(modelInfo?.digest).toBeTruthy();
+  await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
+    const reviewer = await roleHeaders('reviewer');
+    const write = (path, body, method = 'POST', auth = headers) => request('/api/v1' + path, {
+      method, headers: auth, ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    async function checked(path, body, method = 'POST', status = 201, auth = headers) {
+      const result = await write(path, body, method, auth);
+      expect(result.response.status).toBe(status);
+      return result.body.data;
+    }
+    const key = await checked('/auth/api-keys', { name: 'G2 manual restricted key', scopes: ['records:read'] });
+    const restricted = { Authorization: `Bearer ${key.key}` };
+    const corpus = new Map();
+    const ingest = [];
+    for (const [name, url, title, text, from, until, state] of manuals) {
+      const started = performance.now();
+      const source = await checked('/sources', { source_type: 'manual', title, url });
+      const record = await checked('/records', {
+        record_type: 'plain_text', title, source_id: source.id, content: { text },
+        plain_text: text, metadata: { effective_from: from, effective_until: until ?? null },
+      });
+      const review = await checked(`/records/${record.id}/submit-review`, {});
+      await checked(`/records/${record.id}/reviews/${review.id}/decision`, { decision: 'approved' }, 'POST', 200, reviewer);
+      const indexStarted = performance.now();
+      await checked(`/search/records/${record.id}/versions/${record.current_version.id}/index`, {}, 'PUT', 200);
+      const indexMs = performance.now() - indexStarted;
+      let changeMs = null;
+      if (state) {
+        const lookup = () => request('/api/v1/search/hybrid?' + new URLSearchParams({
+          q: title, as_of: from, mode: 'confirmed',
+        }), { headers });
+        const before = await lookup();
+        expect(before.response.status).toBe(200);
+        expect(before.body.data.some(({ id }) => id === record.id)).toBe(true);
+        const changeStarted = performance.now();
+        if (state === 'withdrawn') await checked(`/sources/${source.id}`, null, 'DELETE', 200);
+        else await checked(`/sources/${source.id}`, { title: title + ' (corrected)' }, 'PATCH', 200);
+        const after = await lookup();
+        changeMs = performance.now() - changeStarted;
+        expect(after.response.status).toBe(200);
+        expect(after.body.data.every(({ id }) => id !== record.id)).toBe(true);
+      }
+      corpus.set(record.id, { name, from, until, state, source: source.id });
+      ingest.push({ name, wall_ms: performance.now() - started, index_ms: indexMs, change_ms: changeMs });
+    }
+    const [storage] = await sql`SELECT sum(pg_column_size(c))::int AS bytes FROM dataset.record_search_chunks c
+      JOIN dataset.record_versions v ON v.id=c.record_version_id
+      WHERE v.record_id=ANY(${[...corpus.keys()]}::uuid[])`;
+    console.log(JSON.stringify({ setup: { ingest, encoded_row_bytes: storage.bytes, model: modelInfo?.digest, options,
+      corpus_sha256: new Bun.CryptoHasher('sha256').update(JSON.stringify([manuals, questions])).digest('hex') } }));
+
+    const malformed = await request('/api/v1/search/hybrid?q=PostgreSQL&mode=confirmed&as_of=2024-02-31', { headers });
+    expect(malformed.response.status).toBe(400);
+    const candidate = await request('/api/v1/search/hybrid?q=PostgreSQL&mode=candidate&as_of=2024-06-01', { headers });
+    expect(candidate.response.status).toBe(400);
+
+    let order = 0;
+    for (const [name, day, target, gold, texts] of questions) {
+      for (const [index, q] of texts.entries()) {
+        const authorized = name !== 'restricted';
+        const paired = {};
+        for (const arm of (order++ % 2 ? ['rag', 'sara'] : ['sara', 'rag'])) {
+          const started = performance.now();
+          let rows;
+          if (arm === 'sara') {
+            const path = '/api/v1/search/hybrid?' + new URLSearchParams({ q, as_of: day, mode: 'confirmed', limit: '10' });
+            const result = await request(path, { headers: authorized ? headers : restricted });
+            expect(result.response.status).toBe(authorized ? 200 : 403);
+            rows = result.body.data ?? [];
+          } else if (authorized) {
+            // Both arms use the same persisted chunks and encoder. The flat
+            // arm orders eligible chunks by exact cosine with no lexical signal.
+            const vector = JSON.stringify(encodeSearchText(q));
+            rows = await sql`
+              SELECT r.id, v.source_revision, s.id AS source_id, left(v.plain_text, 2000) AS excerpt,
+                     (chunk.embedding <=> ${vector}::vector) AS distance
+              FROM dataset.record_search_chunks chunk
+              JOIN dataset.record_versions v ON v.id=chunk.record_version_id
+              JOIN dataset.records r ON r.current_version_id=v.id
+              JOIN dataset.sources s ON s.id=v.source_id AND s.revision=v.source_revision AND s.deleted_at IS NULL
+              WHERE r.status='approved' AND r.deleted_at IS NULL AND v.deleted_at IS NULL AND v.is_current
+                AND v.source_pin_state='pinned' AND chunk.encoder=${ENCODER}
+                AND CASE WHEN pg_input_is_valid(v.context_snapshot->'metadata'->>'effective_from', 'date')
+                    THEN (v.context_snapshot->'metadata'->>'effective_from')::date <= ${day}::date ELSE false END
+                AND CASE WHEN v.context_snapshot->'metadata'->>'effective_until' IS NULL THEN true
+                    WHEN pg_input_is_valid(v.context_snapshot->'metadata'->>'effective_until', 'date')
+                    THEN ${day}::date < (v.context_snapshot->'metadata'->>'effective_until')::date ELSE false END
+              ORDER BY distance, r.id LIMIT 10`;
+          } else {
+            rows = [];
+          }
+          const retrievalMs = performance.now() - started;
+          for (const row of rows) {
+            const doc = corpus.get(row.id);
+            expect({ authorized, source: row.source_id, revision: row.source_revision }).toEqual({
+              authorized: true, source: doc.source, revision: 1,
+            });
+            expect(!doc.state && doc.from <= day && (!doc.until || day < doc.until)).toBe(true);
+          }
+          if (!target) expect(rows).toEqual([]);
+          const top = rows.slice(0, 3);
+          let modelReply;
+          let answer = null;
+          let citation = null;
+          if (modelUrl && top.length) {
+            modelReply = await ollama('/api/generate', {
+              model, options, format: { type: 'object', required: ['value', 'citation'],
+                properties: { value: { type: 'string' }, citation: { type: 'integer' } } },
+              stream: false, keep_alive: '10m',
+              prompt: `Return JSON value (copy the exact command or option from the evidence) and citation (1-based source number). If unsupported, use ABSTAIN and citation 0.\nQuestion: ${q}\n` +
+                top.map((row, i) => `${i + 1}. ${row.excerpt}`).join('\n'),
+            });
+            const raw = JSON.parse(modelReply.response || '{}');
+            const selected = top[raw.citation - 1];
+            if (typeof raw.value === 'string' && raw.value.length > 0 && raw.value !== 'ABSTAIN'
+              && selected?.excerpt.includes(raw.value)) {
+              answer = raw.value;
+              citation = corpus.get(selected.id).name;
+            }
+          }
+          const ranks = rows.map((row) => corpus.get(row.id).name);
+          paired[arm] = {
+            ranks, rank: target ? ranks.indexOf(target) + 1 : null, answer, citation,
+            correct: answer === gold && citation === target,
+            model_called: Boolean(modelReply), input: modelReply?.prompt_eval_count ?? 0,
+            output: modelReply?.eval_count ?? 0, model_ms: (modelReply?.total_duration ?? 0) / 1e6,
+            retrieval_ms: retrievalMs, wall_ms: performance.now() - started,
+          };
+        }
+        console.log(JSON.stringify({ case: name, day, locale: locales[index], target, gold, ...paired }));
+      }
+    }
+  });
+}, 600_000);

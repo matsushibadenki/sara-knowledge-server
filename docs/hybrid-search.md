@@ -9,3 +9,11 @@
 English. The index binds chunks to a Record Version and encoder. Hybrid Record search reports the literal match and exact pgvector cosine similarity. Confirmed search rechecks provenance at query time. Indexing is explicit and the hash encoder is a comparison baseline.
 
 简体中文。分块绑定记录版本及编码器。混合检索返回字面匹配及 pgvector 精确余弦相似度，已确认模式在查询时复核来源。索引需显式生成，哈希编码器用于基线比较。
+
+## Effective-day search / 指定日に有効な版の検索 / 按生效日检索版本
+
+`GET /api/v1/search/hybrid?q=…&mode=confirmed&as_of=2024-09-30` は、Record版の `metadata.effective_from` 以上、任意の `metadata.effective_until` 未満の版を対象にする。日付は `YYYY-MM-DD`。開始日が不明または日付の形式・値が無効な版は除外する。文書の版ごとに別のRecordとSourceを登録して承認する。現在の `sources:read` と `records:read`、現在の承認、現在有効なSourceピンが必要。撤回・訂正で無効になった出典は、過去日を指定しても返らない。応答には出典ID・版・URLと最大2,000文字のプレーンテキストを含む。これは文書の適用日を検索する方式で、当日にDBが知っていた内容を復元する方式は今後の対象。
+
+With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registered editions effective on that day. The immutable Record Version metadata defines the half-open interval `[effective_from, effective_until)`. The end may be omitted. Missing or invalid start dates and invalid end dates are excluded. Historical queries enforce current read scopes, approval and Source pins, and never expose corrected or withdrawn Sources. Results include the source ID, revision, URL and up to 2,000 characters of plain text. The date represents edition applicability. Reconstructing what the database knew on that date is a separate capability.
+
+指定 `as_of=YYYY-MM-DD` 时，已确认的混合检索返回该日适用的独立登记版本。不可变记录版本的元数据定义半开区间 `[effective_from, effective_until)`，结束日可省略。缺少有效开始日或日期无效的版本会被排除。查询要求当前读取权限、审批与有效来源引用。订正或撤回的来源即使指定过去日期也不会返回。结果含来源 ID、版本、URL 和最多 2,000 字符的纯文本。日期表示版本的适用时间。查询数据库当时已掌握的信息属于另一项功能。
