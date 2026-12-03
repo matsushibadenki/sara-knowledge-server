@@ -1,0 +1,39 @@
+{
+  "queries": {
+    "count": 1000,
+    "calls": 1000,
+    "wall_ms": 35443.880308,
+    "client_cpu_us": {
+      "user": 18007998,
+      "system": 4533203
+    },
+    "p50": 22.325167000002693,
+    "p95": 91.83083299999998
+  },
+  "corrections": {
+    "count": 1000,
+    "calls": 7000,
+    "wall_ms": 243065.00035999998,
+    "client_cpu_us": {
+      "user": 110294418,
+      "system": 27623544
+    },
+    "p50": 131.18554199999198,
+    "p95": 803.0449999999837,
+    "exclusion_ms": {
+      "p50": 27.774708000011742,
+      "p95": 160.27700100000948
+    }
+  },
+  "before_storage_bytes": {
+    "source_history": 608,
+    "record_versions": 542,
+    "search_chunks": 1316
+  },
+  "after_storage_bytes": {
+    "source_history": 624608,
+    "record_versions": 526542,
+    "search_chunks": 323736
+  },
+  "forbidden_results": 0
+}

@@ -1,0 +1,842 @@
+{
+  "configuration": {
+    "mode": "preconstructed",
+    "graphiti": "0.32.1",
+    "group": "g2-manual-20261203-prebuilt",
+    "encoder": "char-ngram-hash/1"
+  },
+  "native_attempt": {
+    "document": "pg16dump",
+    "completed_documents": 0,
+    "deadline_seconds": 60,
+    "outcome": "timeout"
+  },
+  "ingest": [
+    {
+      "document": "pg16dump",
+      "edges": 1,
+      "ingest_ms": 4139.197958000295
+    },
+    {
+      "document": "pg17dump",
+      "edges": 1,
+      "ingest_ms": 545.1897500024643
+    },
+    {
+      "document": "pg16restore",
+      "edges": 1,
+      "ingest_ms": 493.68041699926835
+    },
+    {
+      "document": "pg17restore",
+      "edges": 1,
+      "ingest_ms": 1414.2003750021104
+    },
+    {
+      "document": "pg17vacuum",
+      "edges": 1,
+      "ingest_ms": 328.1642500005546
+    },
+    {
+      "document": "pg16vacuum",
+      "edges": 1,
+      "ingest_ms": 199.0037499999744
+    },
+    {
+      "document": "sqlite-analyze",
+      "edges": 1,
+      "ingest_ms": 205.79499999803375
+    },
+    {
+      "document": "sqlite-release",
+      "edges": 1,
+      "ingest_ms": 215.37562499725027
+    },
+    {
+      "document": "sqlite-limit",
+      "edges": 1,
+      "ingest_ms": 1201.9534579994797
+    },
+    {
+      "document": "git-switch",
+      "edges": 1,
+      "ingest_ms": 711.607917000947
+    },
+    {
+      "document": "git-restore",
+      "edges": 1,
+      "ingest_ms": 2221.269374997064
+    },
+    {
+      "document": "git-checkout",
+      "edges": 1,
+      "ingest_ms": 2115.0967920002586
+    },
+    {
+      "document": "sqlite-retired",
+      "edges": 1,
+      "ingest_ms": 1492.1101250001811
+    },
+    {
+      "document": "pg-stale",
+      "edges": 1,
+      "ingest_ms": 1275.454083999648
+    },
+    {
+      "document": "bad-date",
+      "edges": 1,
+      "ingest_ms": 625.0325000000885
+    }
+  ],
+  "graphiti": {
+    "questions": 36,
+    "recall_at_10": 1.0,
+    "ndcg_at_10": 0.9507906338095277,
+    "correct_answer_and_citation": 16,
+    "model_calls": 30,
+    "tokens": 5615,
+    "retrieval_p50_ms": 564.4212499992136,
+    "wall_p50_ms": 1605.7063749994995,
+    "ingest_total_ms": 17183.13137599762,
+    "forbidden_results": 0
+  },
+  "cases": [
+    {
+      "case": "dump-old",
+      "locale": "ja",
+      "target": "pg16dump",
+      "ranks": [
+        "pg16dump",
+        "pg16restore",
+        "pg16vacuum",
+        "sqlite-release",
+        "git-restore",
+        "sqlite-analyze",
+        "git-checkout",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+      "citation": "pg16dump",
+      "correct": false,
+      "input_tokens": 155,
+      "output_tokens": 41,
+      "retrieval_ms": 2621.860375002143,
+      "wall_ms": 4422.720250000566
+    },
+    {
+      "case": "dump-old",
+      "locale": "en",
+      "target": "pg16dump",
+      "ranks": [
+        "pg16dump",
+        "pg16restore",
+        "pg16vacuum",
+        "sqlite-release",
+        "git-checkout",
+        "git-restore",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+      "citation": "pg16dump",
+      "correct": false,
+      "input_tokens": 151,
+      "output_tokens": 41,
+      "retrieval_ms": 1281.222000001435,
+      "wall_ms": 3715.4474160015525
+    },
+    {
+      "case": "dump-old",
+      "locale": "zh-CN",
+      "target": "pg16dump",
+      "ranks": [
+        "pg16dump",
+        "pg16restore",
+        "sqlite-limit",
+        "pg16vacuum",
+        "git-restore",
+        "sqlite-release",
+        "git-checkout"
+      ],
+      "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+      "citation": "pg16dump",
+      "correct": false,
+      "input_tokens": 156,
+      "output_tokens": 41,
+      "retrieval_ms": 1282.772082999145,
+      "wall_ms": 2720.527541001502
+    },
+    {
+      "case": "dump-filter",
+      "locale": "ja",
+      "target": "pg17dump",
+      "ranks": [
+        "pg17dump",
+        "git-restore",
+        "pg17vacuum",
+        "pg17restore",
+        "sqlite-release",
+        "sqlite-limit",
+        "sqlite-analyze",
+        "git-switch",
+        "git-checkout"
+      ],
+      "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j. An object selection file can be given with --filter.",
+      "citation": "pg17dump",
+      "correct": false,
+      "input_tokens": 167,
+      "output_tokens": 48,
+      "retrieval_ms": 787.8416249986913,
+      "wall_ms": 2051.230665998446
+    },
+    {
+      "case": "dump-filter",
+      "locale": "en",
+      "target": "pg17dump",
+      "ranks": [
+        "pg17dump",
+        "pg17restore",
+        "pg17vacuum",
+        "sqlite-release",
+        "sqlite-analyze",
+        "git-checkout",
+        "git-restore",
+        "git-switch",
+        "sqlite-limit"
+      ],
+      "answer": "--filter",
+      "citation": "pg17restore",
+      "correct": false,
+      "input_tokens": 169,
+      "output_tokens": 17,
+      "retrieval_ms": 1037.6717500002997,
+      "wall_ms": 1652.8404999990016
+    },
+    {
+      "case": "dump-filter",
+      "locale": "zh-CN",
+      "target": "pg17dump",
+      "ranks": [
+        "git-restore",
+        "pg17dump",
+        "pg17vacuum",
+        "pg17restore",
+        "sqlite-release",
+        "sqlite-analyze",
+        "git-checkout"
+      ],
+      "answer": "--filter",
+      "citation": "pg17dump",
+      "correct": true,
+      "input_tokens": 164,
+      "output_tokens": 17,
+      "retrieval_ms": 758.9879580009438,
+      "wall_ms": 1321.6851670003962
+    },
+    {
+      "case": "restore-old",
+      "locale": "ja",
+      "target": "pg16restore",
+      "ranks": [
+        "pg16restore",
+        "pg16dump",
+        "pg16vacuum",
+        "sqlite-release",
+        "sqlite-limit",
+        "git-restore",
+        "sqlite-analyze",
+        "git-switch"
+      ],
+      "answer": "Parallel restoration リストア 並列復元 并行恢复 uses -j for a custom or directory archive. To list archive items, use --list.",
+      "citation": "pg16restore",
+      "correct": false,
+      "input_tokens": 157,
+      "output_tokens": 47,
+      "retrieval_ms": 257.01520900111063,
+      "wall_ms": 1585.414542001672
+    },
+    {
+      "case": "restore-old",
+      "locale": "en",
+      "target": "pg16restore",
+      "ranks": [
+        "pg16restore",
+        "pg16dump",
+        "sqlite-release",
+        "pg16vacuum",
+        "git-restore",
+        "git-checkout",
+        "sqlite-analyze",
+        "git-switch",
+        "sqlite-limit"
+      ],
+      "answer": "--list",
+      "citation": "pg16restore",
+      "correct": true,
+      "input_tokens": 147,
+      "output_tokens": 17,
+      "retrieval_ms": 794.7182909992989,
+      "wall_ms": 1417.6062079968688
+    },
+    {
+      "case": "restore-old",
+      "locale": "zh-CN",
+      "target": "pg16restore",
+      "ranks": [
+        "pg16restore",
+        "pg16dump",
+        "git-restore",
+        "pg16vacuum",
+        "sqlite-release",
+        "git-checkout",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": "--list",
+      "citation": "pg16restore",
+      "correct": true,
+      "input_tokens": 163,
+      "output_tokens": 17,
+      "retrieval_ms": 330.59466700069606,
+      "wall_ms": 928.559416999633
+    },
+    {
+      "case": "restore-new",
+      "locale": "ja",
+      "target": "pg17restore",
+      "ranks": [
+        "pg17dump",
+        "pg17restore",
+        "git-restore",
+        "pg17vacuum",
+        "sqlite-release",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "git-switch",
+        "git-checkout"
+      ],
+      "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j.",
+      "citation": "pg17dump",
+      "correct": false,
+      "input_tokens": 179,
+      "output_tokens": 37,
+      "retrieval_ms": 284.9142920022132,
+      "wall_ms": 1553.1932920021063
+    },
+    {
+      "case": "restore-new",
+      "locale": "en",
+      "target": "pg17restore",
+      "ranks": [
+        "git-restore",
+        "pg17restore",
+        "git-checkout",
+        "pg17dump",
+        "pg17vacuum",
+        "sqlite-release",
+        "git-switch",
+        "sqlite-analyze",
+        "sqlite-limit"
+      ],
+      "answer": "-j",
+      "citation": "pg17restore",
+      "correct": true,
+      "input_tokens": 159,
+      "output_tokens": 16,
+      "retrieval_ms": 940.285374999803,
+      "wall_ms": 1563.316208001197
+    },
+    {
+      "case": "restore-new",
+      "locale": "zh-CN",
+      "target": "pg17restore",
+      "ranks": [
+        "pg17restore",
+        "pg17dump",
+        "git-restore",
+        "pg17vacuum",
+        "sqlite-release",
+        "git-checkout"
+      ],
+      "answer": "Parallel restoration リストア 並列復元 并行恢复 uses -j.",
+      "citation": "pg17restore",
+      "correct": false,
+      "input_tokens": 178,
+      "output_tokens": 32,
+      "retrieval_ms": 433.01283300024807,
+      "wall_ms": 1409.5405830012169
+    },
+    {
+      "case": "vacuum-old",
+      "locale": "ja",
+      "target": "pg16vacuum",
+      "ranks": [
+        "pg16vacuum",
+        "pg16dump",
+        "pg16restore",
+        "sqlite-release",
+        "sqlite-analyze",
+        "git-checkout",
+        "git-restore",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": "Cleanup maintenance 回収",
+      "citation": "pg16vacuum",
+      "correct": false,
+      "input_tokens": 161,
+      "output_tokens": 20,
+      "retrieval_ms": 860.4150829996797,
+      "wall_ms": 1625.998207997327
+    },
+    {
+      "case": "vacuum-old",
+      "locale": "en",
+      "target": "pg16vacuum",
+      "ranks": [
+        "pg16vacuum",
+        "sqlite-release",
+        "pg16restore",
+        "pg16dump",
+        "sqlite-analyze",
+        "git-restore",
+        "git-checkout",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": "uses FULL to rewrite the table and reclaim disk space. FULL requires an exclusive lock.",
+      "citation": "pg16vacuum",
+      "correct": false,
+      "input_tokens": 147,
+      "output_tokens": 34,
+      "retrieval_ms": 550.9471250006754,
+      "wall_ms": 2117.5377079998725
+    },
+    {
+      "case": "vacuum-old",
+      "locale": "zh-CN",
+      "target": "pg16vacuum",
+      "ranks": [
+        "pg16vacuum",
+        "pg16dump",
+        "pg16restore",
+        "sqlite-release",
+        "git-checkout",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "git-switch",
+        "git-restore"
+      ],
+      "answer": null,
+      "citation": null,
+      "correct": false,
+      "input_tokens": 159,
+      "output_tokens": 30,
+      "retrieval_ms": 888.4830839997448,
+      "wall_ms": 2398.0917499975476
+    },
+    {
+      "case": "vacuum-new",
+      "locale": "ja",
+      "target": "pg17vacuum",
+      "ranks": [
+        "pg17vacuum",
+        "pg17dump",
+        "pg17restore",
+        "sqlite-release",
+        "git-checkout",
+        "git-restore",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "git-switch"
+      ],
+      "answer": null,
+      "citation": null,
+      "correct": false,
+      "input_tokens": 175,
+      "output_tokens": 46,
+      "retrieval_ms": 601.504374997603,
+      "wall_ms": 1887.2964579968539
+    },
+    {
+      "case": "vacuum-new",
+      "locale": "en",
+      "target": "pg17vacuum",
+      "ranks": [
+        "pg17vacuum",
+        "sqlite-release",
+        "pg17dump",
+        "pg17restore",
+        "sqlite-analyze",
+        "git-checkout",
+        "git-switch",
+        "git-restore",
+        "sqlite-limit"
+      ],
+      "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+      "citation": "pg17vacuum",
+      "correct": false,
+      "input_tokens": 149,
+      "output_tokens": 45,
+      "retrieval_ms": 1123.9786670012109,
+      "wall_ms": 2265.967750001437
+    },
+    {
+      "case": "vacuum-new",
+      "locale": "zh-CN",
+      "target": "pg17vacuum",
+      "ranks": [
+        "pg17vacuum",
+        "pg17dump",
+        "pg17restore",
+        "sqlite-release",
+        "git-checkout",
+        "sqlite-analyze",
+        "git-restore"
+      ],
+      "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+      "citation": "pg17vacuum",
+      "correct": false,
+      "input_tokens": 176,
+      "output_tokens": 45,
+      "retrieval_ms": 474.58008299872745,
+      "wall_ms": 1845.949416001531
+    },
+    {
+      "case": "sqlite-optimize",
+      "locale": "ja",
+      "target": "sqlite-analyze",
+      "ranks": [
+        "sqlite-analyze",
+        "sqlite-limit",
+        "pg16restore",
+        "sqlite-release",
+        "pg16dump",
+        "git-switch",
+        "pg16vacuum"
+      ],
+      "answer": "PRAGMA optimize, which may run ANALYZE selectively.",
+      "citation": "sqlite-analyze",
+      "correct": false,
+      "input_tokens": 161,
+      "output_tokens": 28,
+      "retrieval_ms": 723.5223749994475,
+      "wall_ms": 2285.440291998384
+    },
+    {
+      "case": "sqlite-optimize",
+      "locale": "en",
+      "target": "sqlite-analyze",
+      "ranks": [
+        "sqlite-analyze",
+        "sqlite-release",
+        "pg16vacuum",
+        "sqlite-limit",
+        "git-checkout",
+        "git-switch",
+        "pg16restore",
+        "pg16dump",
+        "git-restore"
+      ],
+      "answer": "The recommended SQLite 3.46 statistics maintenance 統計更新 统计更新 command is PRAGMA optimize, which may run ANALYZE selectively.",
+      "citation": "sqlite-analyze",
+      "correct": false,
+      "input_tokens": 144,
+      "output_tokens": 47,
+      "retrieval_ms": 1020.7103339998866,
+      "wall_ms": 2381.585792001715
+    },
+    {
+      "case": "sqlite-optimize",
+      "locale": "zh-CN",
+      "target": "sqlite-analyze",
+      "ranks": [
+        "sqlite-release",
+        "sqlite-analyze",
+        "sqlite-limit",
+        "pg16vacuum",
+        "pg16restore"
+      ],
+      "answer": "PRAGMA optimize",
+      "citation": "sqlite-analyze",
+      "correct": true,
+      "input_tokens": 148,
+      "output_tokens": 19,
+      "retrieval_ms": 1046.4572089986177,
+      "wall_ms": 1698.4800419995736
+    },
+    {
+      "case": "sqlite-limit",
+      "locale": "ja",
+      "target": "sqlite-limit",
+      "ranks": [
+        "sqlite-limit",
+        "sqlite-analyze",
+        "sqlite-release",
+        "pg16dump",
+        "pg16vacuum",
+        "git-restore",
+        "pg16restore"
+      ],
+      "answer": "analysis_limit bounds the rows examined for each index.",
+      "citation": "sqlite-limit",
+      "correct": false,
+      "input_tokens": 154,
+      "output_tokens": 24,
+      "retrieval_ms": 1132.2599590021127,
+      "wall_ms": 1811.515084002167
+    },
+    {
+      "case": "sqlite-limit",
+      "locale": "en",
+      "target": "sqlite-limit",
+      "ranks": [
+        "sqlite-limit",
+        "sqlite-analyze",
+        "sqlite-release",
+        "pg16vacuum",
+        "git-switch",
+        "pg16restore",
+        "git-checkout",
+        "git-restore",
+        "pg16dump"
+      ],
+      "answer": "For approximate ANALYZE 統計サンプリング 统计采样, analysis_limit bounds the rows examined for each index.",
+      "citation": "sqlite-limit",
+      "correct": false,
+      "input_tokens": 147,
+      "output_tokens": 41,
+      "retrieval_ms": 407.0405410020612,
+      "wall_ms": 1704.0067080015433
+    },
+    {
+      "case": "sqlite-limit",
+      "locale": "zh-CN",
+      "target": "sqlite-limit",
+      "ranks": [
+        "sqlite-limit",
+        "sqlite-release",
+        "sqlite-analyze",
+        "pg16restore",
+        "pg16dump"
+      ],
+      "answer": "analysis_limit bounds the rows examined for each index.",
+      "citation": "sqlite-limit",
+      "correct": false,
+      "input_tokens": 153,
+      "output_tokens": 24,
+      "retrieval_ms": 618.5717499974999,
+      "wall_ms": 1627.8356670009089
+    },
+    {
+      "case": "git-switch",
+      "locale": "ja",
+      "target": "git-switch",
+      "ranks": [
+        "git-switch",
+        "git-restore",
+        "git-checkout",
+        "pg16restore",
+        "pg16dump"
+      ],
+      "answer": "git switch",
+      "citation": "git-switch",
+      "correct": true,
+      "input_tokens": 149,
+      "output_tokens": 17,
+      "retrieval_ms": 280.037791999348,
+      "wall_ms": 1035.8596250007395
+    },
+    {
+      "case": "git-switch",
+      "locale": "en",
+      "target": "git-switch",
+      "ranks": [
+        "git-switch",
+        "git-checkout",
+        "sqlite-analyze",
+        "git-restore",
+        "pg16vacuum",
+        "sqlite-release",
+        "sqlite-limit",
+        "pg16dump",
+        "pg16restore"
+      ],
+      "answer": "git switch",
+      "citation": "git-switch",
+      "correct": true,
+      "input_tokens": 143,
+      "output_tokens": 17,
+      "retrieval_ms": 520.2100839997001,
+      "wall_ms": 1106.0289589986496
+    },
+    {
+      "case": "git-switch",
+      "locale": "zh-CN",
+      "target": "git-switch",
+      "ranks": [
+        "git-switch",
+        "git-restore",
+        "git-checkout",
+        "sqlite-release"
+      ],
+      "answer": "git switch",
+      "citation": "git-switch",
+      "correct": true,
+      "input_tokens": 147,
+      "output_tokens": 17,
+      "retrieval_ms": 198.894332999771,
+      "wall_ms": 837.2649579978315
+    },
+    {
+      "case": "git-restore",
+      "locale": "ja",
+      "target": "git-restore",
+      "ranks": [
+        "git-restore",
+        "pg16restore",
+        "git-checkout",
+        "pg16dump",
+        "git-switch",
+        "sqlite-limit",
+        "sqlite-release",
+        "pg16vacuum",
+        "sqlite-analyze"
+      ],
+      "answer": null,
+      "citation": null,
+      "correct": false,
+      "input_tokens": 155,
+      "output_tokens": 50,
+      "retrieval_ms": 577.8953749977518,
+      "wall_ms": 1914.9442089983495
+    },
+    {
+      "case": "git-restore",
+      "locale": "en",
+      "target": "git-restore",
+      "ranks": [
+        "git-restore",
+        "git-checkout",
+        "sqlite-release",
+        "sqlite-limit",
+        "git-switch",
+        "pg16restore",
+        "sqlite-analyze",
+        "pg16vacuum",
+        "pg16dump"
+      ],
+      "answer": "--staged",
+      "citation": "git-restore",
+      "correct": true,
+      "input_tokens": 138,
+      "output_tokens": 18,
+      "retrieval_ms": 305.7016249986191,
+      "wall_ms": 1128.8552499972866
+    },
+    {
+      "case": "git-restore",
+      "locale": "zh-CN",
+      "target": "git-restore",
+      "ranks": [
+        "git-restore",
+        "git-checkout",
+        "pg16restore",
+        "git-switch",
+        "sqlite-release",
+        "pg16vacuum",
+        "pg16dump",
+        "sqlite-limit",
+        "sqlite-analyze"
+      ],
+      "answer": "--staged",
+      "citation": "git-restore",
+      "correct": true,
+      "input_tokens": 153,
+      "output_tokens": 18,
+      "retrieval_ms": 297.29637499985984,
+      "wall_ms": 968.182832999446
+    },
+    {
+      "case": "before-corpus",
+      "locale": "ja",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 352.5593750018743,
+      "wall_ms": 352.56683400075417
+    },
+    {
+      "case": "before-corpus",
+      "locale": "en",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 226.96654199899058,
+      "wall_ms": 226.97308300121222
+    },
+    {
+      "case": "before-corpus",
+      "locale": "zh-CN",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 111.28554099923349,
+      "wall_ms": 111.29012500168756
+    },
+    {
+      "case": "restricted",
+      "locale": "ja",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 0.0006250011210795492,
+      "wall_ms": 0.004041001375298947
+    },
+    {
+      "case": "restricted",
+      "locale": "en",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 0.00029199873097240925,
+      "wall_ms": 0.0017089987522922456
+    },
+    {
+      "case": "restricted",
+      "locale": "zh-CN",
+      "target": null,
+      "ranks": [],
+      "answer": null,
+      "citation": null,
+      "correct": true,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "retrieval_ms": 0.0002499982656445354,
+      "wall_ms": 0.001290998625336215
+    }
+  ]
+}
