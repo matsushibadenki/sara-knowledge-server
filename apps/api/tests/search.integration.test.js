@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import { eq } from 'drizzle-orm';
+import { db } from '../src/db/client.js';
+import { memoryRelationEvidence } from '../src/db/schema/index.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const integrationTest = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
@@ -53,6 +56,17 @@ integrationTest('multilingual literal search separates candidates and excludes s
     expect((await verify(original.relation.revision)).response.status).toBe(200);
     const confirmed = () => find(`恢复指南 recovery ${suffix}`, 'confirmed', { kind: 'relation' });
     expect((await confirmed()).body.data.map((row) => row.id)).toEqual([relation.id]);
+
+    const [incomplete] = await db.insert(memoryRelationEvidence).values({
+      relationId: relation.id, evidenceUid: crypto.randomUUID(), evidenceType: 'document',
+      referenceType: 'source', referenceId: source.id, supports: true,
+      referenceSnapshot: { pin: { source_id: source.id } }, createdBy: original.evidence.created_by,
+    }).returning();
+    try {
+      expect((await confirmed()).body.data).toEqual([]);
+    } finally {
+      await db.delete(memoryRelationEvidence).where(eq(memoryRelationEvidence.id, incomplete.id));
+    }
 
     const review = (await write(`/records/${record.id}/submit-review`, 'POST', {})).body.data;
     expect((await request(`/api/v1/records/${record.id}/reviews/${review.id}/decision`, {
