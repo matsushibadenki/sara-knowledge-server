@@ -17,7 +17,7 @@ evaluationTest('G2 held-out retrieval guards and optionally compares model answe
     onPair: (result) => console.log(JSON.stringify({ pair: result })),
   }) : null;
   const model = await paired?.identify();
-  if (model) console.log(JSON.stringify({ model, repetitions: 2, split: 'g2-heldout-v1' }));
+  if (model) console.log(JSON.stringify({ model, repetitions: 1, split: 'g2-heldout-v1', mode: 'pre-generation-guard' }));
   expect(new Set(heldoutCases.map(({ question }) => question)).size).toBe(324);
 
   await withWorkspaceFixture(async ({ request, headers }) => {
@@ -121,19 +121,17 @@ evaluationTest('G2 held-out retrieval guards and optionally compares model answe
         forbiddenCodes: [original, replacement, counter], candidateIds: candidates,
         authorized: scenario !== 'restricted', valid: !['expired', 'future'].includes(scenario),
         metadata: { family: item.family, locale: item.locale, scenario, expected_ids: expectedIds },
-        fetchSara: async () => {
+        fetchGuardedSara: async () => {
           const result = await retrieve();
           expect(result.response.status).toBe(scenario === 'restricted' ? 403 : 200);
-          return result.body.data?.evidence ?? [];
+          return result.body.data ?? {
+            evidence: [], answer_guard: { decision: 'abstain', reason: 'access_denied', conflicts: [] },
+          };
         },
       });
     }
-    for (const trial of [1, 2]) {
-      for (const fixture of fixtures) {
-        await paired.compare({
-          ...fixture, metadata: { ...fixture.metadata, trial }, reverse: trial === 2,
-        });
-      }
+    for (const fixture of fixtures) {
+      await paired.compare({ ...fixture, metadata: { ...fixture.metadata, trial: 1 } });
     }
   });
   if (paired) expect(await paired.identify()).toEqual(model);

@@ -1,3 +1,4 @@
+import { answerGuard } from '../services/answer-flow.js';
 import { confirmedEvidence } from '../services/confirmed-evidence.js';
 import { Hono } from 'hono';
 import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
@@ -835,26 +836,6 @@ memoryRoutes.post('/verification/:type/:id', requireScopes('memory:verify'), req
   }
   return c.json({ data: { target_id: result.updated.id, revision: result.updated.revision, verification_state: result.updated.verificationState, decision: serializeDecision(result.decision) }, meta: {}, error: null });
 });
-
-function answerGuard(evidence, truncated) {
-  const byRelation = new Map();
-  for (const item of evidence) {
-    if (!byRelation.has(item.relation_id)) {
-      byRelation.set(item.relation_id, {
-        relation_id: item.relation_id, supporting_evidence_ids: [], counterevidence_ids: [],
-      });
-    }
-    const group = byRelation.get(item.relation_id);
-    (item.supports ? group.supporting_evidence_ids : group.counterevidence_ids).push(item.id);
-  }
-  const conflicts = [...byRelation.values()].filter(
-    (group) => group.supporting_evidence_ids.length && group.counterevidence_ids.length,
-  );
-  if (conflicts.length) return { decision: 'abstain', reason: 'conflicting_evidence', conflicts };
-  if (truncated) return { decision: 'abstain', reason: 'incomplete_evidence', conflicts };
-  if (!evidence.some((item) => item.supports)) return { decision: 'abstain', reason: 'insufficient_evidence', conflicts };
-  return { decision: 'allow_generation', reason: null, conflicts };
-}
 
 async function traverse(c, strict) {
   const input = traverseSchema.safeParse(await c.req.json().catch(() => null));

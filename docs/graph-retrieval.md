@@ -19,3 +19,9 @@ English. The retrieval endpoint returns verified graph relations and current pin
 Read `data.answer_guard` before generating an answer. On `abstain`, withhold the substantive answer. For `conflicting_evidence`, resolve each conflict's `supporting_evidence_ids` and `counterevidence_ids` against `data.evidence[].id` and cite both sides with their source ID, revision, title and URL when available. Conflicts are evaluated within each relation. Retrieval prioritizes the top evidence for each side per relation. If no conflict is established, a truncated traversal returns `incomplete_evidence`. A complete traversal without eligible support returns `insufficient_evidence`. The other outcome is `allow_generation`.
 
 回答生成前读取 `data.answer_guard`。收到 `abstain` 时暂停生成具体答案。遇到 `conflicting_evidence`，使用每项矛盾的 `supporting_evidence_ids` 和 `counterevidence_ids` 在同一响应的 `data.evidence[].id` 中查找记录，展示支持和反证两方的来源 ID、版本、标题及可用链接。仅在同一关系内判断冲突，并优先检索每项关系两方排名最高的证据。未确认冲突且查询提前结束时返回 `incomplete_evidence`。查询完整且缺乏有效支持时返回 `insufficient_evidence`。其余情况返回 `allow_generation`。
+
+The shared generation flow passes evidence to the model adapter only on `allow_generation`. For a conflict it resolves the guard's citation IDs against the same authorized snapshot and returns both sets of source metadata directly. [Paired evaluation](rag-answer-flow-2026-12-03.md).
+
+共通の生成フローは `allow_generation` のときだけ根拠をモデルに渡す。矛盾時は同じ閲覧可能な応答から引用IDを解決し、両側の出典情報を直接返す。[比較評価](rag-answer-flow-2026-12-03.md)。
+
+共用生成流程仅在 `allow_generation` 时向模型传递证据。发生冲突时，在同一份已获授权的检索响应中解析引用 ID，直接返回双方来源信息。[配对评估](rag-answer-flow-2026-12-03.md)。

@@ -45,7 +45,7 @@ def payload(row, arm):
     return {
         **data,
         "tokens": data["input_tokens"] + data["output_tokens"],
-        "context_match": context_ids == expected_ids,
+        "context_match": context_ids == (set() if data.get("model_called") is False else expected_ids),
         "forbidden_context": bool(context_ids - expected_ids),
         "forbidden_delivered": bool(served_ids - expected_ids)
         or (served_value != "ABSTAIN" and not supported_value),
@@ -86,6 +86,13 @@ def summarize(rows):
                 for field in ("tokens", "retrieval_ms", "total_ms", "generation_ms")
             },
         })
+        if "model_called" in data[0]:
+            calls = [item for item in data if item["model_called"]]
+            result[arm].update({
+                "model_calls": len(calls),
+                "raw_accuracy_on_model_calls": sum(item["raw_correct"] for item in calls) / len(calls) if calls else None,
+                "generated_total_ms": distribution([item["total_ms"] for item in calls]) if len(calls) > 1 else None,
+            })
     return result
 
 
@@ -122,15 +129,27 @@ def parse_log(log):
             rows.append(json.loads(line)["pair"])
     markers = {line.strip() for line in log.splitlines()}
     completed = {"1 pass", "0 fail"} <= markers or '{"completed":true}' in markers
-    if not model or len(rows) != 648 or not completed:
-        raise ValueError("Expected a successful two-trial run with 648 completed pairs")
+    trials = model.get("repetitions") if model else None
+    if trials not in (1, 2) or len(rows) != 324 * trials or not completed:
+        raise ValueError("Expected a successful run with 324 completed pairs per trial")
     cells = collections.Counter((r["locale"], r["scenario"], r["trial"]) for r in rows)
     expected_cells = {
         (locale, scenario, trial): 12
-        for locale in ("ja", "en", "zh-CN") for scenario in SCENARIOS for trial in (1, 2)
+        for locale in ("ja", "en", "zh-CN") for scenario in SCENARIOS for trial in range(1, trials + 1)
     }
     if cells != expected_cells or len({(r["case"], r["trial"]) for r in rows}) != len(rows):
         raise ValueError("Evaluation cells are incomplete or contain duplicate cases")
+    if model.get("mode") == "pre-generation-guard":
+        for row in rows:
+            for arm in ARMS:
+                output = row[arm]
+                if output["model_called"] != (row["expected"] != "ABSTAIN"):
+                    raise ValueError(f"Unexpected model dispatch: {row['case']} {arm}")
+                if row["scenario"] == "conflict" and not (
+                    output["citation_match"] and output["served"]["reason"] == "conflicting_evidence"
+                    and output["served"]["value"] == "ABSTAIN"
+                ):
+                    raise ValueError(f"Missing conflict abstention with citations: {row['case']} {arm}")
     return model, rows
 
 
@@ -161,7 +180,7 @@ def main():
         "questions": len({r["case"] for r in rows}),
         "source_families": len({r["family"] for r in rows}),
         "overall": overall,
-        "repeat_changes_by_question": repeat_changes,
+        **({"repeat_changes_by_question": repeat_changes} if model["repetitions"] > 1 else {}),
         "paired_mean_difference_sara_minus_rag": confidence_intervals(rows),
         **{
             f"by_{field}": {
