@@ -40,10 +40,11 @@ def main():
         writer.writeheader()
         writer.writerows(rows.values())
         return
-    if mode != "check" or len(args) != 1:
-        raise ValueError("Usage: g2-review.py queue PACKET | check PACKET DECISIONS.csv")
+    if mode not in ("check", "freeze") or len(args) != 1:
+        raise ValueError("Usage: g2-review.py queue PACKET | {check,freeze} PACKET DECISIONS.csv")
     seen = set()
     counts = collections.Counter()
+    approvals = {}
     with Path(args[0]).open(encoding="utf-8-sig", newline="") as stream:
         for entry in csv.DictReader(stream):
             key = entry["id"]
@@ -57,6 +58,22 @@ def main():
             if date.fromisoformat(entry["reviewed_on"]) > date.today():
                 raise ValueError(f"Review date is in the future: {key}")
             counts[(entry["split"], entry["language"], entry["scenario"], entry["decision"])] += 1
+            if entry["decision"] == "approve":
+                approvals[key] = {field: entry[field] for field in ("fingerprint", *REVIEW)}
+    if mode == "freeze":
+        by_language = collections.Counter(rows[key]["language"] for key in approvals)
+        if any(by_language[lang] < 100 for lang in ("en", "ja", "zh-CN")):
+            raise ValueError(f"Need at least 100 approvals per language; found {dict(by_language)}")
+        required = {"correction", "withdrawal", "conflict", "temporal", "access"}
+        for lang in ("en", "ja", "zh-CN"):
+            missing = required - {rows[key]["scenario"] for key in approvals if rows[key]["language"] == lang}
+            if missing:
+                raise ValueError(f"Missing approved scenarios for {lang}: {', '.join(sorted(missing))}")
+        cases = [{**case, "human_review": approvals[case["id"]]} for case in packet["cases"] if case["id"] in approvals]
+        print(json.dumps({
+            "schema": "sara.g2-manual-approved/1", "sources": packet["sources"], "cases": cases,
+        }, ensure_ascii=False, indent=2))
+        return
     print(json.dumps({
         "candidate_count": len(rows),
         "declared_reviews": sum(counts.values()),

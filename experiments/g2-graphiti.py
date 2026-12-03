@@ -98,6 +98,65 @@ def eligible(doc, day):
     return not state and start <= day and (not until or day < until)
 
 
+async def measure_lifecycle(graph, group, editions):
+    day = datetime(2024, 10, 1, tzinfo=timezone.utc)
+    question = "PostgreSQL parallel backup directory format"
+    events = []
+
+    async def set_active(episode):
+        # An application-owned policy record governs what can be cited.
+        # Graphiti graph history and extracted edges remain intact.
+        await graph.driver.execute_query(
+            "MERGE (p:G2SourcePolicy {group_id:$group}) SET p.episode=$episode",
+            group=group, episode=episode,
+        )
+
+    async def extract(doc):
+        name, url, title, text, *_ = doc
+        result = await asyncio.wait_for(graph.add_episode(
+            name=name, episode_body=title + "\n" + text, source_description=url,
+            reference_time=day, source=EpisodeType.text, group_id=group,
+        ), timeout=180)
+        return result.episode.uuid
+
+    async def lookup(authorized):
+        if not authorized:
+            return None
+        edges = await graph.search(question, group_ids=[group], num_results=30)
+        rows, _, _ = await graph.driver.execute_query(
+            "MATCH (p:G2SourcePolicy {group_id:$group}) RETURN p.episode AS active", group=group,
+        )
+        active = rows[0]["active"]
+        return [active] if active and any(
+            active in edge.episodes and (not edge.valid_at or edge.valid_at <= day)
+            and (not edge.invalid_at or day < edge.invalid_at) for edge in edges
+        ) else []
+
+    async def check(phase, expected, since=None):
+        started = perf_counter()
+        result = await lookup(True)
+        completed = perf_counter()
+        if result != expected or await lookup(False) is not None:
+            raise AssertionError(f"Unexpected evidence in {phase}: {result!r}")
+        events.append({"phase": phase, "arm": "graphiti", "evidence": len(result),
+                       "lookup_ms": (completed - started) * 1000,
+                       "mutation_plus_lookup_ms": (completed - since) * 1000 if since is not None else None})
+
+    original = await extract(editions[0])
+    await set_active(original)
+    await check("initial", [original])
+    corrected = perf_counter()
+    await set_active(None)
+    await check("old-pin-excluded", [], corrected)
+    replacement = await extract(editions[1])
+    await set_active(replacement)
+    await check("replacement-visible", [replacement], corrected)
+    withdrawn = perf_counter()
+    await set_active(None)
+    await check("withdrawn", [], withdrawn)
+    emit({"lifecycle": {"events": events, "forbidden_results": 0, "policy": "application-owned Neo4j record"}})
+
+
 async def main():
     root = Path(__file__).resolve().parent.parent
     fixture = json.loads(subprocess.check_output([
@@ -137,6 +196,11 @@ async def main():
     docs = {}
     try:
         await graph.build_indices_and_constraints()
+        if os.getenv("SARA_EVAL_GRAPH_LIFECYCLE") == "1":
+            if mode != "native" or probe:
+                raise ValueError("Lifecycle requires native extraction without probe mode")
+            await measure_lifecycle(graph, group, fixture["manuals"][:2])
+            return
         for doc in fixture["manuals"]:
             name, url, title, text, start, *_ = doc
             try:

@@ -33,3 +33,15 @@ Edit only `reviewer`, `reviewed_on` (YYYY-MM-DD), `decision` and `rationale`. Us
 仅编辑 `reviewer`、`reviewed_on`（YYYY-MM-DD）、`decision`、`rationale` 四列。决定采用 `approve`、`revise` 或 `reject`。核对文档版本、生效日期、角色、证据和答案。发生冲突时需确认列出双方来源并保留回答。修改题目或标准证据后，使用重新导出的行复核。校验命令拒绝重复、已改动或过期行，并按划分、语言和场景汇总复核人的声明。
 
 [PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [PostgreSQL 17 pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
+
+## Freeze / 確定 / 冻结
+
+```sh
+python3 scripts/g2-review.py freeze "$packet" review.csv > approved.json
+```
+
+Freeze exports only declared approvals with reviewer metadata and the case fingerprint. It requires at least 100 approvals and all five lifecycle scenarios in each language. The review split is retained for the separate G2 independence check.
+
+確定処理は、承認行だけを確認者情報・設問ハッシュとともに出力する。各言語100件以上の承認と、訂正・撤回・矛盾・適用日・権限の各シナリオの承認が必要。G2の独立性確認に使えるようsplitも保持する。
+
+冻结仅导出已声明批准的记录，并保留复核人信息与题目指纹。每种语言至少需要 100 项批准，并覆盖全部五种生命周期场景。保留划分信息，用于单独检查 G2 的独立性。
