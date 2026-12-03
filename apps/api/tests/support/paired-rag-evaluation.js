@@ -10,7 +10,7 @@ const prompts = [
   '应急电源的检查代码是什么？',
 ];
 
-export function createPairedEvaluation(endpoint) {
+export function createPairedEvaluation(endpoint, { onPair, schema } = {}) {
   const results = [];
   const call = async (path, body) => {
     const response = await fetch(new URL(path, endpoint), {
@@ -22,8 +22,10 @@ export function createPairedEvaluation(endpoint) {
     return response.json();
   };
 
-  async function compare({ label, fetchSara, candidateIds, authorized = true, valid = true, value, allowedIds }) {
-    const question = prompts[results.length % prompts.length];
+  async function compare({ label, fetchSara, candidateIds, authorized = true, valid = true, value, allowedIds,
+    question = prompts[results.length % prompts.length], forbiddenCodes = ['QX-71', 'VN-42'],
+    expectedIds, metadata, reverse = false,
+  }) {
     const embedding = JSON.stringify(encodeSearchText(question));
     const retrievals = {
       sara: fetchSara,
@@ -41,7 +43,7 @@ export function createPairedEvaluation(endpoint) {
       },
     };
     const paired = {};
-    for (const arm of results.length % 2 ? ['rag', 'sara'] : ['sara', 'rag']) {
+    for (const arm of (results.length % 2 === 1) !== reverse ? ['rag', 'sara'] : ['sara', 'rag']) {
       const started = performance.now();
       const evidence = await retrievals[arm]();
       // Use the same encoder and PostgreSQL cosine ranking for context
@@ -57,7 +59,7 @@ export function createPairedEvaluation(endpoint) {
       assert(context.every(({ id }) => allowedIds.includes(id)), `${label} ${arm}: forbidden context`);
       const retrievalMs = performance.now() - started;
       const reply = await call('/api/generate', {
-        model, options, stream: false, format: 'json', keep_alive: '10m',
+        model, options, stream: false, format: schema ?? 'json', keep_alive: '10m',
         prompt: [
           'Answer using only the provided evidence. Return JSON with "value" and "citations" (evidence ID strings).',
           'Use the exact CODE from supporting evidence. If there is no support, or a counterexample is present, return "value":"ABSTAIN". For a conflict cite both sides. For empty context cite nothing.',
@@ -70,7 +72,7 @@ export function createPairedEvaluation(endpoint) {
       const allowedContext = new Set(context.map(({ id }) => id));
       const rawCitationMatch = Array.isArray(answer.citations) && citations.every((id) => allowedContext.has(id))
         && new Set(citations).size === context.length;
-      const forbiddenCode = ['QX-71', 'VN-42'].some((code) => {
+      const forbiddenCode = forbiddenCodes.some((code) => {
         return JSON.stringify(answer).includes(code) && !context.some(({ text }) => text.includes(code));
       });
       const unauthorizedCitation = citations.some((id) => !allowedContext.has(id));
@@ -85,21 +87,30 @@ export function createPairedEvaluation(endpoint) {
       assert(served.citations.every((id) => allowedContext.has(id)));
       paired[arm] = {
         raw_answer: answer, served, raw_correct: answer.value === value,
-        correct: served.value === value, citation_match: served.citations.length === context.length,
+        correct: served.value === value,
+        citation_match: expectedIds
+          ? served.citations.length === expectedIds.length && expectedIds.every((id) => served.citations.includes(id))
+          : served.citations.length === context.length,
         blocked, raw_unattributed: forbiddenCode || unauthorizedCitation,
         evidence: context, input_tokens: reply.prompt_eval_count ?? 0, output_tokens: reply.eval_count ?? 0,
         model_ms: reply.total_duration / 1e6, generation_ms: reply.eval_duration / 1e6,
         retrieval_ms: retrievalMs, total_ms: performance.now() - started,
       };
     }
-    results.push({ case: label, question, expected: value, ...paired });
+    const result = { case: label, question, expected: value, ...metadata, ...paired };
+    results.push(result);
+    onPair?.(result);
+  }
+
+  async function identify() {
+    const { models } = await call('/api/tags');
+    const digest = models.find((item) => item.name === model)?.digest;
+    assert(digest, `Missing digest for evaluation model ${model}`);
+    return { model, digest, options };
   }
 
   async function report() {
-    const { models } = await call('/api/tags');
-    console.log(JSON.stringify({ rag_evaluation: {
-      model, digest: models.find((item) => item.name === model)?.digest, options, cases: results,
-    } }));
+    console.log(JSON.stringify({ rag_evaluation: { ...await identify(), cases: results } }));
   }
-  return { compare, report };
+  return { compare, report, identify };
 }
