@@ -132,6 +132,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🔴 [Later] [意味凝縮 SC-0〜SC-2](semantic-condensation-and-concept-discovery.md)：文章量と文脈多様性の比較、条件付き概念抽出、既存概念との照合、上限付き再探索。生成例を独立証拠に数えず、未知事例で有用性を測る。
 
 - 🟢 [Done] **根拠パックの差分再構築（オフライン実験）:** `bun experiments/evidence-delta.js`。固定依存関係の合成1,000パックで、訂正・撤回・承認取消は各2パックのみ再構築。新規根拠は1、無関係な変更は0。広範囲の変更や変更履歴の欠落時は全件再構築し、欠落時は正本スナップショットを使用。全ケースで全件再構築の結果と一致。削減率はパックの処理件数であり、LLMのFLOPsや本番速度ではない。
+- 🟢 [Done] RISAの依存単位失効・再利用時の登録条件と、SARA Engineの同一入力比較を根拠パックの合成再生に適用。版・権限・撤回を含む664応答が全件再計算と一致。[三言語の検証結果](related-projects-evidence-cache-2026-12-04.md)。
 - 🔴 [Later] G1の版固定・失効検知後、実データで差分更新と全件再構築を比較。依存索引の保守、検証、再構築を含む総時間・メモリを計測し、撤回済み根拠が再利用される場合は採用しない。推論と文章化の分離は根拠パックを候補に検証し、局所逆伝播は独立研究とする。
 
 English: The offline fixture rebuilds 2 of 1,000 evidence packs per local correction, withdrawal or approval revocation, with exact agreement against full refresh. Broad changes rebuild all packs; an unreliable change feed requires an authoritative snapshot. Production reuse requires revision tracking and measured end-to-end gains. This does not measure model FLOPs.
