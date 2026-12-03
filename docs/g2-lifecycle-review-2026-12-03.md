@@ -53,3 +53,17 @@ Freeze exports only declared approvals with reviewer metadata and the case finge
 確定処理は、承認行だけを確認者情報・設問ハッシュとともに出力する。各言語100件以上の承認と、訂正・撤回・矛盾・適用日・権限の各シナリオの承認が必要。G2の独立性確認に使えるようsplitも保持する。
 
 冻结仅导出已声明批准的记录，并保留复核人信息与题目指纹。每种语言至少需要 100 项批准，并覆盖全部五种生命周期场景。保留划分信息，用于单独检查 G2 的独立性。
+
+## Split submissions and resume / 分割提出と再開 / 分批提交与续审
+
+```sh
+packet=docs/g2-manual-review-extended-2026-12-03.json
+python3 scripts/g2-review.py check "$packet" reviewer-a.csv reviewer-b.csv
+python3 scripts/g2-review.py lifecycle-pending "$packet" reviewer-a.csv reviewer-b.csv > remaining.csv
+```
+
+Submit separate CSV files without merging them manually. Blank rows can overlap. A second completed decision for the same case is rejected so the existing decision and its time are counted once. `lifecycle-pending` exports the remaining lifecycle questions, and `pending` covers the entire packet. `freeze` also accepts multiple CSV files. Keep the completed approvals and revision requests in the original submissions.
+
+担当者や作業日ごとのCSVをそのまま提出できる。空欄の行は複数の票に含められる。同じ設問への完了済み判定が複数ある場合は拒否し、判定と作業時間の二重計上を防ぐ。`lifecycle-pending` はライフサイクルの未判定問だけ、`pending` は全候補の未判定問を出力する。`freeze` にも複数のCSVを渡せる。承認や差し戻しの記録は元の提出票に残す。
+
+可直接提交按复核人或日期拆分的 CSV。空白行可以重叠；同题存在多条已完成决定时将拒绝，以避免重复计算决定和工时。`lifecycle-pending` 导出尚未决定的生命周期题，`pending` 覆盖全部候选题，`freeze` 也接受多个 CSV。批准与退回记录保留在原提交表中。

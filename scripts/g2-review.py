@@ -44,55 +44,65 @@ def main():
     rows = {case["id"]: row_for(case, packet) for case in packet["cases"]}
     if len(rows) != len(packet["cases"]):
         raise ValueError("Duplicate case IDs in packet")
-    if mode in ("queue", "lifecycle-queue") and not args:
-        fields = (*FIELDS, TIME)
-        if mode == "lifecycle-queue":
-            # Keep the decision and two evidence columns adjacent in the sheet.
-            fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources")
-        writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
-        writer.writeheader()
-        for row in rows.values():
-            if mode == "lifecycle-queue":
-                if row["scenario"] not in LIFECYCLE:
-                    continue
-                refs = json.loads(row["sources"])
-                row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[key]) for key in ("allowed", "forbidden"))))}
-            writer.writerow(row)
-        return
-    if mode not in ("check", "freeze") or len(args) != 1:
-        raise ValueError("Usage: g2-review.py {queue,lifecycle-queue} PACKET | {check,freeze} PACKET DECISIONS.csv")
+    export_modes = {"queue", "lifecycle-queue", "pending", "lifecycle-pending"}
+    if not ((mode in {"queue", "lifecycle-queue"} and not args)
+            or (mode in {"check", "freeze", "pending", "lifecycle-pending"} and args)):
+        raise ValueError(
+            "Usage: g2-review.py {queue,lifecycle-queue} PACKET | "
+            "{check,freeze,pending,lifecycle-pending} PACKET CSV [CSV ...]"
+        )
     seen = set()
+    completed = set()
     counts = collections.Counter()
     approvals = {}
     work = collections.defaultdict(list)
-    with Path(args[0]).open(encoding="utf-8-sig", newline="") as stream:
-        for entry in csv.DictReader(stream):
-            key = entry["id"]
-            if key not in rows or key in seen or any(entry.get(field) != rows[key][field] for field in FIELDS if field not in REVIEW):
-                raise ValueError(f"Unknown, duplicate or changed review row: {key}")
-            seen.add(key)
-            if any(field in entry for field in EVIDENCE):
-                refs = json.loads(rows[key]["sources"])
-                if any(entry.get(field) != readable_refs(refs[side]) for field, side in zip(EVIDENCE, ("allowed", "forbidden"))):
-                    raise ValueError(f"Changed evidence display: {key}")
-            if not any((entry.get(field) or "").strip() for field in (*REVIEW, TIME)):
+    for path in args:
+        seen_in_file = set()
+        with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+            for entry in csv.DictReader(stream):
+                key = entry["id"]
+                if key not in rows or key in seen_in_file or any(entry.get(field) != rows[key][field] for field in FIELDS if field not in REVIEW):
+                    raise ValueError(f"Unknown, duplicate or changed review row: {key}")
+                seen_in_file.add(key)
+                seen.add(key)
+                if any(field in entry for field in EVIDENCE):
+                    refs = json.loads(rows[key]["sources"])
+                    if any(entry.get(field) != readable_refs(refs[side]) for field, side in zip(EVIDENCE, ("allowed", "forbidden"))):
+                        raise ValueError(f"Changed evidence display: {key}")
+                if not any((entry.get(field) or "").strip() for field in (*REVIEW, TIME)):
+                    continue
+                if key in completed:
+                    raise ValueError(f"Multiple completed decisions for {key}")
+                completed.add(key)
+                if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
+                    raise ValueError(f"Invalid or incomplete decision: {key}")
+                if date.fromisoformat(entry["reviewed_on"]) > date.today():
+                    raise ValueError(f"Review date is in the future: {key}")
+                seconds = (entry.get(TIME) or "").strip()
+                if entry["scenario"] in LIFECYCLE and not seconds:
+                    raise ValueError(f"Missing active review time: {key}")
+                if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
+                    raise ValueError(f"Review time must be a positive integer in seconds: {key}")
+                group = (entry["split"], entry["language"], entry["scenario"], entry["decision"])
+                counts[group] += 1
+                timing = {TIME: int(seconds)} if seconds else {}
+                if seconds:
+                    work[group].append(int(seconds))
+                if entry["decision"] == "approve":
+                    approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
+    if mode in export_modes:
+        lifecycle = mode.startswith("lifecycle-")
+        fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources") if lifecycle else (*FIELDS, TIME)
+        writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
+        writer.writeheader()
+        for key, row in rows.items():
+            if key in completed or (lifecycle and row["scenario"] not in LIFECYCLE):
                 continue
-            if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
-                raise ValueError(f"Invalid or incomplete decision: {key}")
-            if date.fromisoformat(entry["reviewed_on"]) > date.today():
-                raise ValueError(f"Review date is in the future: {key}")
-            seconds = (entry.get(TIME) or "").strip()
-            if entry["scenario"] in LIFECYCLE and not seconds:
-                raise ValueError(f"Missing active review time: {key}")
-            if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
-                raise ValueError(f"Review time must be a positive integer in seconds: {key}")
-            group = (entry["split"], entry["language"], entry["scenario"], entry["decision"])
-            counts[group] += 1
-            timing = {TIME: int(seconds)} if seconds else {}
-            if seconds:
-                work[group].append(int(seconds))
-            if entry["decision"] == "approve":
-                approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
+            if lifecycle:
+                refs = json.loads(row["sources"])
+                row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[side]) for side in ("allowed", "forbidden"))))}
+            writer.writerow(row)
+        return
     if mode == "freeze":
         by_language = collections.Counter(rows[key]["language"] for key in approvals)
         if any(by_language[lang] < 100 for lang in ("en", "ja", "zh-CN")):
@@ -118,7 +128,9 @@ def main():
     print(json.dumps({
         "candidate_count": len(rows),
         "submitted_rows": len(seen),
-        "declared_reviews": sum(counts.values()),
+        "declared_reviews": len(completed),
+        "unreviewed_count": len(rows) - len(completed),
+        "approved_count": len(approvals),
         "timed_reviews": sum(map(len, work.values())),
         "total_active_seconds": sum(sum(samples) for samples in work.values()),
         "counts": groups,
