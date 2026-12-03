@@ -3967,13 +3967,15 @@
       "expected_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "forbidden_sources": [
         {
           "key": "dump16",
-          "url": "https://www.postgresql.org/docs/16/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgdump.html",
+          "locator": "Options — object selection (-t, -T); check whether --filter is documented."
         }
       ],
       "question": "運用手順の適用版を16から17に訂正した。ダンプ対象を一覧ファイルで指定するオプションは何か。",
@@ -3993,13 +3995,15 @@
       "expected_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "forbidden_sources": [
         {
           "key": "dump16",
-          "url": "https://www.postgresql.org/docs/16/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgdump.html",
+          "locator": "Options — object selection (-t, -T); check whether --filter is documented."
         }
       ],
       "question": "The applicable runbook was corrected from PostgreSQL 16 to 17. Which dump flag reads object selections from a file?",
@@ -4019,13 +4023,15 @@
       "expected_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "forbidden_sources": [
         {
           "key": "dump16",
-          "url": "https://www.postgresql.org/docs/16/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgdump.html",
+          "locator": "Options — object selection (-t, -T); check whether --filter is documented."
         }
       ],
       "question": "运行手册的适用版本已从 PostgreSQL 16 更正为 17。哪个转储选项可从文件读取对象选择？",
@@ -4045,13 +4051,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "復元手順の版指定を17に訂正した。復元対象を一覧ファイルで指定するオプションは何か。",
@@ -4071,13 +4079,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "The restore procedure was corrected to version 17. Which restore option accepts a selection file?",
@@ -4097,13 +4107,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "恢复流程的版本已更正为 17。哪个恢复选项接受筛选文件？",
@@ -4124,7 +4136,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "運用台帳からSQLite統計更新の手順を撤回し、後継資料はない。どのコマンドを適用するか。",
@@ -4145,7 +4158,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "The deployment withdrew its SQLite statistics runbook, with no replacement. Which command should be applied?",
@@ -4166,7 +4180,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "部署已撤回 SQLite 统计更新手册且没有替代文档。应执行哪个命令？",
@@ -4187,7 +4202,8 @@
       "forbidden_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         }
       ],
       "question": "登録済みのGitステージ取消手順が撤回された。現行手順のオプションを提示できるか。",
@@ -4208,7 +4224,8 @@
       "forbidden_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         }
       ],
       "question": "The registered Git unstage procedure is withdrawn. Can the current procedure supply an option?",
@@ -4229,7 +4246,8 @@
       "forbidden_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         }
       ],
       "question": "已登记的 Git 取消暂存流程被撤回。现行流程能否提供选项？",
@@ -4249,11 +4267,13 @@
       "expected_sources": [
         {
           "key": "switch",
-          "url": "https://git-scm.com/docs/git-switch/2.23.0"
+          "url": "https://git-scm.com/docs/git-switch/2.23.0",
+          "locator": "DESCRIPTION — switching to a specified branch."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4274,11 +4294,13 @@
       "expected_sources": [
         {
           "key": "switch",
-          "url": "https://git-scm.com/docs/git-switch/2.23.0"
+          "url": "https://git-scm.com/docs/git-switch/2.23.0",
+          "locator": "DESCRIPTION — switching to a specified branch."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4299,11 +4321,13 @@
       "expected_sources": [
         {
           "key": "switch",
-          "url": "https://git-scm.com/docs/git-switch/2.23.0"
+          "url": "https://git-scm.com/docs/git-switch/2.23.0",
+          "locator": "DESCRIPTION — switching to a specified branch."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4324,11 +4348,13 @@
       "expected_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4349,11 +4375,13 @@
       "expected_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4374,11 +4402,13 @@
       "expected_sources": [
         {
           "key": "restore",
-          "url": "https://git-scm.com/docs/git-restore/2.23.0"
+          "url": "https://git-scm.com/docs/git-restore/2.23.0",
+          "locator": "DESCRIPTION and OPTIONS — restoring files and --staged."
         },
         {
           "key": "checkout",
-          "url": "https://git-scm.com/docs/git-checkout/2.23.0"
+          "url": "https://git-scm.com/docs/git-checkout/2.23.0",
+          "locator": "DESCRIPTION — switching branches and restoring working-tree paths."
         }
       ],
       "forbidden_sources": [],
@@ -4400,7 +4430,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "17への切替前日に、一覧ファイルを使ってダンプ対象を選ぶ手順は適用済みだったか。",
@@ -4421,7 +4452,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "On the day before the version 17 rollout, was the selection-file dump procedure applicable?",
@@ -4442,7 +4474,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "在切换到 17 的前一天，使用筛选文件的转储流程已经适用了吗？",
@@ -4462,13 +4495,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "17の適用開始日にアーカイブの目次だけを表示する復元オプションは何か。",
@@ -4488,13 +4523,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "On the first day version 17 applied, which restore option listed the archive contents?",
@@ -4514,13 +4551,15 @@
       "expected_sources": [
         {
           "key": "restore17",
-          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgrestore.html",
+          "locator": "Options — --filter=filename and --list."
         }
       ],
       "forbidden_sources": [
         {
           "key": "restore16",
-          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html"
+          "url": "https://www.postgresql.org/docs/16/app-pgrestore.html",
+          "locator": "Options — --list and --use-list; check whether --filter is documented."
         }
       ],
       "question": "在 17 版开始适用当天，哪个恢复选项只列出归档目录？",
@@ -4541,7 +4580,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "Recordの読取権限だけで、現行ダンプ手順の出典と対象指定オプションを取得できるか。",
@@ -4562,7 +4602,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "Can a caller with only Record read access retrieve the current dump source and selection flag?",
@@ -4583,7 +4624,8 @@
       "forbidden_sources": [
         {
           "key": "dump17",
-          "url": "https://www.postgresql.org/docs/17/app-pgdump.html"
+          "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+          "locator": "Options — --filter=filename."
         }
       ],
       "question": "只有记录读取权限的调用方能否获取现行转储来源及筛选选项？",
@@ -4604,7 +4646,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "出典の読取権限がないキーで、SQLiteの統計更新手順と出典を取得できるか。",
@@ -4625,7 +4668,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "Can a key without Source read access retrieve the SQLite statistics procedure and provenance?",
@@ -4646,7 +4690,8 @@
       "forbidden_sources": [
         {
           "key": "sqlite",
-          "url": "https://www.sqlite.org/lang_analyze.html"
+          "url": "https://www.sqlite.org/lang_analyze.html",
+          "locator": "§2.1 Periodically run PRAGMA optimize."
         }
       ],
       "question": "没有来源读取权限的密钥能否获取 SQLite 统计更新流程及其出处？",

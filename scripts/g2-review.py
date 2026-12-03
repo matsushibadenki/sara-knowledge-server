@@ -3,12 +3,21 @@ import collections
 import csv
 import hashlib
 import json
+import statistics
 import sys
 from datetime import date
 from pathlib import Path
 
 REVIEW = ("reviewer", "reviewed_on", "decision", "rationale")
-FIELDS = ("id", "fingerprint", "language", "split", "scenario", "as_of", "role", "question", "expected", "sources", *REVIEW)
+CONTEXT = ("id", "fingerprint", "language", "split", "scenario", "as_of", "role", "question", "expected")
+FIELDS = (*CONTEXT, "sources", *REVIEW)
+LIFECYCLE = {"correction", "withdrawal", "conflict", "temporal", "access"}
+EVIDENCE = ("evidence_to_show", "evidence_to_exclude")
+TIME = "active_seconds"
+
+
+def readable_refs(refs):
+    return "\n".join(f"{ref['url']} — {ref['locator']}" for ref in refs)
 
 
 def row_for(case, packet):
@@ -35,38 +44,61 @@ def main():
     rows = {case["id"]: row_for(case, packet) for case in packet["cases"]}
     if len(rows) != len(packet["cases"]):
         raise ValueError("Duplicate case IDs in packet")
-    if mode == "queue" and not args:
-        writer = csv.DictWriter(sys.stdout, FIELDS)
+    if mode in ("queue", "lifecycle-queue") and not args:
+        fields = (*FIELDS, TIME)
+        if mode == "lifecycle-queue":
+            # Keep the decision and two evidence columns adjacent in the sheet.
+            fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources")
+        writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
         writer.writeheader()
-        writer.writerows(rows.values())
+        for row in rows.values():
+            if mode == "lifecycle-queue":
+                if row["scenario"] not in LIFECYCLE:
+                    continue
+                refs = json.loads(row["sources"])
+                row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[key]) for key in ("allowed", "forbidden"))))}
+            writer.writerow(row)
         return
     if mode not in ("check", "freeze") or len(args) != 1:
-        raise ValueError("Usage: g2-review.py queue PACKET | {check,freeze} PACKET DECISIONS.csv")
+        raise ValueError("Usage: g2-review.py {queue,lifecycle-queue} PACKET | {check,freeze} PACKET DECISIONS.csv")
     seen = set()
     counts = collections.Counter()
     approvals = {}
+    work = collections.defaultdict(list)
     with Path(args[0]).open(encoding="utf-8-sig", newline="") as stream:
         for entry in csv.DictReader(stream):
             key = entry["id"]
             if key not in rows or key in seen or any(entry.get(field) != rows[key][field] for field in FIELDS if field not in REVIEW):
                 raise ValueError(f"Unknown, duplicate or changed review row: {key}")
             seen.add(key)
-            if not any(entry.get(field, "").strip() for field in REVIEW):
+            if any(field in entry for field in EVIDENCE):
+                refs = json.loads(rows[key]["sources"])
+                if any(entry.get(field) != readable_refs(refs[side]) for field, side in zip(EVIDENCE, ("allowed", "forbidden"))):
+                    raise ValueError(f"Changed evidence display: {key}")
+            if not any((entry.get(field) or "").strip() for field in (*REVIEW, TIME)):
                 continue
-            if not all(entry.get(field, "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
+            if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
                 raise ValueError(f"Invalid or incomplete decision: {key}")
             if date.fromisoformat(entry["reviewed_on"]) > date.today():
                 raise ValueError(f"Review date is in the future: {key}")
-            counts[(entry["split"], entry["language"], entry["scenario"], entry["decision"])] += 1
+            seconds = (entry.get(TIME) or "").strip()
+            if entry["scenario"] in LIFECYCLE and not seconds:
+                raise ValueError(f"Missing active review time: {key}")
+            if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
+                raise ValueError(f"Review time must be a positive integer in seconds: {key}")
+            group = (entry["split"], entry["language"], entry["scenario"], entry["decision"])
+            counts[group] += 1
+            timing = {TIME: int(seconds)} if seconds else {}
+            if seconds:
+                work[group].append(int(seconds))
             if entry["decision"] == "approve":
-                approvals[key] = {field: entry[field] for field in ("fingerprint", *REVIEW)}
+                approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
     if mode == "freeze":
         by_language = collections.Counter(rows[key]["language"] for key in approvals)
         if any(by_language[lang] < 100 for lang in ("en", "ja", "zh-CN")):
             raise ValueError(f"Need at least 100 approvals per language; found {dict(by_language)}")
-        required = {"correction", "withdrawal", "conflict", "temporal", "access"}
         for lang in ("en", "ja", "zh-CN"):
-            missing = required - {rows[key]["scenario"] for key in approvals if rows[key]["language"] == lang}
+            missing = LIFECYCLE - {rows[key]["scenario"] for key in approvals if rows[key]["language"] == lang}
             if missing:
                 raise ValueError(f"Missing approved scenarios for {lang}: {', '.join(sorted(missing))}")
         cases = [{**case, "human_review": approvals[case["id"]]} for case in packet["cases"] if case["id"] in approvals]
@@ -74,11 +106,22 @@ def main():
             "schema": "sara.g2-manual-approved/1", "sources": packet["sources"], "cases": cases,
         }, ensure_ascii=False, indent=2))
         return
+    groups = []
+    for group, count in sorted(counts.items()):
+        split, lang, scenario, decision = group
+        samples = work[group]
+        groups.append({
+            "split": split, "language": lang, "scenario": scenario, "decision": decision, "count": count,
+            "timed_count": len(samples), "total_active_seconds": sum(samples),
+            "median_active_seconds": statistics.median(samples) if samples else None,
+        })
     print(json.dumps({
         "candidate_count": len(rows),
+        "submitted_rows": len(seen),
         "declared_reviews": sum(counts.values()),
-        "counts": [{"split": split, "language": lang, "scenario": scenario, "decision": decision, "count": count}
-                   for (split, lang, scenario, decision), count in sorted(counts.items())],
+        "timed_reviews": sum(map(len, work.values())),
+        "total_active_seconds": sum(sum(samples) for samples in work.values()),
+        "counts": groups,
     }, ensure_ascii=False, indent=2))
 
 

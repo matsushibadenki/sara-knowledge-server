@@ -9,6 +9,19 @@ const sources = {
   switch: 'https://git-scm.com/docs/git-switch/2.23.0',
 };
 
+// Published sections establish product facts; eligibility is set by each scenario.
+const locators = {
+  dump16: 'Options — object selection (-t, -T); check whether --filter is documented.',
+  dump17: 'Options — --filter=filename.',
+  restore16: 'Options — --list and --use-list; check whether --filter is documented.',
+  restore17: 'Options — --filter=filename and --list.',
+  sqlite: '§2.1 Periodically run PRAGMA optimize.',
+  checkout: 'DESCRIPTION — switching branches and restoring working-tree paths.',
+  restore: 'DESCRIPTION and OPTIONS — restoring files and --staged.',
+  switch: 'DESCRIPTION — switching to a specified branch.',
+};
+const reference = (key) => ({ key, url: sources[key], locator: locators[key] });
+
 const cases = [
   ['dump-selection', 'correction', 'backup', '2024-10-01', 'reader', 'answer', '--filter', ['dump17'], ['dump16'], [
     '運用手順の適用版を16から17に訂正した。ダンプ対象を一覧ファイルで指定するオプションは何か。',
@@ -70,8 +83,8 @@ const extra = cases.flatMap(([intent, scenario, family, asOf, role, decision, an
   ['ja', 'en', 'zh-CN'].map((language, index) => ({
     id: `${language}:lifecycle:${intent}`, language, intent, source_family: family,
     split: 'pilot-derived-challenge', scenario, as_of: asOf, role, decision, candidate_answer: answer,
-    expected_sources: allowed.map((key) => ({ key, url: sources[key] })),
-    forbidden_sources: forbidden.map((key) => ({ key, url: sources[key] })),
+    expected_sources: allowed.map(reference),
+    forbidden_sources: forbidden.map(reference),
     question: questions[index], human_review: null,
   })),
 );

@@ -1,6 +1,6 @@
 # G2 lifecycle review / G2ライフサイクルの人手レビュー / G2 生命周期人工复核
 
-2026-12-03 · [Review packet / レビュー候補 / 复核候选](g2-manual-review-extended-2026-12-03.json)
+2026-12-03 · [30-row review sheet / 30問レビュー票 / 30题复核表](g2-lifecycle-review-queue-2026-12-03.csv) · [Review packet / レビュー候補 / 复核候选](g2-manual-review-extended-2026-12-03.json)
 
 | Scenario / シナリオ / 场景 | en | ja | zh-CN |
 | --- | ---: | ---: | ---: |
@@ -22,17 +22,25 @@
 
 ```sh
 packet=docs/g2-manual-review-extended-2026-12-03.json
-python3 scripts/g2-review.py queue "$packet" > review.csv
+python3 scripts/g2-review.py lifecycle-queue "$packet" > review.csv
 python3 scripts/g2-review.py check "$packet" review.csv
 ```
 
-Edit only `reviewer`, `reviewed_on` (YYYY-MM-DD), `decision` and `rationale`. Use `approve`, `revise` or `reject`. Verify the reference edition, date, role, evidence and answer. For a conflict, confirm that the expected sources cover both sides and the answer abstains. A proposal that changes the question or its gold evidence should receive a new review from a newly exported row. The check command rejects duplicate, modified or stale rows and reports decisions by split, language and scenario. It records reviewer declarations.
+Open the 30-row CSV and compare `expected`, `evidence_to_show` and `evidence_to_exclude` side by side. Each evidence cell has a source URL and section or option locator. Empty cells indicate no sources of that kind. Edit only `reviewer`, `reviewed_on` (YYYY-MM-DD), `decision`, `rationale` and `active_seconds`. Record the total active time spent checking that row, in whole seconds, excluding interruptions. Every completed lifecycle review requires this value, including requests for revision. Use `approve`, `revise` or `reject`. Verify the reference edition, date, role, evidence and answer. For a conflict, confirm that the expected sources cover both sides and the answer abstains. A proposal that changes the question or its gold evidence should receive a new review from a newly exported row. The check command rejects duplicate, modified or stale rows and reports decisions by split, language and scenario. It records reviewer declarations.
 
-編集は `reviewer`、`reviewed_on`（YYYY-MM-DD）、`decision`、`rationale` の4列に限定する。判定は `approve`、`revise`、`reject`。資料の版、適用日、権限、根拠、期待回答を確認する。矛盾では両側の出典と回答保留を確認する。設問や正解根拠を変更した場合は、再出力した行で再レビューする。検証コマンドは重複・改変・旧版の行を拒否し、split・言語・シナリオ別に申告された判定を集計する。
+30問のCSVを開き、`expected`（期待結果）、`evidence_to_show`（提示する出典）、`evidence_to_exclude`（除外する出典）を横並びで確認する。出典セルにはURLと章・オプションの位置を記載し、該当する出典がなければ空欄にする。入力欄は `reviewer`、`reviewed_on`（YYYY-MM-DD）、`decision`、`rationale`、`active_seconds`。差し戻しも含め、行の確認に実際に費やした時間を、離席や待機を除いた整数秒で記録する。判定は `approve`、`revise`、`reject`。資料の版、適用日、権限、根拠、期待回答を確認する。矛盾では両側の出典と回答保留を確認する。設問や正解根拠を変更した場合は、再出力した行で再レビューする。検証コマンドは重複・改変・旧版の行を拒否し、split・言語・シナリオ別に申告された判定を集計する。
 
-仅编辑 `reviewer`、`reviewed_on`（YYYY-MM-DD）、`decision`、`rationale` 四列。决定采用 `approve`、`revise` 或 `reject`。核对文档版本、生效日期、角色、证据和答案。发生冲突时需确认列出双方来源并保留回答。修改题目或标准证据后，使用重新导出的行复核。校验命令拒绝重复、已改动或过期行，并按划分、语言和场景汇总复核人的声明。
+打开 30 题 CSV，并排核对 `expected`（预期结果）、`evidence_to_show`（应展示的来源）、`evidence_to_exclude`（应排除的来源）。来源单元格包含 URL 和章节或选项位置，没有相应来源则留空。仅编辑 `reviewer`、`reviewed_on`（YYYY-MM-DD）、`decision`、`rationale`、`active_seconds`。所有已完成的复核，包括退回修改，都须记录实际核查的整数秒数，并扣除等待和中断。决定采用 `approve`、`revise` 或 `reject`。核对文档版本、生效日期、角色、证据和答案。发生冲突时需确认列出双方来源并保留回答。修改题目或标准证据后，使用重新导出的行复核。校验命令拒绝重复、已改动或过期行，并按划分、语言和场景汇总复核人的声明。
 
 [PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [PostgreSQL 17 pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
+
+## G2 evidence / G2判定への利用 / G2 判定依据
+
+The checker counts completed and timed reviews and reports the total and median active seconds by split, language, scenario and decision. These times cover annotation review. Correction and evidence-investigation work must be timed separately for the G2 operational target. The 30 rows reuse pilot sources and remain a separate split.
+
+検証では完了件数・計時件数と、split・言語・シナリオ・判定別の実作業秒数の合計・中央値を集計する。ここで測るのは設問と出典のレビュー時間。G2の運用目標に使う訂正・根拠調査の人手時間は別途計測する。30問は予備比較の出典を再利用しているため別splitのまま扱う。
+
+校验汇总已完成与已计时题数，并按划分、语言、场景和决定统计实际工作秒数的总计与中位数。这些计时对应标注复核。G2 运维目标要求另行计量人工更正及证据调查时间。30 题复用了试验来源，继续分开统计。
 
 ## Freeze / 確定 / 冻结
 
