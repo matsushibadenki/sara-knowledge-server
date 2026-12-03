@@ -33,6 +33,26 @@ const graphMeta = object({
   truncated: { type: 'boolean' },
 });
 
+const emptyConflicts = { ...array({}), maxItems: 0 };
+const answerGuard = {
+  description: 'Follow this decision before invoking a generator. Conflict IDs reference the evidence in this response.',
+  oneOf: [
+    object({ decision: { const: 'allow_generation' }, reason: { type: 'null' }, conflicts: emptyConflicts }),
+    object({
+      decision: { const: 'abstain' }, reason: { enum: ['incomplete_evidence', 'insufficient_evidence'] },
+      conflicts: emptyConflicts,
+    }),
+    object({
+      decision: { const: 'abstain' }, reason: { const: 'conflicting_evidence' },
+      conflicts: { ...array(object({
+        relation_id: uuid,
+        supporting_evidence_ids: { ...array(uuid), minItems: 1 },
+        counterevidence_ids: { ...array(uuid), minItems: 1 },
+      })), minItems: 1 },
+    }),
+  ],
+};
+
 function graphOperation(strict) {
   const fields = {
     nodes: array(object({ ...node.properties, depth: { type: 'integer' } })),
@@ -42,7 +62,7 @@ function graphOperation(strict) {
       reference_type: string, reference_id: uuid, source_id: uuid, source_revision: { type: 'integer' },
       source_title: nullableString, source_url: nullableString, content_hash: nullableString,
       record_version_id: { ...uuid, type: ['string', 'null'] }, record_excerpt: nullableString,
-    })) } : {}),
+    })), answer_guard: answerGuard } : {}),
   };
   return {
     summary: strict ? 'Retrieve verified graph relations and current evidence' : 'Explore the graph within explicit limits',

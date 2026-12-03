@@ -34,6 +34,15 @@ test('publishes the retrieval and asynchronous bundle contracts', async () => {
   const retrieve = paths['/api/v1/memory/retrieve'].post;
   expect(retrieve.requestBody.content['application/json'].schema.required).toEqual(['start_nodes']);
   expect(retrieve.responses[503].content['application/json']).toBeDefined();
+  const schema = retrieve.responses[200].content['application/json'].schema;
+  expect(schema.properties.data.required).toContain('answer_guard');
+  const variants = schema.properties.data.properties.answer_guard.oneOf;
+  expect(variants.map(({ properties }) => properties.decision.const)).toEqual(['allow_generation', 'abstain', 'abstain']);
+  expect(variants[2].properties.conflicts.items.required).toEqual([
+    'relation_id', 'supporting_evidence_ids', 'counterevidence_ids',
+  ]);
+  const traversal = paths['/api/v1/memory/traverse'].post.responses[200].content['application/json'].schema;
+  expect(traversal.properties.data.required).not.toContain('answer_guard');
   const jobs = paths['/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job'];
   expect(jobs.post.responses[202]).toBeDefined();
   const download = paths['/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job/download'].get;

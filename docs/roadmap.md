@@ -81,6 +81,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 三言語の固定合成コーパスで字句単独とpgvector併用の上位命中・遅延を測定。[比較結果](search-benchmark.md)。
 - 🟢 [Done] Graph探索の停止理由・上限・タイムアウトと、失効根拠を除外する回答用API。[仕様・検証](graph-retrieval.md)。
 - 🟢 [Done] Graph／非同期バンドルのOpenAPI契約と、回答コンテキスト・学習バンドル取得CLI。[使い方・検証](retrieval-clients.md)。
+- 🟢 [Done] OpenAPIに回答保留の契約を追加。CLIで回答前の判定と矛盾時の両側の出典を取得し、判定の欠落・不整合を拒否。[CLI仕様](retrieval-clients.md#prepare-an-answer--回答前の判定--回答前的判定)。
 - 🟢 [Done] Record検索・出典版・差分・レビューの最小管理画面を日本語／English／简体中文で実装。[画面検証](admin-review.md)。
 - 🟢 [Done] 訂正・撤回・時点・権限・矛盾を含む固定API評価セットと三言語の比較レポート。[検証結果](retrieval-fixed-evaluation.md)。
 - 🟢 [Done] 同一コーパス・ローカルモデル・生成予算による単純RAGとの9問の予備比較。[三言語レポート](rag-pilot-2026-12-03.md)。
