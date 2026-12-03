@@ -1,0 +1,85 @@
+const uuid = { type: 'string', format: 'uuid' };
+const string = { type: 'string' };
+const nullableString = { type: ['string', 'null'] };
+const integer = (maximum, value) => ({ type: 'integer', minimum: 1, maximum, default: value });
+const object = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
+const array = (items) => ({ type: 'array', items });
+const json = (schema, description = 'Success') => ({ description, content: { 'application/json': { schema } } });
+const envelope = (data, meta = { type: 'object' }) => object({ data, meta, error: { type: 'null' } });
+const error = json(object({
+  data: { type: 'null' }, meta: { type: 'object' },
+  error: object({ code: string, message: string, details: { type: ['array', 'object'] } }),
+}), 'Request failed');
+const errors = (...statuses) => Object.fromEntries(statuses.map((status) => [status, error]));
+const auth = (scopes) => ({ security: [{ bearerAuth: [] }], 'x-required-scopes': scopes });
+const node = object({
+  type: { enum: ['event', 'experience', 'entity', 'concept', 'record', 'dataset_snapshot', 'model'] },
+  id: uuid,
+});
+const graph = object({
+  start_nodes: { ...array({ ...node, additionalProperties: false }), minItems: 1, maxItems: 10 },
+  relation_types: { ...array({ type: 'string', minLength: 1, maxLength: 200 }), maxItems: 50 },
+  verification_states: { ...array({ enum: ['unverified', 'candidate', 'verified', 'rejected'] }), minItems: 1, maxItems: 4 },
+  direction: { enum: ['outgoing', 'incoming', 'both'], default: 'both' },
+  timeout_ms: integer(3000, 1500), max_evidence: integer(200, 40),
+  max_depth: integer(5, 2), max_nodes: integer(200, 100), max_edges: integer(2000, 500),
+  min_confidence: { type: 'number', minimum: 0, maximum: 1, default: 0 },
+}, ['start_nodes']);
+
+const graphMeta = object({
+  limits: object({ max_depth: integer(5, 2), max_nodes: integer(200, 100), max_edges: integer(2000, 500),
+    max_evidence: integer(200, 40), timeout_ms: integer(3000, 1500) }),
+  stop_reasons: array({ enum: ['frontier_exhausted', 'max_depth', 'max_nodes', 'max_edges', 'candidate_limit', 'max_evidence', 'timeout'] }),
+  truncated: { type: 'boolean' },
+});
+
+function graphOperation(strict) {
+  const fields = {
+    nodes: array(object({ ...node.properties, depth: { type: 'integer' } })),
+    relations: array(object({ id: uuid, revision: { type: 'integer' }, relation_type: string, verification_state: string })),
+    ...(strict ? { evidence: array(object({
+      id: uuid, relation_id: uuid, supports: { type: 'boolean' }, weight: { type: 'number' },
+      reference_type: string, reference_id: uuid, source_id: uuid, source_revision: { type: 'integer' },
+      source_title: nullableString, source_url: nullableString, content_hash: nullableString,
+      record_version_id: { ...uuid, type: ['string', 'null'] }, record_excerpt: nullableString,
+    })) } : {}),
+  };
+  return {
+    summary: strict ? 'Retrieve verified graph relations and current evidence' : 'Explore the graph within explicit limits',
+    ...auth(strict ? ['memory:read', 'sources:read', 'records:read'] : ['memory:read']),
+    requestBody: { required: true, content: { 'application/json': { schema: { ...graph, additionalProperties: false } } } },
+    responses: { 200: json(envelope(object(fields), graphMeta)), ...errors(400, 401, 403, 404, 503) },
+  };
+}
+
+const parameters = ['id', 'snapshotId'].map((name) => ({ name, in: 'path', required: true, schema: uuid }));
+const bundleScopes = ['datasets:read', 'records:read', 'sources:read', 'assets:read'];
+const job = json(envelope(object({
+  id: uuid, snapshot_id: uuid, status: { enum: ['queued', 'processing', 'completed', 'failed'] },
+  attempt_count: { type: 'integer', minimum: 0 }, size_bytes: { type: ['integer', 'null'] },
+  sha256: nullableString, error_message: nullableString,
+})));
+const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
+export const retrievalPaths = {
+  '/api/v1/memory/traverse': { post: graphOperation(false) },
+  '/api/v1/memory/retrieve': { post: graphOperation(true) },
+  [bundlePath]: {
+    parameters,
+    post: { summary: 'Queue or reuse a Snapshot bundle job', ...auth([...bundleScopes, 'datasets:write']),
+      responses: { 200: job, 202: job, ...errors(400, 401, 403, 404, 409) } },
+    get: { summary: 'Read Snapshot bundle job status', ...auth(bundleScopes),
+      responses: { 200: job, ...errors(400, 401, 403, 404) } },
+  },
+  [bundlePath + '/download']: {
+    parameters,
+    get: { summary: 'Stream the completed NDJSON bundle', ...auth(bundleScopes), responses: {
+      200: {
+        description: 'Verified bundle stream',
+        headers: { 'X-Content-SHA256': { schema: { type: 'string', pattern: '^sha256:[a-f0-9]{64}$' } },
+          'Content-Length': { schema: { type: 'integer', minimum: 1 } } },
+        content: { 'application/x-ndjson': { schema: { type: 'string', format: 'binary' } } },
+      },
+      ...errors(400, 401, 403, 404, 409),
+    } },
+  },
+};

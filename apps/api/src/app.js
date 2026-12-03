@@ -1,5 +1,6 @@
 // /apps/api/src/app.js
 import { Hono } from 'hono';
+import { retrievalPaths } from './retrieval-openapi.js';
 import { cors } from 'hono/cors';
 import { getReadiness } from './services/readiness.js';
 import authRoutes from './routes/auth.js';
@@ -103,6 +104,7 @@ app.get('/openapi.json', (c) => c.json({
     },
   },
   paths: {
+    ...retrievalPaths,
     '/health': { get: { summary: 'Service health' } },
     '/health/live': { get: { summary: 'Liveness probe' } },
     '/health/ready': { get: { summary: 'Readiness probe' } },

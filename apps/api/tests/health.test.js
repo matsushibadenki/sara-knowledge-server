@@ -23,3 +23,16 @@ describe('health endpoints', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
   });
 });
+
+test('publishes the retrieval and asynchronous bundle contracts', async () => {
+  const response = await app.request('/openapi.json');
+  expect(response.status).toBe(200);
+  const { paths } = await response.json();
+  const retrieve = paths['/api/v1/memory/retrieve'].post;
+  expect(retrieve.requestBody.content['application/json'].schema.required).toEqual(['start_nodes']);
+  expect(retrieve.responses[503].content['application/json']).toBeDefined();
+  const jobs = paths['/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job'];
+  expect(jobs.post.responses[202]).toBeDefined();
+  const download = paths['/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job/download'].get;
+  expect(download.responses[200].headers['X-Content-SHA256']).toBeDefined();
+});
