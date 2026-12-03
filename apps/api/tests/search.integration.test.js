@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/client.js';
 import { memoryRelationEvidence } from '../src/db/schema/index.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
@@ -57,6 +57,24 @@ integrationTest('multilingual literal search separates candidates and excludes s
     const confirmed = () => find(`恢复指南 recovery ${suffix}`, 'confirmed', { kind: 'relation' });
     expect((await confirmed()).body.data.map((row) => row.id)).toEqual([relation.id]);
 
+    const retrieve = (options = {}) => write('/memory/retrieve', 'POST', {
+      start_nodes: [{ type: 'record', id: record.id }], direction: 'outgoing', ...options,
+    });
+    const initialContext = await retrieve({ max_depth: 1 });
+    expect(initialContext.response.status).toBe(200);
+    expect(initialContext.body.data.evidence).toMatchObject([{ id: original.evidence.id, source_revision: 1 }]);
+    expect(initialContext.body.meta.stop_reasons).toContain('max_depth');
+    const bounded = await retrieve({ max_nodes: 1 });
+    expect(bounded.body.meta.stop_reasons).toContain('max_nodes');
+    expect(bounded.body.data.relations).toEqual([]);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE memory.relations IN ACCESS EXCLUSIVE MODE`);
+      const timedOut = await retrieve({ timeout_ms: 100 });
+      expect(timedOut.response.status).toBe(503);
+      expect(timedOut.body.meta.stop_reasons).toEqual(['timeout']);
+      expect(timedOut.body.data).toBeNull();
+    });
+
     const [incomplete] = await db.insert(memoryRelationEvidence).values({
       relationId: relation.id, evidenceUid: crypto.randomUUID(), evidenceType: 'document',
       referenceType: 'source', referenceId: source.id, supports: true,
@@ -81,13 +99,16 @@ integrationTest('multilingual literal search separates candidates and excludes s
     expect((await confirmed()).body.data).toEqual([]);
     expect((await confirmedRecords()).body.data).toEqual([]);
     expect((await hybrid('confirmed')).body.data).toEqual([]);
+    expect((await retrieve()).body.data.evidence).toEqual([]);
     const current = (await request(`/api/v1/memory/relations/${relation.id}`, { headers })).body.data;
     const replacement = (await addEvidence(current.revision, original.evidence.id)).body.data;
     expect((await verify(replacement.relation.revision)).response.status).toBe(200);
     expect((await confirmed()).body.data.map((row) => row.id)).toEqual([relation.id]);
 
+    expect((await retrieve()).body.data.evidence).toMatchObject([{ id: replacement.evidence.id, source_revision: 2 }]);
     expect((await write(`/sources/${source.id}`, 'DELETE')).response.status).toBe(200);
     expect((await confirmed()).body.data).toEqual([]);
+    expect((await retrieve()).body.data.evidence).toEqual([]);
     expect((await request('/api/v1/search?q=test&mode=confirmed')).response.status).toBe(401);
   });
 }, 30_000);

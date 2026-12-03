@@ -1,3 +1,4 @@
+import { confirmedEvidence } from '../services/confirmed-evidence.js';
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -68,25 +69,7 @@ search.get('/', requireAuth, requireScopes('records:read', 'memory:read'), requi
       AND (r.valid_from IS NULL OR r.valid_from <= now())
       AND (r.valid_until IS NULL OR r.valid_until >= now())
       AND (r.expires_at IS NULL OR r.expires_at > now())
-      AND ${confirmed ? sql`r.verification_state='verified'
-        AND EXISTS (
-          SELECT 1 FROM memory.relation_evidence e
-          WHERE e.relation_id=r.id AND e.supports AND e.reference_snapshot->'pin'->>'source_id' IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM memory.relation_evidence replacement WHERE replacement.supersedes_evidence_id=e.id)
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM memory.relation_evidence e
-          LEFT JOIN dataset.sources pinned_source ON pinned_source.id=(e.reference_snapshot->'pin'->>'source_id')::uuid
-          LEFT JOIN dataset.records target ON e.reference_type='record' AND target.id=e.reference_id
-          WHERE e.relation_id=r.id
-            AND NOT EXISTS (SELECT 1 FROM memory.relation_evidence replacement WHERE replacement.supersedes_evidence_id=e.id)
-            AND (
-              pinned_source.id IS NULL OR pinned_source.deleted_at IS NOT NULL OR
-              pinned_source.revision::text IS DISTINCT FROM e.reference_snapshot->'pin'->>'source_revision' OR
-              (e.reference_type='record' AND (target.id IS NULL OR target.deleted_at IS NOT NULL OR
-                target.current_version_id::text IS DISTINCT FROM e.reference_snapshot->'pin'->>'record_version_id'))
-            )
-        )` : sql`r.verification_state IN ('candidate','unverified')`}
+      AND ${confirmed ? sql`r.verification_state='verified' AND ${confirmedEvidence(sql`r.id`)}` : sql`r.verification_state IN ('candidate','unverified')`}
       AND ${literalMatches(sql`lower(normalize(r.relation_type || ' ' || r.context::text || ' ' || r.payload::text, NFKC))`, terms)}
       ${cursor ? sql`AND ('relation'::text, r.id) > (${cursor.kind}::text, ${cursor.id}::uuid)` : sql``}`;
   const matches = selectedKind === 'record' ? recordMatches : selectedKind === 'relation'

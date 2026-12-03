@@ -1,3 +1,4 @@
+import { confirmedEvidence } from '../services/confirmed-evidence.js';
 import { Hono } from 'hono';
 import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -137,6 +138,8 @@ const traverseSchema = z.object({
   relation_types: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
   verification_states: z.array(verificationState).min(1).max(4).default(['candidate', 'verified']),
   direction: z.enum(['outgoing', 'incoming', 'both']).default('both'),
+  timeout_ms: z.number().int().min(1).max(3000).default(1500),
+  max_evidence: z.number().int().min(1).max(200).default(40),
   max_depth: z.number().int().min(1).max(5).default(2),
   max_nodes: z.number().int().min(1).max(200).default(100),
   max_edges: z.number().int().min(1).max(2000).default(500),
@@ -833,78 +836,133 @@ memoryRoutes.post('/verification/:type/:id', requireScopes('memory:verify'), req
   return c.json({ data: { target_id: result.updated.id, revision: result.updated.revision, verification_state: result.updated.verificationState, decision: serializeDecision(result.decision) }, meta: {}, error: null });
 });
 
-memoryRoutes.post('/traverse', requireScopes('memory:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'), async (c) => {
+async function traverse(c, strict) {
   const input = traverseSchema.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return errorResponse(c, 400, 'VALIDATION_ERROR', 'Traversal request is invalid.', input.error.issues);
-  const ownerId = c.get('auth').sub;
-  const uniqueStarts = [...new Map(input.data.start_nodes.map((node) => [`${node.type}:${node.id}`, node])).values()];
-  if (uniqueStarts.length > input.data.max_nodes) return errorResponse(c, 400, 'TRAVERSAL_LIMIT_INVALID', 'max_nodes must be at least the number of unique start nodes.');
-  for (const node of uniqueStarts) {
-    if (!await validateNode(node.type, node.id, ownerId)) return errorResponse(c, 404, 'START_NODE_NOT_FOUND', `Start node ${node.type}:${node.id} was not found.`);
-  }
-
-  const visited = new Map(uniqueStarts.map((node) => [`${node.type}:${node.id}`, { ...node, depth: 0 }]));
-  const edges = new Map();
-  let frontier = uniqueStarts;
-  let depthReached = 0;
-  const now = new Date();
-
-  for (let depth = 0; depth < input.data.max_depth && frontier.length > 0; depth += 1) {
-    if (visited.size >= input.data.max_nodes || edges.size >= input.data.max_edges) break;
-    const frontierKeys = new Set(frontier.map((node) => `${node.type}:${node.id}`));
-    const directionConditions = [];
-    if (input.data.direction !== 'incoming') {
-      directionConditions.push(...frontier.map((node) => and(eq(memoryRelations.sourceType, node.type), eq(memoryRelations.sourceId, node.id))));
-    }
-    if (input.data.direction !== 'outgoing') {
-      directionConditions.push(...frontier.map((node) => and(eq(memoryRelations.targetType, node.type), eq(memoryRelations.targetId, node.id))));
-    }
-    const conditions = [
-      isNull(memoryRelations.deletedAt),
-      sql`NOT EXISTS (SELECT 1 FROM memory.active_stale_source_evidence s WHERE s.relation_id = ${memoryRelations.id})`,
-      gte(memoryRelations.confidence, input.data.min_confidence),
-      inArray(memoryRelations.verificationState, input.data.verification_states),
-      or(isNull(memoryRelations.validFrom), lte(memoryRelations.validFrom, now)),
-      or(isNull(memoryRelations.validUntil), gte(memoryRelations.validUntil, now)),
-      or(isNull(memoryRelations.expiresAt), gt(memoryRelations.expiresAt, now)),
-      or(...directionConditions),
-    ];
-    if (input.data.relation_types?.length) conditions.push(inArray(memoryRelations.relationType, input.data.relation_types));
-    const candidates = await db.select().from(memoryRelations).where(and(...conditions))
-      .orderBy(desc(memoryRelations.confidence), desc(memoryRelations.createdAt))
-      .limit(Math.min(input.data.max_edges, Math.max(1, (input.data.max_nodes - visited.size) * 10)));
-    const next = new Map();
-    for (const relation of candidates) {
-      if (edges.size >= input.data.max_edges) break;
-      const sourceKey = `${relation.sourceType}:${relation.sourceId}`;
-      const targetKey = `${relation.targetType}:${relation.targetId}`;
-      let neighbor;
-      if (input.data.direction !== 'incoming' && frontierKeys.has(sourceKey)) neighbor = { type: relation.targetType, id: relation.targetId };
-      else if (input.data.direction !== 'outgoing' && frontierKeys.has(targetKey)) neighbor = { type: relation.sourceType, id: relation.sourceId };
-      if (!neighbor) continue;
-      edges.set(relation.id, relation);
-      const key = `${neighbor.type}:${neighbor.id}`;
-      if (!visited.has(key) && visited.size < input.data.max_nodes) {
-        const discovered = { ...neighbor, depth: depth + 1 };
-        visited.set(key, discovered);
-        next.set(key, neighbor);
-        depthReached = Math.max(depthReached, depth + 1);
+  const budget = input.data;
+  const started = performance.now();
+  const limits = {
+    max_depth: budget.max_depth, max_nodes: budget.max_nodes, max_edges: budget.max_edges,
+    max_evidence: budget.max_evidence, timeout_ms: budget.timeout_ms,
+  };
+  try {
+    return await db.transaction(async (tx) => {
+      const checkDeadline = async () => {
+        const remaining = Math.floor(budget.timeout_ms - (performance.now() - started));
+        if (remaining <= 0) throw Object.assign(new Error('Traversal deadline exceeded.'), { code: '57014' });
+        await tx.execute(sql`SELECT set_config('statement_timeout', ${String(remaining)}, true)`);
+      };
+      const uniqueStarts = [...new Map(input.data.start_nodes.map((node) => [`${node.type}:${node.id}`, node])).values()];
+      if (uniqueStarts.length > input.data.max_nodes) return errorResponse(c, 400, 'TRAVERSAL_LIMIT_INVALID', 'max_nodes must be at least the number of unique start nodes.');
+      for (const node of uniqueStarts) {
+        await checkDeadline();
+        if (!await findAccessibleResource(tx, node.type, node.id)) return errorResponse(c, 404, 'START_NODE_NOT_FOUND', `Start node ${node.type}:${node.id} was not found.`);
       }
-    }
-    frontier = [...next.values()];
-  }
 
-  return c.json({
-    data: { nodes: [...visited.values()], relations: [...edges.values()].map(serializers.relation) },
-    meta: {
-      direction: input.data.direction, max_depth: input.data.max_depth,
-      depth_reached: depthReached, node_count: visited.size, edge_count: edges.size,
-      node_limit_reached: visited.size >= input.data.max_nodes,
-      edge_limit_reached: edges.size >= input.data.max_edges,
-    },
-    error: null,
-  });
-});
+      const visited = new Map(uniqueStarts.map((node) => [`${node.type}:${node.id}`, { ...node, depth: 0 }]));
+      const edges = new Map();
+      let frontier = uniqueStarts;
+      let depthReached = 0;
+      const now = new Date();
+      const stops = new Set();
+
+      for (let depth = 0; depth < input.data.max_depth && frontier.length > 0; depth += 1) {
+
+        const frontierKeys = new Set(frontier.map((node) => `${node.type}:${node.id}`));
+        const directionConditions = [];
+        if (input.data.direction !== 'incoming') {
+          directionConditions.push(...frontier.map((node) => and(eq(memoryRelations.sourceType, node.type), eq(memoryRelations.sourceId, node.id))));
+        }
+        if (input.data.direction !== 'outgoing') {
+          directionConditions.push(...frontier.map((node) => and(eq(memoryRelations.targetType, node.type), eq(memoryRelations.targetId, node.id))));
+        }
+        const conditions = [
+          isNull(memoryRelations.deletedAt),
+          sql`NOT EXISTS (SELECT 1 FROM memory.active_stale_source_evidence s WHERE s.relation_id = ${memoryRelations.id})`,
+          gte(memoryRelations.confidence, input.data.min_confidence),
+          inArray(memoryRelations.verificationState, strict ? ['verified'] : budget.verification_states),
+          strict ? confirmedEvidence(memoryRelations.id) : undefined,
+          edges.size ? sql`${memoryRelations.id} NOT IN (${sql.join([...edges.keys()].map((id) => sql`${id}::uuid`), sql`, `)})` : undefined,
+          or(isNull(memoryRelations.validFrom), lte(memoryRelations.validFrom, now)),
+          or(isNull(memoryRelations.validUntil), gte(memoryRelations.validUntil, now)),
+          or(isNull(memoryRelations.expiresAt), gt(memoryRelations.expiresAt, now)),
+          or(...directionConditions),
+        ];
+        if (input.data.relation_types?.length) conditions.push(inArray(memoryRelations.relationType, input.data.relation_types));
+        await checkDeadline();
+        const candidates = await tx.select().from(memoryRelations).where(and(...conditions))
+          .orderBy(desc(memoryRelations.confidence), desc(memoryRelations.createdAt), memoryRelations.id)
+          .limit(budget.max_edges - edges.size + 1);
+        if (candidates.length > budget.max_edges - edges.size) stops.add('candidate_limit');
+        const next = new Map();
+        for (const relation of candidates) {
+          if (edges.size >= budget.max_edges) { stops.add('max_edges'); break; }
+          const sourceKey = `${relation.sourceType}:${relation.sourceId}`;
+          const targetKey = `${relation.targetType}:${relation.targetId}`;
+          let neighbor;
+          if (input.data.direction !== 'incoming' && frontierKeys.has(sourceKey)) neighbor = { type: relation.targetType, id: relation.targetId };
+          else if (input.data.direction !== 'outgoing' && frontierKeys.has(targetKey)) neighbor = { type: relation.sourceType, id: relation.sourceId };
+          if (!neighbor) continue;
+          const key = `${neighbor.type}:${neighbor.id}`;
+          if (!visited.has(key) && visited.size >= budget.max_nodes) {
+            stops.add('max_nodes');
+            continue;
+          }
+          edges.set(relation.id, relation);
+          if (!visited.has(key)) {
+            const discovered = { ...neighbor, depth: depth + 1 };
+            visited.set(key, discovered);
+            next.set(key, neighbor);
+            depthReached = Math.max(depthReached, depth + 1);
+          }
+        }
+        frontier = [...next.values()];
+        if (stops.has('max_edges')) break;
+      }
+
+      if (frontier.length && depthReached >= budget.max_depth) stops.add('max_depth');
+      let evidence = [];
+      if (strict && edges.size) {
+        await checkDeadline();
+        evidence = await tx.execute(sql`
+          SELECT e.id, e.relation_id, e.supports, e.weight, e.reference_type, e.reference_id,
+                 (e.reference_snapshot->'pin'->>'source_id') AS source_id,
+                 s.revision AS source_revision, left(s.title, 500) AS source_title,
+                 left(s.url, 2000) AS source_url, s.content_hash,
+                 v.id AS record_version_id, left(coalesce(v.plain_text,v.content::text), 2000) AS record_excerpt
+          FROM memory.relation_evidence e
+          JOIN dataset.sources s ON s.id=(e.reference_snapshot->'pin'->>'source_id')::uuid
+          LEFT JOIN dataset.record_versions v ON v.id=(e.reference_snapshot->'pin'->>'record_version_id')::uuid
+          WHERE e.relation_id IN (${sql.join([...edges.keys()].map((id) => sql`${id}::uuid`), sql`, `)})
+            AND NOT EXISTS (SELECT 1 FROM memory.relation_evidence replacement WHERE replacement.supersedes_evidence_id=e.id)
+          ORDER BY e.relation_id, e.supports DESC, e.weight DESC, e.id LIMIT ${budget.max_evidence + 1}`);
+        if (evidence.length > budget.max_evidence) stops.add('max_evidence');
+        evidence = evidence.slice(0, budget.max_evidence);
+      }
+      await checkDeadline();
+      return c.json({
+        data: { nodes: [...visited.values()], relations: [...edges.values()].map(serializers.relation), ...(strict ? { evidence } : {}) },
+        meta: {
+          stop_reasons: stops.size ? [...stops] : ['frontier_exhausted'],
+          truncated: stops.size > 0, limits,
+          direction: input.data.direction, max_depth: input.data.max_depth,
+          depth_reached: depthReached, node_count: visited.size, edge_count: edges.size,
+          node_limit_reached: visited.size >= input.data.max_nodes,
+          edge_limit_reached: edges.size >= input.data.max_edges,
+        },
+        error: null,
+      });
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  } catch (error) {
+    if ((error.code ?? error.cause?.code) !== '57014') throw error;
+    return c.json({ data: null, meta: { limits, truncated: true, stop_reasons: ['timeout'] },
+      error: { code: 'TRAVERSAL_TIMEOUT', message: 'Graph exploration exceeded its time budget.', details: [] } }, 503);
+  }
+}
+
+const graphReadRoles = requireRoles('admin', 'editor', 'reviewer', 'viewer');
+memoryRoutes.post('/traverse', requireScopes('memory:read'), graphReadRoles, (c) => traverse(c, false));
+memoryRoutes.post('/retrieve', requireScopes('memory:read', 'sources:read', 'records:read'), graphReadRoles, (c) => traverse(c, true));
 
 memoryRoutes.get('/nodes/:type/:id/neighbors', requireScopes('memory:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'), async (c) => {
   const type = nodeType.safeParse(c.req.param('type')); const id = uuidSchema.safeParse(c.req.param('id'));
