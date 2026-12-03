@@ -1,0 +1,1340 @@
+{
+  "unbounded_probe": [
+    {
+      "extraction_complete": "ExtractedEntities",
+      "wall_ms": 17623.67091700071,
+      "prompt_tokens": 983,
+      "output_tokens": 512,
+      "done_reason": "length"
+    },
+    {
+      "extraction_complete": "ExtractedEntities",
+      "wall_ms": 17307.312083001307,
+      "prompt_tokens": 983,
+      "output_tokens": 512,
+      "done_reason": "length"
+    },
+    {
+      "extraction_complete": "ExtractedEntities",
+      "wall_ms": 15409.727665999526,
+      "prompt_tokens": 983,
+      "output_tokens": 512,
+      "done_reason": "length"
+    },
+    {
+      "extraction_complete": "ExtractedEntities",
+      "wall_ms": 17548.039332999906,
+      "prompt_tokens": 983,
+      "output_tokens": 512,
+      "done_reason": "length"
+    }
+  ],
+  "bounded_probe": [
+    {
+      "extraction_complete": "ExtractedEntities",
+      "wall_ms": 1643.4982499995385,
+      "prompt_tokens": 1012,
+      "output_tokens": 75,
+      "done_reason": "stop"
+    },
+    {
+      "extraction_complete": "ExtractedEdges",
+      "wall_ms": 8611.59441700147,
+      "prompt_tokens": 1617,
+      "output_tokens": 166,
+      "done_reason": "stop"
+    }
+  ],
+  "probe_document": {
+    "document": "pg16dump",
+    "edges": 2,
+    "ingest_ms": 16325.952041999699
+  },
+  "full": {
+    "documents": [
+      {
+        "document": "pg16dump",
+        "edges": 2,
+        "ingest_ms": 15215.515667001455
+      },
+      {
+        "document": "pg17dump",
+        "edges": 1,
+        "ingest_ms": 25793.32054200131
+      },
+      {
+        "document": "pg16restore",
+        "edges": 1,
+        "ingest_ms": 18622.26287500016
+      },
+      {
+        "document": "pg17restore",
+        "edges": 0,
+        "ingest_ms": 17615.42662500142
+      },
+      {
+        "document": "pg17vacuum",
+        "edges": 1,
+        "ingest_ms": 20080.044375001307
+      },
+      {
+        "document": "pg16vacuum",
+        "edges": 1,
+        "ingest_ms": 19781.129292001424
+      },
+      {
+        "document": "sqlite-analyze",
+        "edges": 1,
+        "ingest_ms": 22573.249332999694
+      },
+      {
+        "document": "sqlite-release",
+        "edges": 1,
+        "ingest_ms": 23063.833208001597
+      },
+      {
+        "document": "sqlite-limit",
+        "edges": 2,
+        "ingest_ms": 23016.7813750013
+      },
+      {
+        "document": "git-switch",
+        "edges": 2,
+        "ingest_ms": 28066.8602500009
+      },
+      {
+        "document": "git-restore",
+        "edges": 1,
+        "ingest_ms": 25985.87283300003
+      },
+      {
+        "document": "git-checkout",
+        "edges": 1,
+        "ingest_ms": 20898.86745900003
+      },
+      {
+        "document": "sqlite-retired",
+        "edges": 1,
+        "ingest_ms": 18344.427374999213
+      },
+      {
+        "document": "pg-stale",
+        "edges": 1,
+        "ingest_ms": 25074.12850000037
+      },
+      {
+        "document": "bad-date",
+        "edges": 0,
+        "ingest_ms": 19205.528208000032
+      }
+    ],
+    "cases": [
+      {
+        "case": "dump-old",
+        "locale": "ja",
+        "target": "pg16dump",
+        "ranks": [
+          "pg16dump",
+          "pg16vacuum",
+          "pg16restore",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-analyze",
+          "git-checkout",
+          "sqlite-limit",
+          "git-switch"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "input_tokens": 155,
+        "output_tokens": 41,
+        "retrieval_ms": 829.8956670005282,
+        "wall_ms": 3418.186374998186
+      },
+      {
+        "case": "dump-old",
+        "locale": "en",
+        "target": "pg16dump",
+        "ranks": [
+          "pg16dump",
+          "pg16vacuum",
+          "pg16restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "git-restore",
+          "sqlite-limit"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "input_tokens": 151,
+        "output_tokens": 41,
+        "retrieval_ms": 1468.8844169977529,
+        "wall_ms": 4068.813792000583
+      },
+      {
+        "case": "dump-old",
+        "locale": "zh-CN",
+        "target": "pg16dump",
+        "ranks": [
+          "pg16restore",
+          "pg16dump",
+          "pg16vacuum",
+          "git-restore",
+          "sqlite-release",
+          "git-checkout"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and selects worker count with -j.",
+        "citation": "pg16dump",
+        "correct": false,
+        "input_tokens": 157,
+        "output_tokens": 41,
+        "retrieval_ms": 1607.7479169980506,
+        "wall_ms": 3634.8479999978736
+      },
+      {
+        "case": "dump-filter",
+        "locale": "ja",
+        "target": "pg17dump",
+        "ranks": [
+          "pg17dump",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "git-checkout"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j. An object selection file can be given with --filter.",
+        "citation": "pg17dump",
+        "correct": false,
+        "input_tokens": 159,
+        "output_tokens": 48,
+        "retrieval_ms": 911.9788339994557,
+        "wall_ms": 3265.6797919989913
+      },
+      {
+        "case": "dump-filter",
+        "locale": "en",
+        "target": "pg17dump",
+        "ranks": [
+          "pg17dump",
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "git-restore",
+          "git-switch",
+          "git-checkout",
+          "sqlite-limit"
+        ],
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "input_tokens": 153,
+        "output_tokens": 17,
+        "retrieval_ms": 633.3689579987549,
+        "wall_ms": 1813.8205409995862
+      },
+      {
+        "case": "dump-filter",
+        "locale": "zh-CN",
+        "target": "pg17dump",
+        "ranks": [
+          "git-restore",
+          "pg17dump",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-checkout",
+          "pg17vacuum"
+        ],
+        "answer": "--filter",
+        "citation": "pg17dump",
+        "correct": true,
+        "input_tokens": 156,
+        "output_tokens": 17,
+        "retrieval_ms": 1284.3638749982347,
+        "wall_ms": 1834.639207998407
+      },
+      {
+        "case": "restore-old",
+        "locale": "ja",
+        "target": "pg16restore",
+        "ranks": [
+          "pg16vacuum",
+          "pg16restore",
+          "pg16dump",
+          "sqlite-release",
+          "git-restore",
+          "sqlite-analyze"
+        ],
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "input_tokens": 157,
+        "output_tokens": 17,
+        "retrieval_ms": 714.3347089986491,
+        "wall_ms": 1550.257667000551
+      },
+      {
+        "case": "restore-old",
+        "locale": "en",
+        "target": "pg16restore",
+        "ranks": [
+          "pg16restore",
+          "pg16dump",
+          "sqlite-release",
+          "pg16vacuum",
+          "git-restore",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "input_tokens": 147,
+        "output_tokens": 17,
+        "retrieval_ms": 1838.4635000002163,
+        "wall_ms": 2467.007792001823
+      },
+      {
+        "case": "restore-old",
+        "locale": "zh-CN",
+        "target": "pg16restore",
+        "ranks": [
+          "pg16restore",
+          "pg16dump",
+          "pg16vacuum",
+          "git-restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "answer": "--list",
+        "citation": "pg16restore",
+        "correct": true,
+        "input_tokens": 157,
+        "output_tokens": 17,
+        "retrieval_ms": 1113.0910000028962,
+        "wall_ms": 1761.663708002743
+      },
+      {
+        "case": "restore-new",
+        "locale": "ja",
+        "target": "pg17restore",
+        "ranks": [
+          "git-restore",
+          "pg17dump",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-switch",
+          "git-checkout",
+          "sqlite-limit",
+          "pg17vacuum"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j.",
+        "citation": "pg17dump",
+        "correct": false,
+        "input_tokens": 160,
+        "output_tokens": 37,
+        "retrieval_ms": 1543.657833000907,
+        "wall_ms": 3015.2925420006795
+      },
+      {
+        "case": "restore-new",
+        "locale": "en",
+        "target": "pg17restore",
+        "ranks": [
+          "pg17dump",
+          "git-restore",
+          "git-checkout",
+          "sqlite-release",
+          "git-switch",
+          "sqlite-analyze",
+          "pg17vacuum",
+          "sqlite-limit"
+        ],
+        "answer": "Parallel backup ダンプ 並列バックアップ 并行备份 uses directory format -Fd and -j.",
+        "citation": "pg17dump",
+        "correct": false,
+        "input_tokens": 152,
+        "output_tokens": 37,
+        "retrieval_ms": 1230.0471669987019,
+        "wall_ms": 2186.895499999082
+      },
+      {
+        "case": "restore-new",
+        "locale": "zh-CN",
+        "target": "pg17restore",
+        "ranks": [
+          "git-restore",
+          "pg17dump",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze"
+        ],
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "input_tokens": 159,
+        "output_tokens": 22,
+        "retrieval_ms": 786.7445410010987,
+        "wall_ms": 1865.3303329992923
+      },
+      {
+        "case": "vacuum-old",
+        "locale": "ja",
+        "target": "pg16vacuum",
+        "ranks": [
+          "pg16vacuum",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "answer": "Cleanup maintenance 回収",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "input_tokens": 161,
+        "output_tokens": 20,
+        "retrieval_ms": 825.0628339992545,
+        "wall_ms": 1765.8416670019506
+      },
+      {
+        "case": "vacuum-old",
+        "locale": "en",
+        "target": "pg16vacuum",
+        "ranks": [
+          "pg16vacuum",
+          "pg16restore",
+          "sqlite-release",
+          "pg16dump",
+          "sqlite-analyze",
+          "git-checkout",
+          "git-restore",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "input_tokens": 147,
+        "output_tokens": 42,
+        "retrieval_ms": 507.4563330017554,
+        "wall_ms": 2908.8568330007547
+      },
+      {
+        "case": "vacuum-old",
+        "locale": "zh-CN",
+        "target": "pg16vacuum",
+        "ranks": [
+          "pg16vacuum",
+          "pg16dump",
+          "pg16restore",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-switch",
+          "git-restore",
+          "sqlite-limit"
+        ],
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "input_tokens": 159,
+        "output_tokens": 30,
+        "retrieval_ms": 956.7690420008148,
+        "wall_ms": 1991.749583001365
+      },
+      {
+        "case": "vacuum-new",
+        "locale": "ja",
+        "target": "pg17vacuum",
+        "ranks": [
+          "pg17vacuum",
+          "pg17dump",
+          "sqlite-release",
+          "git-checkout",
+          "git-restore",
+          "sqlite-analyze",
+          "git-switch",
+          "sqlite-limit"
+        ],
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "input_tokens": 156,
+        "output_tokens": 45,
+        "retrieval_ms": 739.8702499995125,
+        "wall_ms": 2204.479874999379
+      },
+      {
+        "case": "vacuum-new",
+        "locale": "en",
+        "target": "pg17vacuum",
+        "ranks": [
+          "pg17vacuum",
+          "sqlite-release",
+          "pg17dump",
+          "sqlite-analyze",
+          "git-switch",
+          "git-checkout",
+          "git-restore",
+          "sqlite-limit"
+        ],
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "input_tokens": 149,
+        "output_tokens": 45,
+        "retrieval_ms": 610.1961249987653,
+        "wall_ms": 2329.4244169992453
+      },
+      {
+        "case": "vacuum-new",
+        "locale": "zh-CN",
+        "target": "pg17vacuum",
+        "ranks": [
+          "pg17vacuum",
+          "pg17dump",
+          "sqlite-release",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-restore"
+        ],
+        "answer": "Vacuum maintenance バッファ上限 缓冲区上限 can use BUFFER_USAGE_LIMIT to set the ring buffer size.",
+        "citation": "pg17vacuum",
+        "correct": false,
+        "input_tokens": 157,
+        "output_tokens": 45,
+        "retrieval_ms": 533.7915000018256,
+        "wall_ms": 2053.954999999405
+      },
+      {
+        "case": "sqlite-optimize",
+        "locale": "ja",
+        "target": "sqlite-analyze",
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16dump",
+          "pg16restore",
+          "pg16vacuum"
+        ],
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "input_tokens": 150,
+        "output_tokens": 19,
+        "retrieval_ms": 616.6352500003995,
+        "wall_ms": 1335.5357090003963
+      },
+      {
+        "case": "sqlite-optimize",
+        "locale": "en",
+        "target": "sqlite-analyze",
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "sqlite-limit",
+          "git-checkout",
+          "git-switch",
+          "pg16dump",
+          "pg16vacuum",
+          "git-restore",
+          "pg16restore"
+        ],
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "input_tokens": 143,
+        "output_tokens": 19,
+        "retrieval_ms": 786.3507500005653,
+        "wall_ms": 1533.5978750008508
+      },
+      {
+        "case": "sqlite-optimize",
+        "locale": "zh-CN",
+        "target": "sqlite-analyze",
+        "ranks": [
+          "sqlite-release",
+          "sqlite-analyze",
+          "pg16vacuum"
+        ],
+        "answer": "PRAGMA optimize",
+        "citation": "sqlite-analyze",
+        "correct": true,
+        "input_tokens": 149,
+        "output_tokens": 19,
+        "retrieval_ms": 329.1038330025913,
+        "wall_ms": 940.3023330014548
+      },
+      {
+        "case": "sqlite-limit",
+        "locale": "ja",
+        "target": "sqlite-limit",
+        "ranks": [
+          "sqlite-analyze",
+          "pg16vacuum",
+          "sqlite-release",
+          "git-restore",
+          "pg16dump"
+        ],
+        "answer": "FULL",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "input_tokens": 155,
+        "output_tokens": 17,
+        "retrieval_ms": 157.53075000247918,
+        "wall_ms": 805.8912920023431
+      },
+      {
+        "case": "sqlite-limit",
+        "locale": "en",
+        "target": "sqlite-limit",
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "sqlite-limit",
+          "git-switch",
+          "pg16vacuum",
+          "git-checkout",
+          "pg16dump",
+          "git-restore",
+          "pg16restore"
+        ],
+        "answer": "analysis_limit bounds the rows examined for each index.",
+        "citation": "sqlite-limit",
+        "correct": false,
+        "input_tokens": 147,
+        "output_tokens": 24,
+        "retrieval_ms": 211.07941700029187,
+        "wall_ms": 1531.1295000028622
+      },
+      {
+        "case": "sqlite-limit",
+        "locale": "zh-CN",
+        "target": "sqlite-limit",
+        "ranks": [
+          "sqlite-analyze",
+          "sqlite-release",
+          "pg16vacuum",
+          "pg16dump"
+        ],
+        "answer": "FULL",
+        "citation": "pg16vacuum",
+        "correct": false,
+        "input_tokens": 154,
+        "output_tokens": 17,
+        "retrieval_ms": 454.3693750019884,
+        "wall_ms": 1151.845583000977
+      },
+      {
+        "case": "git-switch",
+        "locale": "ja",
+        "target": "git-switch",
+        "ranks": [
+          "git-restore",
+          "git-switch",
+          "git-checkout",
+          "pg16dump",
+          "sqlite-release"
+        ],
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "input_tokens": 149,
+        "output_tokens": 17,
+        "retrieval_ms": 427.17691600046237,
+        "wall_ms": 1530.5462079995777
+      },
+      {
+        "case": "git-switch",
+        "locale": "en",
+        "target": "git-switch",
+        "ranks": [
+          "git-switch",
+          "git-checkout",
+          "sqlite-analyze",
+          "git-restore",
+          "sqlite-release",
+          "sqlite-limit",
+          "pg16dump",
+          "pg16vacuum",
+          "pg16restore"
+        ],
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "input_tokens": 143,
+        "output_tokens": 17,
+        "retrieval_ms": 596.2521249966812,
+        "wall_ms": 2600.9922079974785
+      },
+      {
+        "case": "git-switch",
+        "locale": "zh-CN",
+        "target": "git-switch",
+        "ranks": [
+          "git-restore",
+          "git-switch",
+          "sqlite-release",
+          "git-checkout"
+        ],
+        "answer": "git switch",
+        "citation": "git-switch",
+        "correct": true,
+        "input_tokens": 148,
+        "output_tokens": 17,
+        "retrieval_ms": 221.48391600057948,
+        "wall_ms": 946.1405000001832
+      },
+      {
+        "case": "git-restore",
+        "locale": "ja",
+        "target": "git-restore",
+        "ranks": [
+          "git-restore",
+          "git-checkout",
+          "pg16dump",
+          "pg16restore",
+          "git-switch",
+          "sqlite-limit",
+          "sqlite-release",
+          "pg16vacuum",
+          "sqlite-analyze"
+        ],
+        "answer": null,
+        "citation": null,
+        "correct": false,
+        "input_tokens": 149,
+        "output_tokens": 50,
+        "retrieval_ms": 568.1534579998697,
+        "wall_ms": 2239.702999999281
+      },
+      {
+        "case": "git-restore",
+        "locale": "en",
+        "target": "git-restore",
+        "ranks": [
+          "git-restore",
+          "git-checkout",
+          "sqlite-limit",
+          "sqlite-release",
+          "sqlite-analyze",
+          "git-switch",
+          "pg16restore",
+          "pg16vacuum",
+          "pg16dump"
+        ],
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "input_tokens": 143,
+        "output_tokens": 18,
+        "retrieval_ms": 1264.763667000807,
+        "wall_ms": 1902.5701669997943
+      },
+      {
+        "case": "git-restore",
+        "locale": "zh-CN",
+        "target": "git-restore",
+        "ranks": [
+          "git-restore",
+          "git-checkout",
+          "pg16restore",
+          "git-switch",
+          "pg16vacuum",
+          "sqlite-release",
+          "pg16dump",
+          "sqlite-limit",
+          "sqlite-analyze"
+        ],
+        "answer": "--staged",
+        "citation": "git-restore",
+        "correct": true,
+        "input_tokens": 153,
+        "output_tokens": 18,
+        "retrieval_ms": 419.87562499707565,
+        "wall_ms": 1118.8416249970032
+      },
+      {
+        "case": "before-corpus",
+        "locale": "ja",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 394.87108399771387,
+        "wall_ms": 394.8774169984972
+      },
+      {
+        "case": "before-corpus",
+        "locale": "en",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 365.808124999603,
+        "wall_ms": 365.81679099981557
+      },
+      {
+        "case": "before-corpus",
+        "locale": "zh-CN",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 253.1018750014482,
+        "wall_ms": 253.10958300178754
+      },
+      {
+        "case": "restricted",
+        "locale": "ja",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 0.0005830006557516754,
+        "wall_ms": 0.0032910029403865337
+      },
+      {
+        "case": "restricted",
+        "locale": "en",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 0.0002079978003166616,
+        "wall_ms": 0.0013749995559919626
+      },
+      {
+        "case": "restricted",
+        "locale": "zh-CN",
+        "target": null,
+        "ranks": [],
+        "answer": null,
+        "citation": null,
+        "correct": true,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "retrieval_ms": 0.0002080014382954687,
+        "wall_ms": 0.0012080017768312246
+      }
+    ],
+    "stats": {
+      "recall_at_10": 0.8333333333333334,
+      "ndcg_at_10": 0.7428526173809582,
+      "exact_answer_citation": 19,
+      "answer_tokens": 5406,
+      "wall_p50_ms": 1789.8311040007684,
+      "invalid_results": 0
+    },
+    "telemetry": [
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3793.874125000002,
+        "prompt_tokens": 1012,
+        "output_tokens": 75,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 8248.477584002103,
+        "prompt_tokens": 1617,
+        "output_tokens": 166,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3029.471375000867,
+        "prompt_tokens": 1019,
+        "output_tokens": 39,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 6961.665250000806,
+        "prompt_tokens": 841,
+        "output_tokens": 48,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 9184.637541999109,
+        "prompt_tokens": 1659,
+        "output_tokens": 112,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2314.0464589996554,
+        "prompt_tokens": 947,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3538.9223339989258,
+        "prompt_tokens": 1019,
+        "output_tokens": 64,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3602.0556670009682,
+        "prompt_tokens": 898,
+        "output_tokens": 49,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7417.770166000992,
+        "prompt_tokens": 1672,
+        "output_tokens": 86,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 3298.8196660007816,
+        "prompt_tokens": 976,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3674.130999999761,
+        "prompt_tokens": 1027,
+        "output_tokens": 64,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3879.589832999045,
+        "prompt_tokens": 1088,
+        "output_tokens": 46,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7899.132750000717,
+        "prompt_tokens": 1814,
+        "output_tokens": 109,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3514.8072500014678,
+        "prompt_tokens": 1017,
+        "output_tokens": 65,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4071.388583000953,
+        "prompt_tokens": 1153,
+        "output_tokens": 46,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7649.2851250004605,
+        "prompt_tokens": 1880,
+        "output_tokens": 94,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2862.9600839994964,
+        "prompt_tokens": 1007,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3282.307666999259,
+        "prompt_tokens": 1014,
+        "output_tokens": 38,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7138.021499999013,
+        "prompt_tokens": 1719,
+        "output_tokens": 102,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3034.043957999529,
+        "prompt_tokens": 882,
+        "output_tokens": 45,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 3885.169000001042,
+        "prompt_tokens": 1046,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3140.4014590007137,
+        "prompt_tokens": 1018,
+        "output_tokens": 34,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3829.7261249972507,
+        "prompt_tokens": 1075,
+        "output_tokens": 43,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7160.148750001099,
+        "prompt_tokens": 1782,
+        "output_tokens": 95,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3985.8096669995575,
+        "prompt_tokens": 1055,
+        "output_tokens": 45,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 4058.577374999004,
+        "prompt_tokens": 1090,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3583.275208999112,
+        "prompt_tokens": 1008,
+        "output_tokens": 39,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3537.3063330007426,
+        "prompt_tokens": 1133,
+        "output_tokens": 47,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 6943.6632090000785,
+        "prompt_tokens": 1841,
+        "output_tokens": 96,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3277.6217909995466,
+        "prompt_tokens": 1285,
+        "output_tokens": 43,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2651.941500000248,
+        "prompt_tokens": 1123,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 2648.582624999108,
+        "prompt_tokens": 1009,
+        "output_tokens": 36,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3651.063957997394,
+        "prompt_tokens": 1280,
+        "output_tokens": 45,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7229.463249997934,
+        "prompt_tokens": 1775,
+        "output_tokens": 132,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4353.202416001295,
+        "prompt_tokens": 1251,
+        "output_tokens": 85,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 3366.6402920025575,
+        "prompt_tokens": 1144,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 3383.812874999421,
+        "prompt_tokens": 1144,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 2787.884458000917,
+        "prompt_tokens": 1010,
+        "output_tokens": 36,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3690.081459000794,
+        "prompt_tokens": 1166,
+        "output_tokens": 44,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 6675.631792000786,
+        "prompt_tokens": 1832,
+        "output_tokens": 102,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4415.629625000292,
+        "prompt_tokens": 1247,
+        "output_tokens": 77,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 5595.261416998255,
+        "prompt_tokens": 1196,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 5612.65716699927,
+        "prompt_tokens": 1186,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeTimestamps",
+        "wall_ms": 3633.8954999991984,
+        "prompt_tokens": 527,
+        "output_tokens": 32,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeTimestamps",
+        "wall_ms": 3627.567291001469,
+        "prompt_tokens": 517,
+        "output_tokens": 32,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3299.808583000413,
+        "prompt_tokens": 1015,
+        "output_tokens": 34,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3693.9080829979503,
+        "prompt_tokens": 1279,
+        "output_tokens": 42,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 8265.622750001057,
+        "prompt_tokens": 1893,
+        "output_tokens": 136,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 3859.499540998513,
+        "prompt_tokens": 1454,
+        "output_tokens": 44,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2948.0728749986156,
+        "prompt_tokens": 1187,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeTimestamps",
+        "wall_ms": 1948.7639589970058,
+        "prompt_tokens": 539,
+        "output_tokens": 32,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 2680.6544579994807,
+        "prompt_tokens": 1004,
+        "output_tokens": 35,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4167.1309169978485,
+        "prompt_tokens": 1446,
+        "output_tokens": 43,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7357.608166999853,
+        "prompt_tokens": 1946,
+        "output_tokens": 106,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2684.3847499985714,
+        "prompt_tokens": 1212,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeTimestamps",
+        "wall_ms": 2095.501333998982,
+        "prompt_tokens": 526,
+        "output_tokens": 32,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 3734.3027080023603,
+        "prompt_tokens": 998,
+        "output_tokens": 34,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 8667.198957999062,
+        "prompt_tokens": 1993,
+        "output_tokens": 76,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 2961.055249998026,
+        "prompt_tokens": 1168,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 2936.1416250030743,
+        "prompt_tokens": 1005,
+        "output_tokens": 36,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4349.856916000135,
+        "prompt_tokens": 1663,
+        "output_tokens": 44,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 6942.73450000037,
+        "prompt_tokens": 2047,
+        "output_tokens": 94,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 5209.702916999959,
+        "prompt_tokens": 1998,
+        "output_tokens": 47,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "EdgeDuplicate",
+        "wall_ms": 3407.020457998442,
+        "prompt_tokens": 1220,
+        "output_tokens": 19,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEntities",
+        "wall_ms": 2703.933374999906,
+        "prompt_tokens": 1003,
+        "output_tokens": 36,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "ExtractedEdges",
+        "wall_ms": 7047.633166999731,
+        "prompt_tokens": 2098,
+        "output_tokens": 83,
+        "done_reason": "stop"
+      },
+      {
+        "extraction_complete": "NodeResolutions",
+        "wall_ms": 4748.939624998457,
+        "prompt_tokens": 2048,
+        "output_tokens": 44,
+        "done_reason": "stop"
+      }
+    ]
+  },
+  "comparison": {
+    "model": "lfm3-omni:latest",
+    "digest": "8c2f5a2d126da5ff7b7914722faa31710f3e3f683267f2639e9c34a518b35b09",
+    "corpus_sha256": "5e6e8dc65497a4550d08da0f94f9c8d6331b7089a04ae10c5c01fbabcded1573",
+    "answer_options": {
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 2048,
+      "num_predict": 96
+    }
+  }
+}

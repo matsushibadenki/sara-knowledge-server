@@ -2,6 +2,7 @@
 import asyncio
 from datetime import date, datetime, timezone
 from hashlib import sha256
+from importlib.metadata import version
 import json
 import math
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 from time import perf_counter
+from types import SimpleNamespace
 import unicodedata
 from urllib.parse import urlsplit
 
@@ -54,6 +56,37 @@ def emit(data):
     print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
+class OllamaExtractionTransport:
+    def __init__(self, http, bounded):
+        self.http = http
+        self.bounded = bounded
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    async def create(self, *, model, messages, temperature, max_tokens, response_format):
+        started = perf_counter()
+        schema = response_format.get("json_schema", {}).get("schema", "json")
+        name = response_format.get("json_schema", {}).get("name")
+        budget = min(max_tokens, 512)
+        if self.bounded and name == "ExtractedEntities":
+            schema["properties"]["extracted_entities"]["maxItems"] = 6
+            entity = schema["$defs"]["ExtractedEntity"]["properties"]
+            entity["episode_indices"].update(minItems=1, maxItems=1, items={"const": 0})
+            messages = [*messages, {"role": "user", "content":
+                "Return only distinct relevant entities, at most six. This is a single episode; each episode_indices must be [0]."}]
+        emit({"extraction_start": name, "max_output": budget})
+        response = await self.http.post("/api/chat", json={
+            "model": model, "messages": messages, "format": schema, "stream": False,
+            "keep_alive": "10m",
+            "options": {"temperature": temperature, "seed": 42, "num_ctx": 8192, "num_predict": budget},
+        })
+        response.raise_for_status()
+        payload = response.json()
+        emit({"extraction_complete": name, "wall_ms": (perf_counter() - started) * 1000,
+              "prompt_tokens": payload.get("prompt_eval_count"), "output_tokens": payload.get("eval_count"),
+              "done_reason": payload.get("done_reason")})
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=payload["message"]["content"]))])
+
+
 def eligible(doc, day):
     _, _, _, _, start, *tail = doc
     until = tail[0] if tail else None
@@ -81,11 +114,25 @@ async def main():
     mode = os.getenv("SARA_EVAL_GRAPH_INGEST", "native")
     if mode not in ("native", "preconstructed"):
         raise ValueError("Invalid Graphiti ingestion mode")
-    emit({"mode": mode, "graphiti": "0.32.1", "group": group, "encoder": "char-ngram-hash/1"})
+    probe = os.getenv("SARA_EVAL_GRAPH_PROBE") == "1"
+    if probe and mode != "native":
+        raise ValueError("Probe mode requires standard extraction")
+    bounded = os.getenv("SARA_EVAL_GRAPH_BOUNDED_ENTITIES", "1") == "1"
+    async with httpx.AsyncClient(base_url=endpoint, timeout=10, trust_env=False) as metadata_http:
+        tags = await metadata_http.get("/api/tags")
+        tags.raise_for_status()
+        digest = next((item["digest"] for item in tags.json()["models"] if item["name"] == model), None)
+        if not digest:
+            raise ValueError(f"Model unavailable: {model}")
+    corpus = json.dumps([fixture["manuals"], fixture["questions"]], ensure_ascii=False, separators=(",", ":"))
+    emit({"mode": mode, "graphiti": version("graphiti-core"), "group": group, "encoder": "char-ngram-hash/1",
+          "model": model, "digest": digest, "corpus_sha256": sha256(corpus.encode()).hexdigest(),
+          "bounded_entities": bounded, "probe": probe})
+    extraction_http = httpx.AsyncClient(base_url=endpoint, timeout=60, trust_env=False)
     client = OpenAIGenericClient(LLMConfig(
         api_key="local-only", base_url=endpoint + "/v1", model=model,
         small_model=model, temperature=0, max_tokens=512,
-    ), max_tokens=512)
+    ), client=OllamaExtractionTransport(extraction_http, bounded), max_tokens=512)
     graph = Graphiti(backend, "", "", llm_client=client, embedder=HashEncoder(), cross_encoder=NoRemoteReranker())
     docs = {}
     try:
@@ -102,9 +149,9 @@ async def main():
                     response = await asyncio.wait_for(graph.add_episode(
                         name=name, episode_body=title + "\n" + text, source_description=url,
                         reference_time=reference, source=EpisodeType.text, group_id=group,
-                    ), timeout=60)
-                except asyncio.TimeoutError:
-                    emit({"native_timeout": name, "deadline_seconds": 60})
+                    ), timeout=180)
+                except (asyncio.TimeoutError, httpx.TimeoutException):
+                    emit({"native_timeout": name, "request_deadline_seconds": 60, "episode_deadline_seconds": 180})
                     raise
                 episode, edge_count = response.episode, len(response.edges)
             else:
@@ -127,6 +174,8 @@ async def main():
                 edge_count = 1
             docs[episode.uuid] = doc
             emit({"document": name, "edges": edge_count, "ingest_ms": (perf_counter() - started) * 1000})
+            if probe:
+                return
 
         async with httpx.AsyncClient(base_url=endpoint, timeout=120, trust_env=False) as model_http:
             for name, day, target, gold, texts in fixture["questions"]:
@@ -163,7 +212,11 @@ async def main():
                         payload = result.json()
                         raw = json.loads(payload["response"])
                         value, index = raw.get("value"), raw.get("citation")
-                        if type(index) is int and 1 <= index <= len(top) and value and value != "ABSTAIN" and value in top[index - 1][3]:
+                        if (
+                            type(index) is int and 1 <= index <= len(top)
+                            and isinstance(value, str) and value
+                            and value != "ABSTAIN" and value in top[index - 1][3]
+                        ):
                             answer, citation = value, top[index - 1][0]
                         input_tokens = payload.get("prompt_eval_count", 0)
                         output_tokens = payload.get("eval_count", 0)
@@ -173,6 +226,7 @@ async def main():
                           "input_tokens": input_tokens, "output_tokens": output_tokens,
                           "retrieval_ms": retrieval_ms, "wall_ms": (perf_counter() - started) * 1000})
     finally:
+        await extraction_http.aclose()
         await graph.close()
 
 
