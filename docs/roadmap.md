@@ -81,8 +81,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 三言語の固定合成コーパスで字句単独とpgvector併用の上位命中・遅延を測定。[比較結果](search-benchmark.md)。
 - 🟢 [Done] Graph探索の停止理由・上限・タイムアウトと、失効根拠を除外する回答用API。[仕様・検証](graph-retrieval.md)。
 - 🟢 [Done] Graph／非同期バンドルのOpenAPI契約と、回答コンテキスト・学習バンドル取得CLI。[使い方・検証](retrieval-clients.md)。
-- 🟠 [Next] 最小の検索・出典・差分・レビュー画面を日本語／English／简体中文で実装
-- 🔴 [Later] 訂正・撤回・時点・権限・矛盾を含む固定評価セットと比較レポート
+- 🟢 [Done] Record検索・出典版・差分・レビューの最小管理画面を日本語／English／简体中文で実装。[画面検証](admin-review.md)。
+- 🟠 [Next] 訂正・撤回・時点・権限・矛盾を含む固定評価セットと比較レポート
 
 **完了条件:** [成功基準](success-criteria.md)のG2指標を実測する。同じコーパス・モデル・予算で、PostgreSQL + pgvectorの単純RAGと比較する。Graphitiも可能な同条件で比較し、動かしていない構成を順位付けしない。検索index再構築中でも厳格な読取から失効知識が漏れない。
 

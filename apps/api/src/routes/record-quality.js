@@ -29,7 +29,7 @@ const evaluationInputSchema = z.object({
   notes: z.string().max(4000).nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
-const submitReviewSchema = z.object({ note: z.string().max(4000).nullable().optional() });
+const submitReviewSchema = z.object({ expected_version_id: uuidSchema.optional(), note: z.string().max(4000).nullable().optional() });
 const decisionSchema = z.object({
   decision: z.enum(['approved', 'rejected', 'changes_requested']),
   note: z.string().max(4000).nullable().optional(),
@@ -223,6 +223,7 @@ recordQualityRoutes.post('/:id/submit-review', requireScopes('records:write'), r
   const outcome = await db.transaction(async (tx) => {
     const record = await lockActiveRecord(tx, id.data);
     if (!record) return { error: 'not_found' };
+    if (input.data.expected_version_id && record.currentVersionId !== input.data.expected_version_id) return { error: 'stale_version' };
     const [pending] = await tx.select().from(recordReviews)
       .where(and(eq(recordReviews.recordId, record.id), eq(recordReviews.status, 'pending'))).limit(1);
     if (pending) return { error: 'already_pending' };
@@ -246,6 +247,7 @@ recordQualityRoutes.post('/:id/submit-review', requireScopes('records:write'), r
     return { review };
   });
   if (outcome.error === 'not_found') return errorResponse(c, 404, 'RESOURCE_NOT_FOUND', 'Record was not found.');
+  if (outcome.error === 'stale_version') return errorResponse(c, 409, 'REVIEW_VERSION_CONFLICT', 'The Record version changed. Reload before submitting.');
   if (outcome.error === 'already_pending') return errorResponse(c, 409, 'REVIEW_ALREADY_PENDING', 'A review is already pending for this record.');
   return c.json({ data: serializeReview(outcome.review), meta: {}, error: null }, 201);
 });

@@ -117,3 +117,40 @@ h1 {
   .topline { align-items: flex-start; flex-direction: column; gap: 14px; }
   .language-picker { width: 100%; justify-content: space-between; }
 }
+
+.console { max-width: 1120px; margin: auto; padding-block: 28px; }
+.console h1 { font-size: clamp(28px, 5vw, 44px); margin-bottom: 20px; }
+.console h2, .console h3 { margin: 0 0 10px; overflow-wrap: anywhere; }
+.console button, .console input, .console select, .console textarea {
+  font: inherit; min-height: 40px; max-width: 100%; border: 1px solid #acb9b6; border-radius: 8px; padding: 7px 11px;
+}
+.console button { background: var(--accent); color: white; cursor: pointer; border-color: transparent; }
+.console button:disabled { opacity: .6; cursor: wait; }
+.console :focus-visible { outline: 3px solid #2479bb; outline-offset: 2px; }
+.console .secondary, .console .result { background: #fff; color: var(--ink); border-color: #acb9b6; }
+.console .result[aria-pressed=true] { background: #e0f1ed; border-color: var(--accent); }
+.console label { display: grid; gap: 5px; }
+.console .language-picker { display: flex; }
+.row, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.toolbar { margin-bottom: 14px; }
+.toolbar input { flex: 1 1 180px; min-width: 0; }
+.workspace { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr); gap: 12px; align-items: start; }
+.panel { padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.login { max-width: 360px; display: grid; gap: 12px; }
+.results { display: grid; gap: 8px; }
+.result { display: grid; gap: 4px; text-align: left; overflow-wrap: anywhere; }
+.detail > * + * { margin-top: 12px; }
+.source { padding: 9px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.source p { margin: 4px 0; }
+.badge { color: var(--accent); font-weight: 600; }
+.comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.comparison .field-name { grid-column: 1 / -1; font: 13px monospace; }
+.comparison pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f4f3; padding: 8px; border-radius: 6px; max-height: 260px; overflow: auto; }
+.history { overflow-wrap: anywhere; padding-inline-start: 20px; }
+.review-actions textarea { width: 100%; resize: vertical; margin-bottom: 8px; }
+[role=alert] { color: #962424; overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .workspace, .comparison { grid-template-columns: minmax(0, 1fr); }
+  .console .topline { align-items: flex-start; }
+  .console .language-picker { width: auto; }
+}
