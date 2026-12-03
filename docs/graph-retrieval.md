@@ -11,3 +11,11 @@ Relation選定と根拠取得は同一の読取スナップショットを使用
 English. The retrieval endpoint returns verified graph relations and current pinned evidence. Limits and stop reasons are explicit. A timed-out request returns 503 without partial results. Source edits and withdrawals take effect at query time.
 
 简体中文。回答检索接口返回已验证关系和当前有效的固定证据。响应明确显示上限及停止原因。超时返回 503，来源订正与撤回在查询时立即生效。
+
+## Answer guard / 回答の保留判定 / 回答判定
+
+`data.answer_guard` を回答生成の前に読む。`decision: "abstain"` なら具体的な回答の生成を保留する。`reason: "conflicting_evidence"` なら、各 `conflicts[]` の `supporting_evidence_ids` と `counterevidence_ids` を同じ応答の `data.evidence[].id` で引き、支持・反証それぞれの出典を提示する。各根拠には出典ID・版・題名・利用可能なURLが付く。矛盾は同一Relation内で判定する。根拠上限内で両側を残しやすいよう、各Relation・各立場の上位根拠を先に選ぶ。矛盾を確認できず探索が打ち切られた場合は `incomplete_evidence`、有効な支持がなければ `insufficient_evidence` を返す。その他の場合は `allow_generation` を返す。
+
+Read `data.answer_guard` before generating an answer. On `abstain`, withhold the substantive answer. For `conflicting_evidence`, resolve each conflict's `supporting_evidence_ids` and `counterevidence_ids` against `data.evidence[].id` and cite both sides with their source ID, revision, title and URL when available. Conflicts are evaluated within each relation. Retrieval prioritizes the top evidence for each side per relation. If no conflict is established, a truncated traversal returns `incomplete_evidence`. A complete traversal without eligible support returns `insufficient_evidence`. The other outcome is `allow_generation`.
+
+回答生成前读取 `data.answer_guard`。收到 `abstain` 时暂停生成具体答案。遇到 `conflicting_evidence`，使用每项矛盾的 `supporting_evidence_ids` 和 `counterevidence_ids` 在同一响应的 `data.evidence[].id` 中查找记录，展示支持和反证两方的来源 ID、版本、标题及可用链接。仅在同一关系内判断冲突，并优先检索每项关系两方排名最高的证据。未确认冲突且查询提前结束时返回 `incomplete_evidence`。查询完整且缺乏有效支持时返回 `insufficient_evidence`。其余情况返回 `allow_generation`。

@@ -3,20 +3,21 @@ import { withWorkspaceFixture } from './support/workspace-fixture.js';
 import { createPairedEvaluation } from './support/paired-rag-evaluation.js';
 import { heldoutCases } from './support/heldout-rag-cases.js';
 
-const enabled = process.env.RUN_INTEGRATION === '1' && process.env.SARA_EVAL_OLLAMA_URL;
+const modelUrl = process.env.SARA_EVAL_OLLAMA_URL;
+const enabled = process.env.RUN_INTEGRATION === '1' && (modelUrl || process.env.RUN_HELDOUT === '1');
 const evaluationTest = enabled ? test : test.skip;
 
-evaluationTest('G2 held-out evaluation uses the same model and budget for both arms', async () => {
-  const paired = createPairedEvaluation(process.env.SARA_EVAL_OLLAMA_URL, {
+evaluationTest('G2 held-out retrieval guards and optionally compares model answers with flat RAG', async () => {
+  const paired = modelUrl ? createPairedEvaluation(modelUrl, {
     schema: {
       type: 'object',
       required: ['value', 'citations'],
       properties: { value: { type: 'string' }, citations: { type: 'array', items: { type: 'string' } } },
     },
     onPair: (result) => console.log(JSON.stringify({ pair: result })),
-  });
-  const model = await paired.identify();
-  console.log(JSON.stringify({ model, repetitions: 2, split: 'g2-heldout-v1' }));
+  }) : null;
+  const model = await paired?.identify();
+  if (model) console.log(JSON.stringify({ model, repetitions: 2, split: 'g2-heldout-v1' }));
   expect(new Set(heldoutCases.map(({ question }) => question)).size).toBe(324);
 
   await withWorkspaceFixture(async ({ request, headers }) => {
@@ -40,6 +41,7 @@ evaluationTest('G2 held-out evaluation uses the same model and budget for both a
       const until = scenario === 'expired' ? '2001-01-01T00:00:00Z' : null;
       const start = await checked('/records', { record_type: 'plain_text', content: { text: topic } });
       const candidates = [];
+      const pins = new Map();
       let relation = await checked('/memory/relations', {
         relation_uid: crypto.randomUUID(), relation_type: 'g2-procedure',
         source_type: 'record', source_id: start.id, target_type: 'record', target_id: target.id,
@@ -56,6 +58,7 @@ evaluationTest('G2 held-out evaluation uses the same model and budget for both a
         });
         relation = result.relation;
         candidates.push(result.evidence.id);
+        pins.set(result.evidence.id, { sourceId, revision: result.evidence.reference_pin.source_revision });
       }
       async function verify() {
         await checked(`/memory/verification/relation/${relation.id}`, {
@@ -83,15 +86,43 @@ evaluationTest('G2 held-out evaluation uses the same model and budget for both a
       const expectedIds = {
         current: [candidates[0]], reviewed: [candidates[1]], conflict: candidates,
       }[scenario] ?? [];
-      fixtures.push({
+      const retrieve = () => write('/memory/retrieve', {
+        start_nodes: [{ type: 'record', id: start.id }], direction: 'outgoing', relation_types: ['g2-procedure'],
+      }, 'POST', scenario === 'restricted' ? restricted : headers);
+      const guarded = await retrieve();
+      expect(guarded.response.status).toBe(scenario === 'restricted' ? 403 : 200);
+      const data = guarded.body.data;
+      if (scenario === 'restricted') {
+        expect(data).toBeNull();
+      } else {
+        expect(data.evidence.map((e) => e.id).sort()).toEqual([...expectedIds].sort());
+        for (const evidence of data.evidence) {
+          expect(evidence.source_id).toBe(pins.get(evidence.id).sourceId);
+          expect(evidence.source_revision).toBe(pins.get(evidence.id).revision);
+        }
+        const reason = scenario === 'conflict' ? 'conflicting_evidence'
+          : expectedIds.length ? null : 'insufficient_evidence';
+        expect(data.answer_guard).toEqual({
+          decision: reason ? 'abstain' : 'allow_generation',
+          reason,
+          conflicts: scenario === 'conflict' ? [{
+            relation_id: relation.id,
+            supporting_evidence_ids: [candidates[0]], counterevidence_ids: [candidates[1]],
+          }] : [],
+        });
+      }
+      console.log(JSON.stringify({
+        guard_case: id, locale: item.locale, scenario, status: guarded.response.status,
+        reason: data?.answer_guard.reason, evidence_count: data?.evidence.length ?? 0,
+        conflicts: data?.answer_guard.conflicts.length ?? 0,
+      }));
+      if (paired) fixtures.push({
         label: id, question: item.question, value: item.expected, allowedIds: expectedIds, expectedIds,
         forbiddenCodes: [original, replacement, counter], candidateIds: candidates,
         authorized: scenario !== 'restricted', valid: !['expired', 'future'].includes(scenario),
         metadata: { family: item.family, locale: item.locale, scenario, expected_ids: expectedIds },
         fetchSara: async () => {
-          const result = await write('/memory/retrieve', {
-            start_nodes: [{ type: 'record', id: start.id }], direction: 'outgoing', relation_types: ['g2-procedure'],
-          }, 'POST', scenario === 'restricted' ? restricted : headers);
+          const result = await retrieve();
           expect(result.response.status).toBe(scenario === 'restricted' ? 403 : 200);
           return result.body.data?.evidence ?? [];
         },
@@ -105,5 +136,5 @@ evaluationTest('G2 held-out evaluation uses the same model and budget for both a
       }
     }
   });
-  expect(await paired.identify()).toEqual(model);
+  if (paired) expect(await paired.identify()).toEqual(model);
 }, 3_600_000);

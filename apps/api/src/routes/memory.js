@@ -836,6 +836,26 @@ memoryRoutes.post('/verification/:type/:id', requireScopes('memory:verify'), req
   return c.json({ data: { target_id: result.updated.id, revision: result.updated.revision, verification_state: result.updated.verificationState, decision: serializeDecision(result.decision) }, meta: {}, error: null });
 });
 
+function answerGuard(evidence, truncated) {
+  const byRelation = new Map();
+  for (const item of evidence) {
+    if (!byRelation.has(item.relation_id)) {
+      byRelation.set(item.relation_id, {
+        relation_id: item.relation_id, supporting_evidence_ids: [], counterevidence_ids: [],
+      });
+    }
+    const group = byRelation.get(item.relation_id);
+    (item.supports ? group.supporting_evidence_ids : group.counterevidence_ids).push(item.id);
+  }
+  const conflicts = [...byRelation.values()].filter(
+    (group) => group.supporting_evidence_ids.length && group.counterevidence_ids.length,
+  );
+  if (conflicts.length) return { decision: 'abstain', reason: 'conflicting_evidence', conflicts };
+  if (truncated) return { decision: 'abstain', reason: 'incomplete_evidence', conflicts };
+  if (!evidence.some((item) => item.supports)) return { decision: 'abstain', reason: 'insufficient_evidence', conflicts };
+  return { decision: 'allow_generation', reason: null, conflicts };
+}
+
 async function traverse(c, strict) {
   const input = traverseSchema.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return errorResponse(c, 400, 'VALIDATION_ERROR', 'Traversal request is invalid.', input.error.issues);
@@ -935,13 +955,14 @@ async function traverse(c, strict) {
           LEFT JOIN dataset.record_versions v ON v.id=(e.reference_snapshot->'pin'->>'record_version_id')::uuid
           WHERE e.relation_id IN (${sql.join([...edges.keys()].map((id) => sql`${id}::uuid`), sql`, `)})
             AND NOT EXISTS (SELECT 1 FROM memory.relation_evidence replacement WHERE replacement.supersedes_evidence_id=e.id)
-          ORDER BY e.relation_id, e.supports DESC, e.weight DESC, e.id LIMIT ${budget.max_evidence + 1}`);
+          ORDER BY row_number() OVER (PARTITION BY e.relation_id, e.supports ORDER BY e.weight DESC, e.id),
+                   e.relation_id, e.supports DESC, e.id LIMIT ${budget.max_evidence + 1}`);
         if (evidence.length > budget.max_evidence) stops.add('max_evidence');
         evidence = evidence.slice(0, budget.max_evidence);
       }
       await checkDeadline();
       return c.json({
-        data: { nodes: [...visited.values()], relations: [...edges.values()].map(serializers.relation), ...(strict ? { evidence } : {}) },
+        data: { nodes: [...visited.values()], relations: [...edges.values()].map(serializers.relation), ...(strict ? { evidence, answer_guard: answerGuard(evidence, stops.size > 0) } : {}) },
         meta: {
           stop_reasons: stops.size ? [...stops] : ['frontier_exhausted'],
           truncated: stops.size > 0, limits,

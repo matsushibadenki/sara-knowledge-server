@@ -53,8 +53,8 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     const search = (item, auth = headers) => request('/api/v1/search?' + new URLSearchParams({
       q: namespace + ' ' + item.type, kind: 'relation', mode: 'confirmed',
     }), { headers: auth });
-    const retrieve = (item, auth = headers) => write('/memory/retrieve', {
-      start_nodes: [{ type: 'record', id: start.id }], direction: 'outgoing', relation_types: [item.type],
+    const retrieve = (item, auth = headers, limits = {}) => write('/memory/retrieve', {
+      start_nodes: [{ type: 'record', id: start.id }], direction: 'outgoing', relation_types: [item.type], ...limits,
     }, 'POST', auth);
     const rows = [];
     async function compare(label, item, expectedEvidence) {
@@ -90,6 +90,22 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     const current = relations.current;
     const key = await create('/auth/api-keys', { name: 'Evaluation without source scope', scopes: ['memory:read', 'records:read'] });
     const restricted = { Authorization: `Bearer ${key.key}`, 'Content-Type': 'application/json' };
+    const hiddenConflict = await retrieve(relations.contradicted, restricted);
+    expect(hiddenConflict.response.status).toBe(403);
+    expect(hiddenConflict.body.data).toBeNull();
+    const incomplete = await retrieve(relations.contradicted, headers, { max_evidence: 1 });
+    expect(incomplete.response.status).toBe(200);
+    expect(incomplete.body.meta.stop_reasons).toContain('max_evidence');
+    expect(incomplete.body.data.answer_guard).toEqual({ decision: 'abstain', reason: 'incomplete_evidence', conflicts: [] });
+    const bothSides = await retrieve(relations.contradicted, headers, { max_evidence: 2 });
+    expect(bothSides.response.status).toBe(200);
+    expect(bothSides.body.data.answer_guard).toEqual({
+      decision: 'abstain', reason: 'conflicting_evidence', conflicts: [{
+        relation_id: relations.contradicted.relation.id,
+        supporting_evidence_ids: [relations.contradicted.evidence[0].id],
+        counterevidence_ids: [relations.contradicted.evidence[1].id],
+      }],
+    });
     const restrictedSearch = await search(current, restricted);
     expect(restrictedSearch.response.status).toBe(200);
     expect(restrictedSearch.body.data.map((r) => r.id)).toEqual([current.relation.id]);
@@ -112,6 +128,9 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     expect((await write(`/sources/${source.id}`, { expected_revision: 1, title: '訂正版 / Corrected guide / 更正版 CODE VN-42' }, 'PATCH')).response.status).toBe(200);
     await compare('corrected', current, []);
     await compare('contradiction after support correction', relations.contradicted, []);
+    const staleConflict = await retrieve(relations.contradicted);
+    expect(staleConflict.response.status).toBe(200);
+    expect(staleConflict.body.data.answer_guard).toEqual({ decision: 'abstain', reason: 'insufficient_evidence', conflicts: [] });
     const live = await request(`/api/v1/memory/relations/${current.relation.id}`, { headers });
     const replacement = await add(live.body.data, source.id, true, current.evidence[0].id);
     await verify(replacement.relation);
