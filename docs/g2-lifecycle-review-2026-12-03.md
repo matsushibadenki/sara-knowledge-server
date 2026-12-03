@@ -75,3 +75,9 @@ Submit separate CSV files without merging them manually. Blank rows can overlap.
 `check` は未判定の分類も含め、split・言語・シナリオ別に候補数・判定済み数・承認数を返す。`approval_shortfall_to_100_by_language` は全splitの承認数から求めた言語別の不足件数。G2の独立性とシナリオ要件は別途確認する。
 
 `check` 也按划分、语言和场景统计候选、已复核与已批准数量，并包含零决定的组。`approval_shortfall_to_100_by_language` 是各语言在全部划分中的数量差额。G2 的独立性及场景要求仍需分别核对。
+
+`source_family_coverage` reports how many distinct source families are represented by approvals per split. Multiple language variants of one item still contribute only one source family.
+
+`source_family_coverage` はsplitごとに、承認のある出典系列数を表示する。同一項目を複数言語で承認した場合も、出典系列は1件として数える。
+
+`source_family_coverage` 按划分统计已有批准的不同来源系列。同一题的不同语言版本获批时，仍只计为一个来源系列。

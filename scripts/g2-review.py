@@ -136,6 +136,13 @@ def main():
         for (split, lang, scenario), values in sorted(coverage.items())
     ]
     approved_by_language = collections.Counter(rows[key]["language"] for key in approvals)
+    families = collections.defaultdict(set)
+    approved_families = collections.defaultdict(set)
+    for case in packet["cases"]:
+        split = case["split"]
+        families[split].add(case["source_family"])
+        if case["id"] in approvals:
+            approved_families[split].add(case["source_family"])
     print(json.dumps({
         "candidate_count": len(rows),
         "submitted_rows": len(seen),
@@ -146,6 +153,11 @@ def main():
         "total_active_seconds": sum(sum(samples) for samples in work.values()),
         "counts": groups,
         "coverage": published_coverage,
+        "source_family_coverage": [
+            {"split": split, "candidates": len(source_families),
+             "with_approval": len(approved_families[split])}
+            for split, source_families in sorted(families.items())
+        ],
         "approval_shortfall_to_100_by_language": {
             lang: max(0, 100 - approved_by_language[lang]) for lang in ("en", "ja", "zh-CN")
         },

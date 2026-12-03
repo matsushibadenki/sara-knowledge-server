@@ -134,23 +134,35 @@ search.get('/hybrid',
     const queryVector = JSON.stringify(embedding);
     const data = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
+      // Literal hits always sort before vector-only hits. When they fill the
+      // page, compute cosine scores only to order that literal subset.
       return tx.execute(sql`
-        WITH matches AS (
+        WITH eligible AS NOT MATERIALIZED (
           SELECT r.id, v.id AS version_id, v.version_number AS revision,
                  v.context_snapshot->>'title' AS label, r.status AS state,
-                 (${literal}) AS lexical_match, ranked.similarity
+                 (${literal}) AS lexical_match
                  ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
                      left(v.plain_text, 2000) AS excerpt` : sql``}
           FROM dataset.records r
           JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
+          WHERE ${recordEligibility(mode === 'confirmed')}
+          ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
+        ), lexical_hits AS MATERIALIZED (
+          SELECT * FROM eligible WHERE lexical_match
+        ), candidates AS (
+          SELECT * FROM lexical_hits
+          UNION ALL
+          SELECT * FROM eligible WHERE NOT lexical_match
+            AND (SELECT count(*) FROM lexical_hits) < ${limit}
+        ), matches AS (
+          SELECT candidates.*, ranked.similarity
+          FROM candidates
           LEFT JOIN LATERAL (
             SELECT max(1 - (chunk.embedding <=> ${queryVector}::vector)) AS similarity
             FROM dataset.record_search_chunks chunk
-            WHERE chunk.record_version_id=v.id AND chunk.encoder=${ENCODER}
+            WHERE chunk.record_version_id=candidates.version_id AND chunk.encoder=${ENCODER}
           ) ranked ON true
-          WHERE ${recordEligibility(mode === 'confirmed')}
-          ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
         )
         SELECT * FROM matches WHERE lexical_match OR similarity >= ${asOf ? 0 : 0.5}
         ORDER BY lexical_match DESC, similarity DESC NULLS LAST, id LIMIT ${limit}`);
