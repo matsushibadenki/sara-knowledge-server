@@ -67,3 +67,11 @@ Submit separate CSV files without merging them manually. Blank rows can overlap.
 担当者や作業日ごとのCSVをそのまま提出できる。空欄の行は複数の票に含められる。同じ設問への完了済み判定が複数ある場合は拒否し、判定と作業時間の二重計上を防ぐ。`lifecycle-pending` はライフサイクルの未判定問だけ、`pending` は全候補の未判定問を出力する。`freeze` にも複数のCSVを渡せる。承認や差し戻しの記録は元の提出票に残す。
 
 可直接提交按复核人或日期拆分的 CSV。空白行可以重叠；同题存在多条已完成决定时将拒绝，以避免重复计算决定和工时。`lifecycle-pending` 导出尚未决定的生命周期题，`pending` 覆盖全部候选题，`freeze` 也接受多个 CSV。批准与退回记录保留在原提交表中。
+
+## Coverage / レビューの充足状況 / 复核覆盖
+
+`check` also reports candidate, reviewed and approved counts for each split, language and scenario, including groups with no decisions. `approval_shortfall_to_100_by_language` is the numerical gap across submitted splits. Apply the G2 independence and scenario requirements separately.
+
+`check` は未判定の分類も含め、split・言語・シナリオ別に候補数・判定済み数・承認数を返す。`approval_shortfall_to_100_by_language` は全splitの承認数から求めた言語別の不足件数。G2の独立性とシナリオ要件は別途確認する。
+
+`check` 也按划分、语言和场景统计候选、已复核与已批准数量，并包含零决定的组。`approval_shortfall_to_100_by_language` 是各语言在全部划分中的数量差额。G2 的独立性及场景要求仍需分别核对。

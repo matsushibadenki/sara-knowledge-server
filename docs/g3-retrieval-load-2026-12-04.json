@@ -1,0 +1,177 @@
+{
+  "10k_baseline": {
+    "scale": 10000,
+    "clients": 20,
+    "requested": 200,
+    "statuses": {
+      "200": 200
+    },
+    "p50_ms": 259.8795420000006,
+    "p95_ms": 527.0781669999997,
+    "wall_ms": 2826.1474180000005,
+    "seed_ms": 9186.022755000002,
+    "correction_commit_ms": 287.2210009999999,
+    "post_correction_hot_reads": 20,
+    "forbidden": 0,
+    "empty": 0,
+    "api_pool_max": 10,
+    "fixture": {
+      "average_text_bytes": 480,
+      "max_text_bytes": 704,
+      "hot_read_fraction": 0.2,
+      "outgoing_degree": {
+        "hot": 32,
+        "zero": 31,
+        "one": 9968
+      },
+      "corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 57924631,
+      "platform": "linux",
+      "cpu": "unknown",
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    },
+    "error_fraction": 0.0,
+    "development_target_met": false
+  },
+  "100k_baseline": {
+    "scale": 100000,
+    "clients": 20,
+    "requested": 200,
+    "statuses": {
+      "200": 196,
+      "503": 4
+    },
+    "p50_ms": 187.91325000001234,
+    "p95_ms": 1706.957918,
+    "wall_ms": 4722.760169000016,
+    "seed_ms": 136658.99781099998,
+    "correction_commit_ms": 237.17208400001982,
+    "post_correction_hot_reads": 20,
+    "forbidden": 0,
+    "empty": 0,
+    "api_pool_max": 10,
+    "fixture": {
+      "average_text_bytes": 480,
+      "max_text_bytes": 704,
+      "hot_read_fraction": 0.2,
+      "outgoing_degree": {
+        "hot": 32,
+        "zero": 31,
+        "one": 99968
+      },
+      "corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 406027287,
+      "platform": "linux",
+      "cpu": "unknown",
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    },
+    "error_fraction": 0.02,
+    "development_target_met": false
+  },
+  "10k_updated": {
+    "scale": 10000,
+    "clients": 20,
+    "requested": 200,
+    "statuses": {
+      "200": 200
+    },
+    "p50_ms": 62.0731250000008,
+    "p95_ms": 435.77699999999913,
+    "wall_ms": 1024.229209,
+    "seed_ms": 6681.319295,
+    "correction_commit_ms": 477.58191700000043,
+    "post_correction_hot_reads": 20,
+    "forbidden": 0,
+    "empty": 0,
+    "api_pool_max": 10,
+    "fixture_payload_storage": {
+      "record_version_bytes": 7496004,
+      "relation_bytes": 2759928,
+      "evidence_bytes": 2570000
+    },
+    "fixture": {
+      "average_text_bytes": 480,
+      "max_text_bytes": 704,
+      "hot_read_fraction": 0.2,
+      "outgoing_degree": {
+        "hot": 32,
+        "zero": 31,
+        "one": 9968
+      },
+      "corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 378428439,
+      "platform": "linux",
+      "cpu": "unknown",
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    },
+    "error_fraction": 0.0,
+    "development_target_met": true
+  },
+  "100k_updated": {
+    "scale": 100000,
+    "clients": 20,
+    "requested": 200,
+    "statuses": {
+      "200": 200
+    },
+    "p50_ms": 24.669167000000016,
+    "p95_ms": 47.81220799999937,
+    "wall_ms": 280.7295830000003,
+    "seed_ms": 22773.295551,
+    "correction_commit_ms": 63.42254099999991,
+    "post_correction_hot_reads": 20,
+    "forbidden": 0,
+    "empty": 0,
+    "api_pool_max": 10,
+    "fixture_payload_storage": {
+      "record_version_bytes": 74996004,
+      "relation_bytes": 27599928,
+      "evidence_bytes": 25700000
+    },
+    "fixture": {
+      "average_text_bytes": 480,
+      "max_text_bytes": 704,
+      "hot_read_fraction": 0.2,
+      "outgoing_degree": {
+        "hot": 32,
+        "zero": 31,
+        "one": 99968
+      },
+      "corrections": 1
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 395664407,
+      "platform": "linux",
+      "cpu": "unknown",
+      "logical_cpus": 10,
+      "ram_bytes": 8319438848,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    },
+    "error_fraction": 0.0,
+    "development_target_met": true
+  }
+}

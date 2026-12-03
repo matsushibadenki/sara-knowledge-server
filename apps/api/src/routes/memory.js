@@ -881,10 +881,11 @@ async function traverse(c, strict) {
         }
         const conditions = [
           isNull(memoryRelations.deletedAt),
-          sql`NOT EXISTS (SELECT 1 FROM memory.active_stale_source_evidence s WHERE s.relation_id = ${memoryRelations.id})`,
+          // Confirmed evidence already validates active Source pins, and also checks Record pins.
+          strict ? confirmedEvidence(memoryRelations.id)
+            : sql`NOT EXISTS (SELECT 1 FROM memory.active_stale_source_evidence s WHERE s.relation_id = ${memoryRelations.id})`,
           gte(memoryRelations.confidence, input.data.min_confidence),
           inArray(memoryRelations.verificationState, strict ? ['verified'] : budget.verification_states),
-          strict ? confirmedEvidence(memoryRelations.id) : undefined,
           edges.size ? sql`${memoryRelations.id} NOT IN (${sql.join([...edges.keys()].map((id) => sql`${id}::uuid`), sql`, `)})` : undefined,
           or(isNull(memoryRelations.validFrom), lte(memoryRelations.validFrom, now)),
           or(isNull(memoryRelations.validUntil), gte(memoryRelations.validUntil, now)),

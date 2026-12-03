@@ -125,6 +125,17 @@ def main():
             "timed_count": len(samples), "total_active_seconds": sum(samples),
             "median_active_seconds": statistics.median(samples) if samples else None,
         })
+    coverage = collections.defaultdict(collections.Counter)
+    for key, row in rows.items():
+        group = (row["split"], row["language"], row["scenario"])
+        coverage[group]["candidates"] += 1
+        coverage[group]["reviewed"] += key in completed
+        coverage[group]["approved"] += key in approvals
+    published_coverage = [
+        {"split": split, "language": lang, "scenario": scenario, **values}
+        for (split, lang, scenario), values in sorted(coverage.items())
+    ]
+    approved_by_language = collections.Counter(rows[key]["language"] for key in approvals)
     print(json.dumps({
         "candidate_count": len(rows),
         "submitted_rows": len(seen),
@@ -134,6 +145,10 @@ def main():
         "timed_reviews": sum(map(len, work.values())),
         "total_active_seconds": sum(sum(samples) for samples in work.values()),
         "counts": groups,
+        "coverage": published_coverage,
+        "approval_shortfall_to_100_by_language": {
+            lang: max(0, 100 - approved_by_language[lang]) for lang in ("en", "ja", "zh-CN")
+        },
     }, ensure_ascii=False, indent=2))
 
 

@@ -99,6 +99,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 人手承認CSVからの確定処理を実装。各言語100問とライフサイクル5分類の承認を確認して出力する。人手承認の現況はレビュー票の集計を参照。
 - 🟢 [Done] 同じ2版を使った1訂正・1撤回の3方式比較。旧版と権限外の根拠に漏れがないことを確認し、Graphitiの再抽出を含む反映時間を測定。[比較と判定](g2-live-lifecycle-2026-12-03.md)。
 - 🟢 [Done] 分割した人手レビューCSVを集計・確定に使えるようにし、未判定の設問だけを再出力。重複した完了判定と作業秒数の二重計上を防止。[再開手順](g2-lifecycle-review-2026-12-03.md#split-submissions-and-resume--分割提出と再開--分批提交与续审)。
+- 🟢 [Done] 票の候補・判定・承認を言語／シナリオ／split別に集計し、各言語100問までの不足件数を表示。[集計仕様](g2-lifecycle-review-2026-12-03.md)。
 - 🟠 [Next] 実文書の各言語100問以上を人手で承認し、独立セットの比較、本番相当の費用・人手作業時間を測る。
 - ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
 
@@ -106,7 +107,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 
 ## G3 — 限定本番pilot（G2の価値実証後）
 
-- 🔴 [Later] 10⁴ → 10⁵ Record／Relationの段階負荷試験、更新中検索、Job待ち時間、storage増加量の記録
+- 🟢 [Done] 1万・10万のRecord／Relation／Evidenceで、20並行の確定根拠取得と訂正中の旧版除外を開発環境で実測。出典固定の重複確認を整理し、改修後の両試行でp95 ≤ 500 ms・エラー率1%未満。[三言語レポート](g3-retrieval-load-2026-12-04.md)。
+- 🟠 [Next] 全文・併用検索の同時負荷、Job待ち、索引の追従、実運用分布に近い繰り返し計測を実施。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない
