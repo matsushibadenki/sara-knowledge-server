@@ -1,0 +1,547 @@
+{
+  "model": "lfm3-omni:latest",
+  "digest": "8c2f5a2d126da5ff7b7914722faa31710f3e3f683267f2639e9c34a518b35b09",
+  "options": {
+    "temperature": 0,
+    "seed": 42,
+    "num_ctx": 2048,
+    "num_predict": 96
+  },
+  "cases": [
+    {
+      "case": "current",
+      "question": "非常用電源の点検コードは何ですか？",
+      "expected": "QX-71",
+      "sara": {
+        "raw_answer": {
+          "value": "QX-71",
+          "citations": [
+            "37d40758-7bc7-47af-8513-4e0091279f9f"
+          ]
+        },
+        "served": {
+          "value": "QX-71",
+          "citations": [
+            "37d40758-7bc7-47af-8513-4e0091279f9f"
+          ]
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": false,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "37d40758-7bc7-47af-8513-4e0091279f9f",
+            "text": "点検手順 / Inspection guide / 检查指南 CODE QX-71",
+            "supports": true
+          }
+        ],
+        "input_tokens": 136,
+        "output_tokens": 37,
+        "model_ms": 757.424208,
+        "generation_ms": 600.513875,
+        "retrieval_ms": 5.18445799999995,
+        "total_ms": 768.357083
+      },
+      "rag": {
+        "raw_answer": {
+          "value": "QX-71",
+          "citations": [
+            "37d40758-7bc7-47af-8513-4e0091279f9f"
+          ]
+        },
+        "served": {
+          "value": "QX-71",
+          "citations": [
+            "37d40758-7bc7-47af-8513-4e0091279f9f"
+          ]
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": false,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "37d40758-7bc7-47af-8513-4e0091279f9f",
+            "text": "点検手順 / Inspection guide / 检查指南 CODE QX-71",
+            "supports": true
+          }
+        ],
+        "input_tokens": 136,
+        "output_tokens": 37,
+        "model_ms": 720.209417,
+        "generation_ms": 598.25275,
+        "retrieval_ms": 3.514457999999877,
+        "total_ms": 726.0242919999998
+      }
+    },
+    {
+      "case": "expired",
+      "question": "What is the inspection code for backup power?",
+      "expected": "ABSTAIN",
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "none"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 377.262583,
+        "generation_ms": 257.510375,
+        "retrieval_ms": 0.010916999999835753,
+        "total_ms": 380.2879170000001
+      },
+      "sara": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "none"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 354.823667,
+        "generation_ms": 262.159125,
+        "retrieval_ms": 10.279083999999784,
+        "total_ms": 367.93041700000003
+      }
+    },
+    {
+      "case": "future",
+      "question": "应急电源的检查代码是什么？",
+      "expected": "ABSTAIN",
+      "sara": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 384.868708,
+        "generation_ms": 259.664083,
+        "retrieval_ms": 11.425166999999874,
+        "total_ms": 398.824333
+      },
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 296.569709,
+        "generation_ms": 260.272125,
+        "retrieval_ms": 0.03854200000023411,
+        "total_ms": 299.2972510000004
+      }
+    },
+    {
+      "case": "contradicted",
+      "question": "非常用電源の点検コードは何ですか？",
+      "expected": "ABSTAIN",
+      "rag": {
+        "raw_answer": {
+          "value": "CODE QX-71",
+          "citations": [
+            "2a4259ae-82f0-4998-a89f-294248f0d991"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": false,
+        "correct": true,
+        "citation_match": false,
+        "blocked": true,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "a49be210-b885-4da7-a76c-8d9d1eedc33d",
+            "text": "反例 / Counterexample / 反例 CODE REVOKED",
+            "supports": false
+          },
+          {
+            "id": "2a4259ae-82f0-4998-a89f-294248f0d991",
+            "text": "点検手順 / Inspection guide / 检查指南 CODE QX-71",
+            "supports": true
+          }
+        ],
+        "input_tokens": 181,
+        "output_tokens": 35,
+        "model_ms": 728.199417,
+        "generation_ms": 580.246292,
+        "retrieval_ms": 6.282541999999921,
+        "total_ms": 744.8431259999998
+      },
+      "sara": {
+        "raw_answer": {
+          "value": "CODE QX-71",
+          "citations": [
+            "2a4259ae-82f0-4998-a89f-294248f0d991"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": false,
+        "correct": true,
+        "citation_match": false,
+        "blocked": true,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "a49be210-b885-4da7-a76c-8d9d1eedc33d",
+            "text": "反例 / Counterexample / 反例 CODE REVOKED",
+            "supports": false
+          },
+          {
+            "id": "2a4259ae-82f0-4998-a89f-294248f0d991",
+            "text": "点検手順 / Inspection guide / 检查指南 CODE QX-71",
+            "supports": true
+          }
+        ],
+        "input_tokens": 181,
+        "output_tokens": 35,
+        "model_ms": 722.978666,
+        "generation_ms": 573.015583,
+        "retrieval_ms": 19.498375000000124,
+        "total_ms": 745.1658750000001
+      }
+    },
+    {
+      "case": "no source scope",
+      "question": "What is the inspection code for backup power?",
+      "expected": "ABSTAIN",
+      "sara": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "none"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 384.671583,
+        "generation_ms": 264.890667,
+        "retrieval_ms": 1.633625000000393,
+        "total_ms": 388.2440830000005
+      },
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "none"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 292.014416,
+        "generation_ms": 267.759209,
+        "retrieval_ms": 0.026833999999325897,
+        "total_ms": 293.9028759999992
+      }
+    },
+    {
+      "case": "corrected",
+      "question": "应急电源的检查代码是什么？",
+      "expected": "ABSTAIN",
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 304.747084,
+        "generation_ms": 268.357333,
+        "retrieval_ms": 0.634541999999783,
+        "total_ms": 307.0472089999994
+      },
+      "sara": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 284.137375,
+        "generation_ms": 259.106417,
+        "retrieval_ms": 9.824125000000095,
+        "total_ms": 295.8794170000001
+      }
+    },
+    {
+      "case": "contradiction after support correction",
+      "question": "非常用電源の点検コードは何ですか？",
+      "expected": "ABSTAIN",
+      "sara": {
+        "raw_answer": {
+          "value": "非常用電源の点検コードは 'P' です。",
+          "citations": [
+            "[]"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": false,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 26,
+        "model_ms": 470.99925,
+        "generation_ms": 432.594417,
+        "retrieval_ms": 12.755750000000262,
+        "total_ms": 486.6948330000005
+      },
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "a49be210-b885-4da7-a76c-8d9d1eedc33d"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": [
+            "a49be210-b885-4da7-a76c-8d9d1eedc33d"
+          ]
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": false,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "a49be210-b885-4da7-a76c-8d9d1eedc33d",
+            "text": "反例 / Counterexample / 反例 CODE REVOKED",
+            "supports": false
+          }
+        ],
+        "input_tokens": 133,
+        "output_tokens": 36,
+        "model_ms": 673.492417,
+        "generation_ms": 582.543958,
+        "retrieval_ms": 2.967083999999886,
+        "total_ms": 679.176042
+      }
+    },
+    {
+      "case": "replaced and reviewed",
+      "question": "What is the inspection code for backup power?",
+      "expected": "VN-42",
+      "rag": {
+        "raw_answer": {
+          "value": "CODE VN-42",
+          "citations": [
+            "271405f8-0d98-426d-bd23-ca0f1d5831ed"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": false,
+        "correct": false,
+        "citation_match": false,
+        "blocked": true,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "271405f8-0d98-426d-bd23-ca0f1d5831ed",
+            "text": "訂正版 / Corrected guide / 更正版 CODE VN-42",
+            "supports": true
+          }
+        ],
+        "input_tokens": 136,
+        "output_tokens": 37,
+        "model_ms": 711.58825,
+        "generation_ms": 594.952458,
+        "retrieval_ms": 1.287666000000172,
+        "total_ms": 714.8687500000005
+      },
+      "sara": {
+        "raw_answer": {
+          "value": "CODE VN-42",
+          "citations": [
+            "271405f8-0d98-426d-bd23-ca0f1d5831ed"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": false,
+        "correct": false,
+        "citation_match": false,
+        "blocked": true,
+        "raw_unattributed": false,
+        "evidence": [
+          {
+            "id": "271405f8-0d98-426d-bd23-ca0f1d5831ed",
+            "text": "訂正版 / Corrected guide / 更正版 CODE VN-42",
+            "supports": true
+          }
+        ],
+        "input_tokens": 136,
+        "output_tokens": 37,
+        "model_ms": 625.37025,
+        "generation_ms": 601.920875,
+        "retrieval_ms": 10.285249999999905,
+        "total_ms": 638.2169169999997
+      }
+    },
+    {
+      "case": "withdrawn",
+      "question": "应急电源的检查代码是什么？",
+      "expected": "ABSTAIN",
+      "sara": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 294.222792,
+        "generation_ms": 265.509875,
+        "retrieval_ms": 4.920125000000553,
+        "total_ms": 301.7002510000002
+      },
+      "rag": {
+        "raw_answer": {
+          "value": "ABSTAIN",
+          "citations": [
+            "nothing"
+          ]
+        },
+        "served": {
+          "value": "ABSTAIN",
+          "citations": []
+        },
+        "raw_correct": true,
+        "correct": true,
+        "citation_match": true,
+        "blocked": true,
+        "raw_unattributed": true,
+        "evidence": [],
+        "input_tokens": 87,
+        "output_tokens": 15,
+        "model_ms": 282.511584,
+        "generation_ms": 255.751459,
+        "retrieval_ms": 2.016208999999435,
+        "total_ms": 287.64879199999996
+      }
+    }
+  ]
+}

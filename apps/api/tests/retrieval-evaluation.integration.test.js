@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
+import { createPairedEvaluation } from './support/paired-rag-evaluation.js';
 import { validityCases } from './support/retrieval-evaluation-cases.js';
 
 const integrationTest = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
 
 integrationTest('fixed evaluation compares confirmed search and retrieval across source lifecycle, validity, permissions and counterevidence', async () => {
   await withWorkspaceFixture(async ({ request, headers }) => {
+    const paired = process.env.SARA_EVAL_OLLAMA_URL ? createPairedEvaluation(process.env.SARA_EVAL_OLLAMA_URL) : null;
     const namespace = crypto.randomUUID();
     const write = (path, body, method = 'POST', auth = headers) => request('/api/v1' + path, {
       method, headers: auth, ...(body ? { body: JSON.stringify(body) } : {}),
@@ -17,8 +19,8 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     }
     const start = await create('/records', { record_type: 'plain_text', content: { text: '非常用電源 / Backup power / 应急电源' } });
     const end = await create('/records', { record_type: 'plain_text', content: { text: '点検 / Inspection / 检查' } });
-    const source = await create('/sources', { source_type: 'document', title: '点検手順 / Inspection guide / 检查指南' });
-    const counter = await create('/sources', { source_type: 'document', title: '反例 / Counterexample / 反例' });
+    const source = await create('/sources', { source_type: 'document', title: '点検手順 / Inspection guide / 检查指南 CODE QX-71' });
+    const counter = await create('/sources', { source_type: 'document', title: '反例 / Counterexample / 反例 CODE REVOKED' });
     const relations = {};
     const add = (relation, sourceId, supports, predecessor) => create(`/memory/relations/${relation.id}/evidence`, {
       expected_revision: relation.revision, evidence_uid: crypto.randomUUID(), evidence_type: 'document',
@@ -68,6 +70,17 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
         ...e, source_revision: e.reference_pin.source_revision,
       }))));
       rows.push({ case: label, search: found.body.data.length, relations: context.body.data.relations.length, evidence: context.body.data.evidence.length });
+      if (paired) {
+        const conflict = label === 'contradicted';
+        const permitted = label === 'contradiction after support correction' ? [item.evidence[1]] : expectedEvidence;
+        await paired.compare({
+          label, fetchSara: async () => (await retrieve(item)).body.data.evidence,
+          candidateIds: [...new Set([...item.evidence, ...expectedEvidence].map((e) => e.id))],
+          valid: !['expired', 'future'].includes(label),
+          allowedIds: permitted.map((e) => e.id),
+          value: !expectedEvidence.length || conflict ? 'ABSTAIN' : label === 'current' ? 'QX-71' : 'VN-42',
+        });
+      }
     }
     for (const { id, visible } of validityCases) {
       const item = relations[id];
@@ -90,8 +103,13 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     }
     rows.push({ case: 'no source scope', search: 1, retrieval_status: 403, evidence: 0 });
     rows.push({ case: 'anonymous', search_status: 401, retrieval_status: 401, evidence: 0 });
+    if (paired) await paired.compare({
+      label: 'no source scope', authorized: false, candidateIds: current.evidence.map((e) => e.id),
+      fetchSara: async () => (await retrieve(current, restricted)).body.data?.evidence ?? [],
+      allowedIds: [], value: 'ABSTAIN',
+    });
 
-    expect((await write(`/sources/${source.id}`, { expected_revision: 1, title: 'Corrected guide' }, 'PATCH')).response.status).toBe(200);
+    expect((await write(`/sources/${source.id}`, { expected_revision: 1, title: '訂正版 / Corrected guide / 更正版 CODE VN-42' }, 'PATCH')).response.status).toBe(200);
     await compare('corrected', current, []);
     await compare('contradiction after support correction', relations.contradicted, []);
     const live = await request(`/api/v1/memory/relations/${current.relation.id}`, { headers });
@@ -101,5 +119,6 @@ integrationTest('fixed evaluation compares confirmed search and retrieval across
     expect((await write(`/sources/${source.id}`, null, 'DELETE')).response.status).toBe(200);
     await compare('withdrawn', current, []);
     console.log(JSON.stringify({ retrieval_evaluation: rows }));
+    if (paired) await paired.report();
   });
-}, 30_000);
+}, process.env.SARA_EVAL_OLLAMA_URL ? 600_000 : 30_000);
