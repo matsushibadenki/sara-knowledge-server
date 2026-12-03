@@ -8,7 +8,7 @@ import { hashBytes, presignObject, readObjectBytes, statObject, storeObject } fr
 import { ASSET_URL_SECONDS, scheduleAssetDeletion, serializeDeletionJob } from '../services/asset-retention.js';
 import { findAccessibleResource } from '../services/resource-access.js';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const sha256Schema = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const bindingSchema = z.object({
   target_type: z.enum(['source', 'record', 'event']),

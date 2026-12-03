@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
+import { dateTimeSchema } from '../validation.js';
 import { db } from '../db/client.js';
 import { apiKeys, refreshTokens, users } from '../db/schema/index.js';
 import { verifyPassword } from '../auth/passwords.js';
@@ -48,13 +49,13 @@ const apiKeySchema = z.object({
   scopes: z.array(z.enum(apiKeyScopes)).max(apiKeyScopes.length)
     .transform((scopes) => [...new Set(scopes)])
     .default([]),
-  expires_at: z.string().datetime().nullable().optional(),
+  expires_at: dateTimeSchema().nullable().optional(),
 }).refine(
   (value) => !value.expires_at || new Date(value.expires_at) > new Date(),
   { path: ['expires_at'], message: 'Expiration must be in the future.' },
 );
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 
 function serializeUser(user) {
   return {

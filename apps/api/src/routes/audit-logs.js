@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { and, desc, eq, gte, lt, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { dateTimeSchema } from '../validation.js';
 import { requireRoles, requireUserAuth } from '../auth/middleware.js';
 import { db } from '../db/client.js';
 import { auditLogs } from '../db/schema/index.js';
@@ -10,17 +11,17 @@ const actions = [
   'submit_review', 'approve', 'reject', 'request_changes',
 ];
 const resourceTypes = ['source', 'record'];
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).max(500).optional(),
   action: z.enum(actions).optional(),
   resource_type: z.enum(resourceTypes).optional(),
-  resource_id: z.string().uuid().optional(),
-  actor_id: z.string().uuid().optional(),
+  resource_id: z.guid().optional(),
+  actor_id: z.guid().optional(),
   request_id: z.string().min(1).max(200).optional(),
-  since: z.string().datetime({ offset: true }).optional(),
-  until: z.string().datetime({ offset: true }).optional(),
+  since: dateTimeSchema({ offset: true }).optional(),
+  until: dateTimeSchema({ offset: true }).optional(),
 }).refine(
   (value) => !value.since || !value.until || new Date(value.since) <= new Date(value.until),
   { path: ['until'], message: 'until must be greater than or equal to since.' },
@@ -63,8 +64,8 @@ function decodeCursor(value) {
   try {
     const decoded = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     const parsed = z.object({
-      created_at: z.string().datetime({ offset: true }),
-      id: z.string().uuid(),
+      created_at: dateTimeSchema({ offset: true }),
+      id: z.guid(),
     }).safeParse(decoded);
     if (!parsed.success) return null;
     return { createdAt: new Date(parsed.data.created_at), id: parsed.data.id };

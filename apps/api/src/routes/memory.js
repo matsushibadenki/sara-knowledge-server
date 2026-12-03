@@ -11,7 +11,7 @@ import {
 } from '@sara-knowledge/domain-contracts/memory-events';
 import { requireAuth, requireRoles, requireScopes, requireUserAuth } from '../auth/middleware.js';
 import { requireSignedApiKeyRequest } from '../auth/hmac.js';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
 import {
   evidenceRevalidationJobs,
   memoryConcepts,
@@ -31,8 +31,9 @@ import {
 } from '../db/schema/index.js';
 import { enqueueBackgroundJob, storeObject } from '../services/background-jobs.js';
 import { findAccessibleResource, resourceAccessConditions } from '../services/resource-access.js';
+import { partialWithoutDefaults } from '../validation.js';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const jsonObject = z.record(z.string(), z.unknown());
 const listSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
 const verificationState = z.enum(['unverified', 'candidate', 'verified', 'rejected']);
@@ -148,7 +149,7 @@ const traverseSchema = z.object({
 }).strict();
 
 function patchSchema(schema) {
-  return schema.strict().partial().extend({
+  return partialWithoutDefaults(schema.strict()).extend({
     expected_revision: z.number().int().positive(),
   }).refine((value) => Object.keys(value).some((key) => key !== 'expected_revision'), 'At least one mutable field is required.');
 }
@@ -248,7 +249,7 @@ function registerCrud({ path, singular, table, schema, updateSchema, mapper, val
       const [created] = await db.insert(table).values({ ...mapper(input.data), createdBy: ownerId }).returning();
       return c.json({ data: serialize(created), meta: {}, error: null }, 201);
     } catch (error) {
-      if (error?.code === '23505') return errorResponse(c, 409, 'UID_CONFLICT', `This ${singular}_uid already exists.`);
+      if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'UID_CONFLICT', `This ${singular}_uid already exists.`);
       throw error;
     }
   });
@@ -293,7 +294,7 @@ function registerCrud({ path, singular, table, schema, updateSchema, mapper, val
       }
       return c.json({ data: serialize(updated), meta: {}, error: null });
     } catch (error) {
-      if (error?.code === '23505') return errorResponse(c, 409, 'UID_CONFLICT', `This ${singular}_uid already exists.`);
+      if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'UID_CONFLICT', `This ${singular}_uid already exists.`);
       throw error;
     }
   });
@@ -371,7 +372,7 @@ memoryRoutes.post('/events/bulk', requireScopes('memory:write'), requireRoles('a
     });
     return c.json({ data: { batch_id: result.batch.id, batch_uid: result.batch.batchUid, content_hash: result.batch.contentHash, event_count: result.batch.eventCount, replayed: false, events: result.events.map(serializers.event) }, meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code !== '23505') throw error;
+    if (unwrapDatabaseError(error)?.code !== '23505') throw error;
     const [existing] = await db.select().from(memoryEventIngestionBatches).where(and(
       eq(memoryEventIngestionBatches.createdBy, ownerId), eq(memoryEventIngestionBatches.batchUid, input.data.batch_uid),
     )).limit(1);
@@ -418,7 +419,7 @@ memoryRoutes.post('/events/async', requireScopes('memory:write'), requireRoles('
     await enqueueBackgroundJob('memory-events', job.id);
     return c.json({ data: serializeEventJob(job), meta: { replayed: false }, error: null }, 202);
   } catch (error) {
-    if (error?.code !== '23505') throw error;
+    if (unwrapDatabaseError(error)?.code !== '23505') throw error;
     const [concurrent] = await db.select().from(memoryEventIngestionJobs).where(and(
       eq(memoryEventIngestionJobs.createdBy, ownerId), eq(memoryEventIngestionJobs.batchUid, input.data.batch_uid),
     )).limit(1);
@@ -574,7 +575,7 @@ memoryRoutes.post('/entities/:id/aliases', requireScopes('memory:write'), requir
     }).returning();
     return c.json({ data: serializeAlias(created), meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'ALIAS_CONFLICT', 'This normalized alias already exists for the entity and language.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'ALIAS_CONFLICT', 'This normalized alias already exists for the entity and language.');
     throw error;
   }
 });
@@ -736,8 +737,9 @@ memoryRoutes.post('/relations/:id/evidence', requireScopes('memory:write'), requ
     if (!result) return errorResponse(c, 404, 'EVIDENCE_REFERENCE_NOT_FOUND', 'The evidence reference is invalid or unavailable.');
     return c.json({ data: { evidence: serializeEvidence(result.created), relation: serializers.relation(result.updatedRelation) }, meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.constraint_name === 'memory_evidence_replacement_unique') return errorResponse(c, 409, 'EVIDENCE_REPLACEMENT_CONFLICT', 'The predecessor was already replaced.');
-    if (error?.code === '23505') return errorResponse(c, 409, 'EVIDENCE_UID_CONFLICT', 'This evidence_uid already exists for the relation.');
+    const cause = unwrapDatabaseError(error);
+    if (cause?.constraint_name === 'memory_evidence_replacement_unique') return errorResponse(c, 409, 'EVIDENCE_REPLACEMENT_CONFLICT', 'The predecessor was already replaced.');
+    if (cause?.code === '23505') return errorResponse(c, 409, 'EVIDENCE_UID_CONFLICT', 'This evidence_uid already exists for the relation.');
     if (error?.code === 'REVISION_CONFLICT') {
       const latest = await activeResource(memoryRelations, relation.id);
       return errorResponse(c, 409, 'REVISION_CONFLICT', 'The Relation changed concurrently.', [{
@@ -956,7 +958,7 @@ async function traverse(c, strict) {
       });
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   } catch (error) {
-    if ((error.code ?? error.cause?.code) !== '57014') throw error;
+    if (unwrapDatabaseError(error)?.code !== '57014') throw error;
     return c.json({ data: null, meta: { limits, truncated: true, stop_reasons: ['timeout'] },
       error: { code: 'TRAVERSAL_TIMEOUT', message: 'Graph exploration exceeded its time budget.', details: [] } }, 503);
   }

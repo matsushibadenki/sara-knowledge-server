@@ -28,7 +28,7 @@ const recordInputSchema = z.object({
   language_code: z.string().max(20).nullable().optional(),
   quality_score: z.number().min(0).max(1).nullable().optional(),
   confidence: z.number().min(0).max(1).nullable().optional(),
-  source_id: z.string().uuid().nullable().optional(),
+  source_id: z.guid().nullable().optional(),
   content: z.unknown().refine((value) => value !== undefined, 'content is required'),
   plain_text: z.string().nullable().optional(),
   schema_version: z.string().max(50).optional(),
@@ -50,7 +50,7 @@ const listQuerySchema = z.object({
   record_type: z.enum(recordTypes).optional(),
 });
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 
 function errorResponse(c, status, code, message, details = []) {
   return c.json({ data: null, meta: {}, error: { code, message, details } }, status);

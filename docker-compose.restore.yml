@@ -1,7 +1,7 @@
 # Isolated restore only: no application, Worker, published ports, or source volumes.
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:0.8.7-pg16
     environment:
       POSTGRES_DB: restore
       POSTGRES_USER: restore

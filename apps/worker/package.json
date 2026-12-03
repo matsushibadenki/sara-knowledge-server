@@ -9,6 +9,6 @@
   },
   "dependencies": {
     "@sara-knowledge/domain-contracts": "workspace:*",
-    "postgres": "^3.4.5"
+    "postgres": "^4.2.0"
   }
 }

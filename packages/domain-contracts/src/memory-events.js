@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const jsonObject = z.record(z.string(), z.unknown());
 const probability = z.number().finite().min(0).max(1);
 const initialVerificationState = z.enum(['unverified', 'candidate']);

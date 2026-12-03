@@ -101,7 +101,15 @@ integrationTest('multilingual literal search separates candidates and excludes s
     expect((await hybrid('confirmed')).body.data).toEqual([]);
     expect((await retrieve()).body.data.evidence).toEqual([]);
     const current = (await request(`/api/v1/memory/relations/${relation.id}`, { headers })).body.data;
-    const replacement = (await addEvidence(current.revision, original.evidence.id)).body.data;
+    let replacementResponse = await addEvidence(current.revision, original.evidence.id);
+    if (replacementResponse.body.error?.code === 'REVISION_CONFLICT') {
+      // The Worker can demote the relation while it revalidates the corrected source.
+      const { current_revision } = replacementResponse.body.error.details[0];
+      replacementResponse = await addEvidence(current_revision, original.evidence.id);
+    }
+    expect(replacementResponse.body.error).toBeNull();
+    expect(replacementResponse.response.status).toBe(201);
+    const replacement = replacementResponse.body.data;
     expect((await verify(replacement.relation.revision)).response.status).toBe(200);
     expect((await confirmed()).body.data.map((row) => row.id)).toEqual([relation.id]);
 

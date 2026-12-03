@@ -4,13 +4,13 @@ import { Hono } from 'hono';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
 import { chunkSearchText, encodeSearchText, ENCODER } from '../services/search-encoder.js';
 
 const search = new Hono();
 const kind = z.enum(['record', 'relation']);
-const cursorSchema = z.object({ kind, id: z.string().uuid(), query: z.string() });
+const cursorSchema = z.object({ kind, id: z.guid(), query: z.string() });
 const querySchema = z.object({
   q: z.string().trim().min(1).max(200),
   mode: z.enum(['candidate', 'confirmed']),
@@ -84,7 +84,7 @@ search.get('/', requireAuth, requireScopes('records:read', 'memory:read'), requi
 
 search.put('/records/:id/versions/:versionId/index',
   requireAuth, requireScopes('records:read', 'records:write'), requireRoles('admin', 'editor'), async (c) => {
-    const ids = z.object({ id: z.string().uuid(), versionId: z.string().uuid() }).safeParse(c.req.param());
+    const ids = z.object({ id: z.guid(), versionId: z.guid() }).safeParse(c.req.param());
     if (!ids.success) return invalid(c, 'Invalid Record or Version ID.');
     const [version] = await db.select({ title: recordVersions.contextSnapshot, text: recordVersions.plainText, content: recordVersions.content })
       .from(recordVersions).innerJoin(records, eq(records.id, recordVersions.recordId))
@@ -155,7 +155,7 @@ search.get('/hybrid',
         SELECT * FROM matches WHERE lexical_match OR similarity >= ${asOf ? 0 : 0.5}
         ORDER BY lexical_match DESC, similarity DESC NULLS LAST, id LIMIT ${limit}`);
     }).catch((error) => {
-      if ((error.code ?? error.cause?.code) === '57014') return null;
+      if (unwrapDatabaseError(error)?.code === '57014') return null;
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { dateTimeSchema } from '../validation.js';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
 import { db } from '../db/client.js';
 import { records, sources, sourceRevisions } from '../db/schema/index.js';
@@ -15,7 +16,7 @@ const sourceTypes = [
   'sensor', 'generated', 'imported', 'wordpress',
 ];
 
-const nullableDateTimeSchema = z.string().datetime({ offset: true }).nullable();
+const nullableDateTimeSchema = dateTimeSchema({ offset: true }).nullable();
 
 const sourceInputSchema = z.object({
   source_type: z.enum(sourceTypes),
@@ -44,7 +45,7 @@ const listQuerySchema = z.object({
   q: z.string().trim().min(1).max(200).optional(),
 });
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 
 function errorResponse(c, status, code, message, details = []) {
   return c.json({ data: null, meta: {}, error: { code, message, details } }, status);

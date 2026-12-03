@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
 import {
   datasetDefinitions,
   datasetSnapshotRecords,
@@ -15,6 +15,7 @@ import {
 import { readBoundedObject, readObject, storeObject, streamObject } from '../services/background-jobs.js';
 import { createBundleFiles, SnapshotBundleError } from '../services/snapshot-bundle.js';
 import { sha256 } from '../services/import-export.js';
+import { partialWithoutDefaults } from '../validation.js';
 
 const recordTypes = [
   'plain_text', 'instruction', 'qa', 'chat', 'sharegpt', 'chatml',
@@ -34,9 +35,9 @@ const definitionSchema = z.object({
   filters: filtersSchema,
   manifest_format: z.enum(['json', 'jsonl']).default('json'),
 });
-const definitionPatchSchema = definitionSchema.partial().refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
+const definitionPatchSchema = partialWithoutDefaults(definitionSchema).refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
 const listSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const MAX_SNAPSHOT_RECORDS = 10000;
 
 function errorResponse(c, status, code, message, details = []) {
@@ -113,7 +114,7 @@ datasetRoutes.post('/', requireScopes('datasets:write'), requireRoles('admin', '
     }).returning();
     return c.json({ data: serializeDefinition(created), meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'DATASET_NAME_CONFLICT', 'A dataset with this name already exists.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'DATASET_NAME_CONFLICT', 'A dataset with this name already exists.');
     throw error;
   }
 });
@@ -141,7 +142,7 @@ datasetRoutes.patch('/:id', requireScopes('datasets:write'), requireRoles('admin
     if (!updated) return errorResponse(c, 404, 'RESOURCE_NOT_FOUND', 'Dataset definition was not found.');
     return c.json({ data: serializeDefinition(updated), meta: {}, error: null });
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'DATASET_NAME_CONFLICT', 'A dataset with this name already exists.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'DATASET_NAME_CONFLICT', 'A dataset with this name already exists.');
     throw error;
   }
 });
@@ -215,7 +216,7 @@ datasetRoutes.post('/:id/snapshots', requireScopes('datasets:write'), requireRol
       return { snapshot: created, rows: selectedRows, dependencies };
     }, { isolationLevel: 'repeatable read' });
   } catch (error) {
-    if (['40001', '40P01'].includes(error?.code ?? error?.cause?.code)) {
+    if (['40001', '40P01'].includes(unwrapDatabaseError(error)?.code)) {
       return errorResponse(c, 409, 'SNAPSHOT_CONFLICT', 'Snapshot inputs changed concurrently. Retry creation.');
     }
     if (error?.code === 'SNAPSHOT_TOO_LARGE') return errorResponse(c, 413, 'SNAPSHOT_TOO_LARGE', error.message);

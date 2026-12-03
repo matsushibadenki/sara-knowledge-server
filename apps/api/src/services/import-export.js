@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { normalizeImportedRecord, parseImportContent } from '@sara-knowledge/domain-contracts/record-import';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
 import {
   exportJobs,
   importItems,
@@ -78,7 +78,7 @@ export async function createImportJob(c, input) {
       return created;
     });
   } catch (error) {
-    if (error?.code !== '23505') throw error;
+    if (unwrapDatabaseError(error)?.code !== '23505') throw error;
     const [concurrent] = await db.select().from(importJobs)
       .where(and(eq(importJobs.createdBy, auth.sub), eq(importJobs.idempotencyKey, input.idempotencyKey)))
       .limit(1);

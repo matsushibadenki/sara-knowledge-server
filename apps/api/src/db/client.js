@@ -1,5 +1,6 @@
 // /apps/api/src/db/client.js
 import postgres from 'postgres';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle } from 'drizzle-orm/postgres-js';
 
 const databaseUrl = process.env.DATABASE_URL || 'postgresql://sara:change_me@localhost:5432/sara_knowledge';
@@ -10,6 +11,10 @@ export const sql = postgres(databaseUrl, {
 });
 
 export const db = drizzle(sql);
+
+export function unwrapDatabaseError(error) {
+  return error instanceof DrizzleQueryError ? error.cause : error;
+}
 
 export async function closeDatabase() {
   await sql.end({ timeout: 5 });

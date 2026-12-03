@@ -20,7 +20,7 @@ const recordTypes = [
   'event_sequence', 'custom',
 ];
 const recordStatuses = ['draft', 'pending_review', 'approved', 'rejected', 'archived'];
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const importSchema = z.object({
   format: z.enum(formats),
   content: z.string().min(1),

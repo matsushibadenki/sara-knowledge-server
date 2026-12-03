@@ -9,14 +9,20 @@
   ],
   "scripts": {
     "dev": "docker compose up --build",
-    "format": "bunx prettier --write .",
+    "format": "prettier --write .",
     "test": "bun test",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f"
   },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  },
+  "overrides": {
+    "esbuild": "0.28.2"
+  },
   "engines": {
     "bun": ">=1.1.0",
-    "node": ">=20.0.0"
+    "node": ">=20.9.0"
   }
 }

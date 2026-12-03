@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
+import { partialWithoutDefaults } from '../validation.js';
 import {
   datasetSnapshots,
   trainingMetrics,
@@ -11,7 +12,7 @@ import {
 } from '../db/schema/index.js';
 
 const jsonObject = z.record(z.string(), z.unknown());
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const listSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) });
 const modelSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -21,7 +22,7 @@ const modelSchema = z.object({
   base_model: z.string().trim().max(500).nullable().optional(),
   configuration: jsonObject.default({}),
 });
-const modelPatchSchema = modelSchema.partial().refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
+const modelPatchSchema = partialWithoutDefaults(modelSchema).refine((value) => Object.keys(value).length > 0, 'At least one field is required.');
 const transformerSchema = z.object({
   name: z.string().trim().min(1).max(200),
   version: z.string().trim().min(1).max(200),
@@ -121,7 +122,7 @@ trainingRoutes.post('/models', requireScopes('training:write'), requireRoles('ad
     }).returning();
     return c.json({ data: serializeModel(created), meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'MODEL_NAME_CONFLICT', 'A model with this name already exists.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'MODEL_NAME_CONFLICT', 'A model with this name already exists.');
     throw error;
   }
 });
@@ -151,7 +152,7 @@ trainingRoutes.patch('/models/:id', requireScopes('training:write'), requireRole
     if (!updated) return errorResponse(c, 404, 'RESOURCE_NOT_FOUND', 'Model was not found.');
     return c.json({ data: serializeModel(updated), meta: {}, error: null });
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'MODEL_NAME_CONFLICT', 'A model with this name already exists.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'MODEL_NAME_CONFLICT', 'A model with this name already exists.');
     throw error;
   }
 });
@@ -193,7 +194,7 @@ trainingRoutes.post('/runs', requireScopes('training:write'), requireRoles('admi
     }).returning();
     return c.json({ data: serializeRun(created), meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'RUN_UID_CONFLICT', 'A training run with this run_uid already exists.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'RUN_UID_CONFLICT', 'A training run with this run_uid already exists.');
     throw error;
   }
 });
@@ -256,7 +257,7 @@ trainingRoutes.post('/runs/:id/metrics', requireScopes('training:write'), requir
     }).returning();
     return c.json({ data: serializeMetric(created), meta: {}, error: null }, 201);
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'METRIC_CONFLICT', 'This metric name, split, and step already exists for the run.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'METRIC_CONFLICT', 'This metric name, split, and step already exists for the run.');
     throw error;
   }
 });

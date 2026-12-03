@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory';
 import { lt } from 'drizzle-orm';
-import { db } from '../db/client.js';
+import { db, unwrapDatabaseError } from '../db/client.js';
 import { apiRequestNonces } from '../db/schema/index.js';
 
 const encoder = new TextEncoder();
@@ -66,7 +66,7 @@ export const requireSignedApiKeyRequest = createMiddleware(async (c, next) => {
       expiresAt: new Date(now.getTime() + nonceRetentionSeconds * 1000),
     });
   } catch (error) {
-    if (error?.code === '23505') return errorResponse(c, 409, 'HMAC_NONCE_REPLAY', 'The request nonce has already been used.');
+    if (unwrapDatabaseError(error)?.code === '23505') return errorResponse(c, 409, 'HMAC_NONCE_REPLAY', 'The request nonce has already been used.');
     throw error;
   }
   c.set('signedRequest', { nonce, idempotencyKey, requestHash: `sha256:${bodyHash}` });

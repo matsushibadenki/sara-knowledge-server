@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { retrievalPaths } from './retrieval-openapi.js';
 import { cors } from 'hono/cors';
+import { unwrapDatabaseError } from './db/client.js';
 import { getReadiness } from './services/readiness.js';
 import authRoutes from './routes/auth.js';
 import recordsRoutes from './routes/records.js';
@@ -39,12 +40,13 @@ app.use('*', cors({
 }));
 
 app.onError((error, c) => {
+  const cause = unwrapDatabaseError(error);
   console.error(JSON.stringify({
     level: 'error',
     service: 'api',
     method: c.req.method,
     path: c.req.path,
-    message: error instanceof Error ? error.message : 'Unexpected error',
+    message: cause instanceof Error ? cause.message : 'Unexpected error',
   }));
   return c.json({
     data: null,

@@ -14,7 +14,7 @@ import {
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
 import { appendAuditLog, changedFields, recordAuditSnapshot } from '../services/audit.js';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.guid();
 const tagInputSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(80)).min(1).max(50),
 });

@@ -86,6 +86,15 @@ integrationTest('Snapshot membership and Training Run model version stay fixed a
       }),
     });
     expect(duplicateDefinition.response.status).toBe(409);
+    const definitionPath = `/api/v1/datasets/${definition.body.data.id}`;
+    const emptyDefinitionPatch = await request(definitionPath, { method: 'PATCH', headers, body: '{}' });
+    expect(emptyDefinitionPatch.response.status).toBe(400);
+    const updatedDefinition = await request(definitionPath, {
+      method: 'PATCH', headers, body: JSON.stringify({ description: 'Updated description' }),
+    });
+    expect(updatedDefinition.response.status).toBe(200);
+    expect(updatedDefinition.body.data.filters).toEqual(definition.body.data.filters);
+    expect(updatedDefinition.body.data.manifest_format).toBe('jsonl');
 
     const assetKey = `snapshot-fixture/${crypto.randomUUID()}`;
     const original = Buffer.from('test');
@@ -302,6 +311,7 @@ integrationTest('Snapshot membership and Training Run model version stay fixed a
     });
     expect(updatedModel.response.status).toBe(200);
     expect(updatedModel.body.data.model_version).toBe('2.0');
+    expect(updatedModel.body.data.configuration).toEqual({ precision: 'bf16' });
     const queuedMetric = await request(`/api/v1/training/runs/${run.body.data.id}/metrics`, {
       method: 'POST', headers,
       body: JSON.stringify({ metric_name: 'loss', metric_value: 1.5, split: 'train', step: 1 }),

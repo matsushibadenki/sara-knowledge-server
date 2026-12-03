@@ -340,12 +340,17 @@ integrationTest('Memory graph bounds, evidence and verification revisions remain
       body: JSON.stringify({ expected_revision: concept.body.data.revision, verification_state: 'verified', evidence_count: 2 }),
     });
     expect(directVerificationPatch.response.status).toBe(400);
+    const emptyConceptPatch = await request(`/api/v1/memory/concepts/${concept.body.data.id}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ expected_revision: concept.body.data.revision }),
+    });
+    expect(emptyConceptPatch.response.status).toBe(400);
     const updatedConceptEvidence = await request(`/api/v1/memory/concepts/${concept.body.data.id}`, {
       method: 'PATCH', headers, body: JSON.stringify({ expected_revision: concept.body.data.revision, evidence_count: 2 }),
     });
     expect(updatedConceptEvidence.response.status).toBe(200);
     expect(updatedConceptEvidence.body.data.revision).toBe(2);
     expect(updatedConceptEvidence.body.data.event_pattern.sequence).toEqual(['bell', 'meal']);
+    expect(updatedConceptEvidence.body.data.utility_score).toBe(concept.body.data.utility_score);
 
     const verifiedConcept = await request(`/api/v1/memory/verification/concept/${concept.body.data.id}`, {
       method: 'POST', headers,

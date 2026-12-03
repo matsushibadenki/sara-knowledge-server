@@ -62,3 +62,22 @@ API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生�
    docker compose exec api bun run db:seed
    curl http://localhost:4000/health/ready
    ```
+
+## Dependency upgrade / 依存関係の更新 / 依赖升级
+
+**English.** On 2026-12-03, all direct npm dependencies moved to their latest stable releases. Docker and CI use Bun 1.4.5. Running the admin with Node.js requires 20.9 or later. PATCH requests keep omitted values, and PostgreSQL conflicts still return the existing API error codes. An esbuild override pins the patched development dependency. The admin production build, API and Worker integration tests, migrations on a fresh database and a restored backup, and npm dependency audit passed.
+
+**日本語。** 2026-12-03に、npmの直接依存をすべて最新安定版に更新しました。DockerとCIはBun 1.4.5を使用します。管理画面をNode.jsで実行する場合は20.9以上が必要です。PATCHで省略した項目の値と、PostgreSQLの競合時に返すAPIエラーコードを維持しました。開発用の間接依存esbuildは修正済みの版に固定しました。管理画面の本番ビルド、API・Workerの結合テスト、新規DBとバックアップ復元後のマイグレーション、npm依存監査は成功しました。
+
+**简体中文。** 2026-12-03，所有 npm 直接依赖均升级到最新稳定版。Docker 和 CI 使用 Bun 1.4.5。若使用 Node.js 运行管理界面，需使用 20.9 或更高版本。PATCH 请求保留省略字段的原值，PostgreSQL 冲突继续返回原有的 API 错误码。通过覆盖规则锁定了已修复的开发用间接依赖 esbuild。管理界面生产构建、API 与 Worker 集成测试、新数据库与备份恢复后的迁移，以及 npm 依赖审计均已通过。
+
+Compose uses PostgreSQL 16 with pgvector 0.8.7. If you reuse a local database volume, use the commands below to recreate `postgres` with the new image and update the extension as the database owner. The upgrade from pgvector 0.8.5 retained existing vector data in a disposable database. [pgvector upgrade guide](https://github.com/pgvector/pgvector#upgrading)
+
+ComposeはPostgreSQL 16とpgvector 0.8.7を使用します。ローカルDBの既存ボリュームを引き継ぐ場合は、以下のコマンドで`postgres`を新しいイメージから再作成し、DB所有者として拡張を更新します。検証用DBでは、pgvector 0.8.5からの更新後も既存のベクトルデータが保持されました。[pgvectorの更新手順](https://github.com/pgvector/pgvector#upgrading)
+
+Compose 使用 PostgreSQL 16 和 pgvector 0.8.7。若沿用本地数据库卷，请通过以下命令用新镜像重新创建 `postgres`，并以数据库所有者身份更新扩展。在临时数据库中，从 pgvector 0.8.5 升级后，原有向量数据保持完整。[pgvector 升级指南](https://github.com/pgvector/pgvector#upgrading)
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER EXTENSION vector UPDATE;"'
+```
