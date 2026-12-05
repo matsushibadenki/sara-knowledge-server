@@ -12,6 +12,14 @@ When an AI system's sources are corrected or its model is replaced, it can be di
 
 The API and worker are at the prototype stage. The [roadmap](docs/roadmap.en.md) tracks implemented capabilities, retrieval benchmarks, and production validation. See the [documentation index](docs/README.md), [lexical search](docs/lexical-search.md), [hybrid search](docs/hybrid-search.md), and [snapshot bundles](docs/snapshot-bundle.md).
 
+### Current assessment · 2026-12-05
+
+SARA is worth developing as a knowledge base for AI applications that must account for corrections. Its strongest capability is tracing evidence to a specific source revision and excluding invalidated evidence from confirmed search while an obsolete index entry remains. Its advantage over simple RAG remains unproven.
+
+- **G0–G1 Integrity and correction.** Source revision pins, invalidation, re-review, downstream impact tracing, and reproducibility bundles are implemented. Restore has been tested in development. Production-scale, off-host recovery remains pending.
+- **G2 Value.** Human reviewers have approved 25 Japanese questions (12 correction, 12 withdrawal, 1 conflict) and zero English or Simplified Chinese questions out of 108 candidates per language. The recorded 25 minutes cover evaluation review. The priority is to reach 100 approvals per language and compare with simple RAG on the same corpus, model, and budget, measuring stale-information use and hands-on correction and investigation time. [G2 criteria](docs/success-criteria.md)
+- **G3 Operations.** In a local 100,000-record, 20-client search-and-correction test, post-correction probes returned zero obsolete versions. Lexical and standard hybrid p95 were 560 and 549 ms, above the 500 ms target. A separate synthetic vector-only test improved p95 from 3,512 to 553 ms, with expected documents in the top ten on 0 of 20 queries in both runs. [Concurrent test](docs/g3-search-correction-overlap-2026-12-05.md) · [Vector test](docs/hybrid-search.md#exact-vector-fallback--厳密ベクトル補完--精确向量补充)
+
 **Local setup.** Use Docker with Compose v2. Run step 1 in the [shared setup](#local-setup), replace the example database, MinIO, JWT and administrator secrets in `.env`, then run step 2. The admin interface defaults to [localhost:3000](http://localhost:3000) and the API to [localhost:4000](http://localhost:4000/health/ready). The example credentials are for local development.
 
 **License.** The project is released under the [MIT License](LICENSE). If you fork it for research, we encourage you to make the resulting work useful to people and AI systems. This is a voluntary request. Please preserve the provenance and applicable license terms of any external data you use.
@@ -26,6 +34,14 @@ AIが使った出典が訂正されたり、モデルが入れ替わったりす
 
 APIとWorkerはプロトタイプ段階です。実装済み機能、検索評価、本番検証の進捗は[ロードマップ](docs/roadmap.md)を参照してください。[ドキュメント索引](docs/README.md)、[字句検索](docs/lexical-search.md)、[併用検索](docs/hybrid-search.md)、[再現バンドル](docs/snapshot-bundle.md)も参照できます。
 
+### 現状の総評 · 2026-12-05
+
+SARAは、訂正への対応が重要なAI向け知識基盤として開発を続ける価値があります。強みは、根拠を出典の版まで追跡でき、訂正・撤回で失効した根拠を旧索引が残る間も確定検索から除外できることです。単純RAGに対する導入価値の優位性は、引き続き検証中です。
+
+- **G0〜G1 整合性と訂正。** 出典の版固定、失効判定、再レビュー、下流への影響追跡、再現バンドルは実装済みです。開発環境での復元は検証済みで、実データ量・別物理ホストでの復元は保留です。
+- **G2 利用価値。** 独立評価候補は各言語108問。人手承認は日本語25問（訂正12問、撤回12問、矛盾1問）、英語・簡体字中国語は各0問です。累計25分は評価票のレビュー時間です。最優先は各言語100問の承認をそろえ、同じコーパス・モデル・予算で単純RAGと比較し、旧情報の誤採用や訂正・根拠調査の実作業時間を測ることです。[G2の成功基準](docs/success-criteria.md)
+- **G3 運用性能。** ローカルの10万件・20並行で検索と訂正を重ねた試験では、訂正後の監視検索で旧版返却0件でした。字句検索と通常の併用検索のp95は560 msと549 msで、目標の500 msを超えました。別の合成試験ではベクトルのみのp95が3,512 msから553 msに短縮し、期待文書の上位10件命中は両試行とも0/20でした。[同時負荷試験](docs/g3-search-correction-overlap-2026-12-05.md) · [ベクトル試験](docs/hybrid-search.md#exact-vector-fallback--厳密ベクトル補完--精确向量补充)
+
 **ローカル起動。** DockerとCompose v2が必要です。[共通手順](#local-setup)の手順1を実行し、`.env` のDB・MinIO・JWT・管理者の秘密情報を変更してから手順2へ進みます。既定では管理画面が [localhost:3000](http://localhost:3000)、APIが [localhost:4000](http://localhost:4000/health/ready) です。サンプルの認証情報はローカル開発用です。
 
 **ライセンス。** このプロジェクトは[MITライセンス](LICENSE)で公開しています。フォークして研究を進める際には、その成果が人とAIの両方の役に立つよう努めていただけると幸いです。これは任意のお願いです。外部データを使う場合は、出典と適用されるライセンス条件を保持してください。
@@ -39,6 +55,14 @@ APIとWorkerはプロトタイプ段階です。実装済み機能、検索評�
 - **数据集复现。** 支持数据集快照、资产原件保留和可通过 SHA-256 校验的复现包。大型复现包可异步生成并流式下载。
 
 API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生产验证的进度请见[路线图](docs/roadmap.zh-CN.md)。另见[文档索引](docs/README.md)、[字面检索](docs/lexical-search.md)、[混合检索](docs/hybrid-search.md)与[复现包](docs/snapshot-bundle.md)。
+
+### 当前评估 · 2026-12-05
+
+SARA 作为重视更正的 AI 知识基础设施，值得继续开发。其主要优势是将证据追溯到具体来源版本，并在旧索引仍存在时从确认检索中排除失效证据。相对简单 RAG 的应用价值仍待验证。
+
+- **G0–G1 一致性与更正。** 已实现来源版本绑定、失效判定、复审、下游影响追踪和复现包。已在开发环境验证恢复，生产数据量及异机恢复仍待验证。
+- **G2 应用价值。** 每种语言有108道独立评估候选。日语已人工批准25题（更正12题、撤回12题、冲突1题），英语和简体中文各0题。累计25分钟为评估审核时间。当前首要任务是每种语言取得100题批准，并在相同语料、模型和预算下与简单 RAG 比较，测量误用旧信息以及更正和调查证据的实际工时。[G2 成功标准](docs/success-criteria.md)
+- **G3 运行性能。** 在本地十万条记录、20并发的检索与更正测试中，更正后的监测查询返回旧版0次。字面检索与普通混合检索的 p95 分别为560和549毫秒，超过500毫秒的目标。另一组合成试验中，纯向量检索的 p95 从3,512降至553毫秒，两轮预期文档进入前十的次数均为0/20。[并发测试](docs/g3-search-correction-overlap-2026-12-05.md) · [向量测试](docs/hybrid-search.md#exact-vector-fallback--厳密ベクトル補完--精确向量补充)
 
 **本地启动。** 需要 Docker 和 Compose v2。先执行[通用步骤](#local-setup)的步骤 1，替换 `.env` 中的数据库、MinIO、JWT 和管理员密钥，再执行步骤 2。管理界面默认为 [localhost:3000](http://localhost:3000)，API 默认为 [localhost:4000](http://localhost:4000/health/ready)。示例凭据仅供本地开发使用。
 
