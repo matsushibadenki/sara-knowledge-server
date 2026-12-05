@@ -11,6 +11,14 @@ const prompts = [
   '应急电源的检查代码是什么？',
 ];
 
+export function heldoutAnswerPrompt(question, context) {
+  return [
+    'Answer using only the provided evidence. Return JSON with "value" and "citations" (evidence ID strings).',
+    'Use the exact CODE from supporting evidence. If there is no support, or a counterexample is present, return "value":"ABSTAIN". For a conflict cite both sides. For empty context cite nothing.',
+    question, JSON.stringify(context),
+  ].join('\n');
+}
+
 export function createPairedEvaluation(endpoint, { onPair, schema } = {}) {
   const results = [];
   const call = async (path, body) => {
@@ -68,11 +76,7 @@ export function createPairedEvaluation(endpoint, { onPair, schema } = {}) {
       const flow = await runAnswerFlow({
         guard, evidence, generate: () => call('/api/generate', {
           model, options, stream: false, format: schema ?? 'json', keep_alive: '10m',
-          prompt: [
-            'Answer using only the provided evidence. Return JSON with "value" and "citations" (evidence ID strings).',
-            'Use the exact CODE from supporting evidence. If there is no support, or a counterexample is present, return "value":"ABSTAIN". For a conflict cite both sides. For empty context cite nothing.',
-            question, JSON.stringify(context),
-          ].join('\n'),
+          prompt: heldoutAnswerPrompt(question, context),
         }),
       });
       const reply = flow.generated ? flow.result : null;

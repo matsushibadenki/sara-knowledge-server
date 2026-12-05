@@ -40,6 +40,8 @@ Both search paths excluded the obsolete version while its old vector chunk was s
 
 两种检索都在旧向量块仍存在且新版尚未索引时排除了旧版。10万条的排除检查加入一份有效的字面匹配文档，与向量饱和测试分开。重新批准后新版可通过字面命中取得，建立索引后确认返回新版的向量相似度。每个规模在负载阶段后测量一次更正。使用实际 Worker，其单语句复核任务通过 `now()` 记录处理事务开始时间。等待指标为 `checked_at` 减去 `queued_at`，仅适用于该任务。发布和索引由测试主动调用 API。尚未测量任务等待及索引追赶的分位数。
 
+The current test runs a 12-Source correction burst after the search workload. / 現行試験は検索負荷の後に12出典を同時に訂正する。 / 当前试验在检索负载之后并发更正 12 个来源。 [Results / 結果 / 结果](g3-correction-burst-2026-12-04.md)
+
 ## Reproduce / 再実行 / 复现
 
 Use an isolated PostgreSQL instance with Docker `shm_size: 512m`, Redis and the running SARA Worker. From `apps/api`:

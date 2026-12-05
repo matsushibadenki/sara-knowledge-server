@@ -2,13 +2,21 @@
 
 🟢 [Done] `PUT /api/v1/search/records/:id/versions/:versionId/index` でRecord Versionを明示して索引登録する。Recordの読取・書込権限が必要。チャンクはRecord Version ID、Encoder名、チャンク番号で固定し、再登録で重複しない。入力は題名・プレーンテキスト・JSON本文で、最大32,768文字。現行方式 `char-ngram-hash/1` はNFKC正規化後の文字n-gramを256次元へ変換する。外部モデルは不要。
 
-`GET /api/v1/search/hybrid?q=…&mode=candidate|confirmed&limit=…` はRecordに対して、字句一致を優先し、pgvectorの最大コサイン類似度で順位付けする。字句一致または類似度0.5以上が対象。両指標を返すため、既存の字句検索と比較できる。未登録のRecordでも字句一致なら取得可能。現行Record Versionだけを利用し、確定モードでは出典の版と撤回状態を照会時に判定する。ベクトルは厳密比較を使用し、SQLは3秒で打ち切る。
+`GET /api/v1/search/hybrid?q=…&mode=candidate|confirmed&limit=…` はRecordに対して、字句一致を優先し、空き枠にpgvectorの最大コサイン類似度で候補を追加する。通常のベクトル補完は類似度0.5以上が対象。字句一致や入力ミス補完は、ベクトル未登録のRecordにも適用する。現行Record Versionだけを利用し、確定モードでは出典の版と撤回状態を照会時に判定する。ベクトルは厳密比較を使用し、SQLは3秒で打ち切る。
 
 隔離DBで全migration、重複登録、類似度を含む結果、出典訂正直後の除外を確認した。実コーパスでの品質・遅延の比較、索引の自動生成、学習済みEncoderは今後の評価対象。
 
 English. The index binds chunks to a Record Version and encoder. Hybrid Record search reports the literal match and exact pgvector cosine similarity. Confirmed search rechecks provenance at query time. Indexing is explicit and the hash encoder is a comparison baseline.
 
 简体中文。分块绑定记录版本及编码器。混合检索返回字面匹配及 pgvector 精确余弦相似度，已确认模式在查询时复核来源。索引需显式生成，哈希编码器用于基线比较。
+
+## Typo recovery / 入力ミス補完 / 拼写补全
+
+**English.** If eligible literal hits are empty and the NFKC-normalized query is a single identifier of up to 32 characters with at least five ASCII letters followed by at least three digits, hybrid search tries substrings with one extra character after an input letter. The numeric suffix is matched as supplied and narrows the indexed search. Eligible results in this tier set `typo_match` to true. `lexical_match` identifies literal hits and `similarity` remains the cosine score when available. Remaining slots use vector ranking. Typo candidates follow the same current revision, scope, approval, Source pin, and effective-day checks as other hits.
+
+**日本語。** 適格な字句一致が0件で、NFKC正規化後の検索語がASCII英字5文字以上と後続の数字3文字以上から成る32文字以内の識別子なら、英字の直後に1文字を補った部分文字列を探す。数字の末尾部分を入力どおりに照合し、索引の候補を絞る。この経路の結果には `typo_match: true` を返す。`lexical_match` は字句一致、`similarity` は利用可能な場合のコサイン類似度。残りの枠はベクトルで補う。版・権限・承認・出典固定・適用日の判定は他の候補と同じ。
+
+**简体中文。** 无符合条件的字面命中时，如果 NFKC 规范化后的输入是至多 32 个字符的标识符，且由至少 5 个 ASCII 字母和后续至少 3 个数字组成，则查找在任一字母后多出一个字符的子串。数字后缀按原输入匹配，用于缩小索引候选范围。该类结果返回 `typo_match: true`。 `lexical_match` 表示字面命中，`similarity` 仍表示可用的余弦相似度。剩余位置由向量排序补足。拼写补全采用与其他候选相同的当前版本、权限、批准、来源绑定及生效日检查。
 
 ## Effective-day search / 指定日に有効な版の検索 / 按生效日检索版本
 
@@ -17,3 +25,36 @@ English. The index binds chunks to a Record Version and encoder. Hybrid Record s
 With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registered editions effective on that day. The immutable Record Version metadata defines the half-open interval `[effective_from, effective_until)`. The end may be omitted. Missing or invalid start dates and invalid end dates are excluded. Historical queries enforce current read scopes, approval and Source pins, and never expose corrected or withdrawn Sources. Results include the source ID, revision, URL and up to 2,000 characters of plain text. The date represents edition applicability. Reconstructing what the database knew on that date is a separate capability.
 
 指定 `as_of=YYYY-MM-DD` 时，已确认的混合检索返回该日适用的独立登记版本。不可变记录版本的元数据定义半开区间 `[effective_from, effective_until)`，结束日可省略。缺少有效开始日或日期无效的版本会被排除。查询要求当前读取权限、审批与有效来源引用。订正或撤回的来源即使指定过去日期也不会返回。结果含来源 ID、版本、URL 和最多 2,000 字符的纯文本。日期表示版本的适用时间。查询数据库当时已掌握的信息属于另一项功能。
+
+## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
+
+2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发
+
+| Records / レコード数 / 记录数 | Lexical p95 / 字句 / 字面 | Hybrid p95 with literal hit / 字句一致あり / 有字面命中 | Missing-character p95 / 文字欠落 / 缺字 | Target in top 10 / 上位10件命中 / 前十命中 | Missing-character timeouts / 文字欠落のタイムアウト / 缺字查询超时 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 4,906 ms | 4,816 ms | 2,084 ms | 20/20 | 0/20 |
+| 100,000 | 350 ms | 456 ms | 2,265 ms | 20/20 | 0/20 |
+
+**English.** The earlier run of this fixture used vector fallback for a single missing character and hit 0/20 targets at 3,902 ms p95. The new path uses LIKE predicates with one internal wildcard against the existing lexical index expression. Broader whole-word similarity and regular-expression candidates each timed out on all 20 requests during development. At 100,000 Records the final approach excluded the corrected revision from both search paths while one old chunk was still indexed. Across the 10,000- and 100,000-Record runs, revalidation started 258–278 ms after enqueueing and the replacement vectors were observed 99–159 ms after correction. Each scale used one correction. Exact-query p95 met the 500 ms development target at 100,000 Records but both paths exceeded it in the separate 10,000-Record run, where one exact hybrid request also timed out. The local timings vary across runs. Mixed-script typos, general vector quality, and job/correction lag percentiles remain open. [Prior run](g3-search-retest-2026-12-04.md)
+
+**日本語。** 同じ合成データの前回試験では、1文字欠落の照会をベクトルで補完し、上位10件命中は0/20件、p95は3,902 msだった。今回は既存の字句索引と同じ式に対し、途中1文字をワイルドカードとするLIKE条件を使った。開発中に試した単語類似度と正規表現は、それぞれ20件すべてがタイムアウトした。10万件の最終方式では、旧チャンクが1件残る状態で両検索から旧版を除外した。1万件と10万件の再検証開始待ちは258〜278 ms、訂正から新版ベクトルの確認までは99〜159 msだった。訂正は各規模1回。字句検索と字句一致ありの併用検索は10万件で開発目標のp95 500 msを満たした。別に実行した1万件では両方が目標を超え、併用検索は1件がタイムアウトした。遅延にはローカル実行間のばらつきがある。多言語の入力ミス、汎用ベクトル補完の品質、Job待ちと訂正追従の分位値は引き続き検証する。[前回試験](g3-search-retest-2026-12-04.md)
+
+**简体中文。** 此前在同样的合成数据中使用向量补充处理缺一个字符的查询，前十命中为 0/20，p95 为 3,902 毫秒。本次在现有字面索引表达式上使用含一个内部通配符的 LIKE 条件。开发中的整词相似度及正则表达式候选方案各有 20/20 次超时。最终方案在十万条记录下，当旧分块仍有一条在索引中时，两条检索路径均排除了更正前的版本。在一万和十万条记录的试验中，再验证入队后 258–278 毫秒开始，更正后 99–159 毫秒观察到新版向量，每个规模只进行一次更正。两条精确查询路径在十万条时都达到 p95 500 毫秒的开发目标，在独立运行的一万条试验中则均超出目标，且混合检索有一次超时。本地时延存在运行间波动。多语言拼写错误、通用向量补充质量及任务等待和更正传播分位数仍待验证。[上次试验](g3-search-retest-2026-12-04.md)
+
+[Reproduction commands / 再現コマンド / 复现命令](g3-search-load-2026-12-04.md#reproduce--再実行--复现)
+
+## Exact vector fallback / 厳密ベクトル補完 / 精确向量补充
+
+2026-12-05 · 100,000 Records, 20 concurrent clients / 10万件・20並行 / 十万条、20 并发
+
+| Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After / 変更後 / 修改后 |
+| --- | ---: | ---: |
+| Vector-only p95 / ベクトルのみのp95 / 纯向量 p95 | 3,512 ms | 553 ms |
+| HTTP 200 | 20/20 | 20/20 |
+| Target in top 10 / 上位10件命中 / 前十命中 | 0/20 | 0/20 |
+
+**English.** Filter chunks below the cosine cutoff before computing maximum similarity per version. Check current Record, approval, and Source and effective-day eligibility before applying the result limit. The paired local runs used the same synthetic two-term queries and exercise a workload with few qualifying chunks. Search timings come from one run per version. The baseline completed the search phase but later failed a separate Worker assertion, returning 11 of 12 verified Relations to candidate status. Verification used the API clock while the enqueue timestamp came from PostgreSQL. Both now use the database clock. After the changes, the Worker returned all 12 Relations to candidate and the obsolete-version count was zero. The fix applies to new verification writes. Historical jobs were not backfilled. Integration tests covered max cosine, below-threshold chunks, stale and withdrawn sources, and effective-day retrieval.
+
+**日本語。** 版ごとの最大コサイン類似度を集計する前に、しきい値未満のチャンクを除く。現行Record・承認・Source・適用日の条件を満たす版から上位件数を選ぶ。前後各1回のローカル試験では、合成の2語照会で基準を満たすチャンクが少ない場合を測った。変更前は検索計測後、再検証Workerが検証済みRelationを12件中11件しか候補に戻さず、試験が失敗した。検証時刻はAPI、Job登録時刻はPostgreSQLで記録していたため、両方をDBの時計にそろえた。修正後は12件すべてが候補に戻り、旧版返却は0件だった。時刻修正は新規の検証操作に適用し、過去のJobは再処理していない。統合試験では最大コサイン、しきい値未満の除外、訂正・撤回、適用日検索も確認した。
+
+**简体中文。** 按版本聚合最大余弦相似度前，先排除低于阈值的分块。应用结果数上限之前，检查当前记录、审批状态、来源及生效日条件。修改前后各运行一次本地试验，使用相同的合成双词查询，符合阈值的分块较少。修改前的搜索阶段完成，但 Worker 只将 12 个已验证关系中的 11 个恢复为候选，导致后续断言失败。验证时间原由 API 记录，入队时间由 PostgreSQL 记录，现统一使用数据库时钟。修正后 12 个关系均恢复为候选，旧版返回数为零。时钟修正适用于新的验证操作，历史任务未补跑。集成测试验证了最大余弦值、阈值过滤、来源更正和撤回，以及生效日查询。

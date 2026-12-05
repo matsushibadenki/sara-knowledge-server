@@ -1,21 +1,19 @@
-# Roadmap
+# ロードマップ
 
-更新: 2026-11-19。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+**日本語** · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 
-- 🟢 `[Done]` implemented in the current codebase
-- 🟠 `[Next]` high-priority unfinished work
-- 🔴 `[Later]` planned, but not the closest next step
-- ⭕️ `[Pending]` cannot be tested in the development environment; on hold
+更新日 2026-12-04。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+
+- 🟢 `[Done]` 現行コードに実装済み
+- 🟠 `[Next]` 優先度の高い未完了項目
+- 🔴 `[Later]` 後続工程で着手する予定
+- ⭕️ `[Pending]` 開発環境で検証できないため保留
 
 Doneは機能の存在を示し、本番品質・全経路の正しさを保証しない。2026-09-12にG0.4のlease切れ、retry上限、旧claim遮断、Redis停止時DB polling、Job種別公平性をDockerで確認した。各gateは以下の受け入れ試験を実行し、結果を保存するまで未完了とする。
 
 ## 製品目標
 
 **根拠・版・検証・訂正・学習利用履歴を一貫して扱うAI向け知識DB。** PostgreSQLを保存エンジンとして維持する。最初は単一組織内のworkspace共有を対象に、製品仕様・運用手順の訂正を2種類のクライアントへ反映できることを実証する。汎用DBエンジンやSNN／RISAの研究成功を初期製品の要件にしない。
-
-English: Prove a revision-aware knowledge database with traceable evidence and corrections before expanding research features.
-
-简体中文：先验证版本、证据和更正机制完整的知识数据库，再扩展研究功能。
 
 ## 既存の実装資産
 
@@ -41,20 +39,12 @@ English: Prove a revision-aware knowledge database with traceable evidence and c
 - 🟢 [Done] **G0.3a 共有契約とCI:** Event入力schema／DB変換、Import解析／正規化をAPIとWorkerで共有。空DBへの全migration、共有契約テスト、実Worker統合試験を同一CI jobへ追加。
 - 🟢 [Done] **G0.3b 試験分割:** 認証、Record出典・タグ・監査、品質Review、別ユーザーの版固定承認、Import／Export、Memory同期・署名取り込み、Worker取り込み、グラフ・Evidence・Verification、Asset、Dataset／Trainingを独立ケースへ分割。巨大な統合ケースを撤去した。LIFO fixtureはassert前に返却IDを登録し、途中失敗したMemory Jobの停止・子データ／object回収も検証する。[検証記録](asset-retention-and-test-isolation-progress-2026-10-11.md)。
 
-English: G0.3b is complete. Record provenance and quality Review, Memory synchronous/signed ingestion, Worker ingestion, graph/evidence/verification and the other domains have independent fixtures and cases. The monolithic integration case was removed; Memory cleanup after an injected failure is tested.
-
-简体中文：G0.3b已完成。Record来源与质量审核、Memory同步及签名导入、Worker导入、图谱／证据／验证等领域均有独立fixture和测试；已移除大型集成用例，并验证Memory中途失败后的清理。
-
 - 🟢 [Done] **G0.4 ジョブ復旧:** lease／heartbeat／claim世代、世代条件付き確定、定期reaper、retry上限を導入。Redis通知が停止してもtimeout付きでDB pollingを継続し、round-robin claimでJob種別の飢餓を防止。専用Docker試験で回帰確認。
 - 🟢 [Done] **G0.5a Asset保持・削除retry:** 一時upload／確定版の分離に加え、参照中Assetを保持。明示的なbinding解除後の論理削除と永続削除Jobを同一transactionで確定し、原本を既定24時間保持。一時uploadは署名URL失効＋猶予後に回収。WorkerがDB polling、retry上限、lease復旧、claim世代の排除で削除を行う。Job閲覧・管理者retry APIを追加し、ストレージ障害・旧claim・参照保護を検証。[検証記録](asset-retention-and-test-isolation-progress-2026-10-11.md)。
 - 🟢 [Done] **G0.5b1 Asset照合:** Asset namespaceのDB未所有objectを報告し、ready原本の欠損・size／hash不一致とストレージ障害を区別する運用コマンドを追加。削除完了後に再出現した一時upload／削除済み原本は、保持期限・参照・bucket／key・状態を再検査して既存Jobだけを再開する。既定は読み取り専用、未知objectは自動削除しない。[操作・検証](asset-reconciliation-progress-2026-10-15.md)。
 - 🟢 [Done] **G0.5b2 協調backup／restore:** API・Worker停止中にDB dumpと設定済みbucketの全現行objectをbundle化し、別Compose projectのDB／MinIOへ復元。全アプリテーブルの件数・内容hash、全object hash、版・polymorphic参照を検証する。欠損・改変・既存環境への上書きを拒否し、通常失敗・協調中断時は元サービスの復帰を試みる。[操作・検証](coordinated-backup-restore-progress-2026-10-15.md)。
 - 🟢 [Done] **G0.4b 実kill試験:** 隔離DB／object storeと実Workerを使い、Importの行transaction、Exportのobject保存後の完了UPDATE、Memory Eventの一括INSERT中にSIGKILL。部分結果のrollback、自然なlease切れからの再claim、欠落・重複防止、最終参照・byte／hashを検証。CIへ追加。[検証記録](worker-crash-recovery-progress-2026-10-22.md)。
 - ⭕️ [Pending] 本番provider・別物理host・実権限・実データ量でのDB＋object復元とRPO／RTO測定。
-
-English: Referenced Assets are retained, including references to soft-deleted targets. After explicit detachment, logical deletion and durable jobs commit together; originals remain for 24 hours by default. Staging cleanup waits for signed-URL expiry plus grace. PostgreSQL polling, fenced claims, retries and lease recovery are verified. Asset inventory and integrity reconciliation now report unowned keys, missing/corrupt originals and storage errors. Opt-in apply reopens only completed deletion jobs after retention and reference checks, preserving claim generations. Offline DB/object bundles now restore into isolated volumes with table fingerprints, object hashes and reference checks. Actual Worker SIGKILL during Import, Export and Memory ingestion is verified in disposable volumes, including partial rollback, recovered claims and final object hashes. Source revision and Record provenance pins are implemented; Evidence reference pins and provenance grouping are implemented; production/off-host restore remains pending.
-
-简体中文：保留被引用的Asset，包括已软删除目标的引用。显式解除绑定后，逻辑删除和持久任务在同一事务提交；原本默认保留24小时。临时上传在签名URL过期并经过宽限期后清理。已验证DB轮询、claim世代、重试及lease恢复；已加入Asset清单及完整性核对，分别报告无DB归属对象、原本缺失／损坏及存储错误。显式apply只在重新检查保留期及引用后重启已完成的删除任务，并保留claim世代。已实现离线DB／对象bundle及隔离恢复，并核对表fingerprint、对象hash和引用。已在隔离volume验证Import、Export和Memory导入中的真实SIGKILL，包括部分回滚、重新claim和最终object hash。已实现Source版本和Record出典固定，也已实现Evidence版本固定；生产／其他物理host恢复仍为Pending。
 
 G1のSource revisionと出典版固定は完了し、Evidenceの参照revision固定も完了。G0の開発環境検証は実kill試験を含め完了した。本番provider・別物理hostの確認は引き続きPendingであり、G1の開発とは分けて扱う。各修正に必要な回帰試験はその修正と同時に追加する。既存データの変更前にbackupと復元確認を行う。
 
@@ -90,7 +80,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 生成前に保留判定を適用し、矛盾時はモデルを呼ばず両側の出典を返す。固定324問でSARAと単純RAGを再比較。[三言語レポート](rag-answer-flow-2026-12-03.md)。
 - 🟢 [Done] 有効日が明示された版の横断検索を実装。公式マニュアル15件・独立12設問（3言語36問）の試行で、過去日指定・訂正・撤回・現在の権限を検証。[三言語レポート](g2-manual-evaluation-2026-12-03.md)。
 - 🟢 [Done] 公式文書の固定評価でLLM単体のオフライン対照を実測。PostgreSQLの並行再索引中に、訂正・撤回・権限外の根拠が返らないことを検証。[三言語レポート](g2-manual-controls-2026-12-03.md)。
-- 🟢 [Done] 公式マニュアル10件に基づく3言語300問のレビュー候補を固定。人手承認済みは0問。[レビュー候補](g2-manual-review-2026-12-03.md)。
+- 🟢 [Done] 公式マニュアル10件に基づく3言語300問のレビュー候補を固定。候補を固定した時点で人手承認は0問。現況はレビュー票の集計を参照。[レビュー候補](g2-manual-review-2026-12-03.md)。
 - 🟢 [Done] 訂正・撤回・矛盾・適用日・権限を含む30行を追加し、330候補のCSVレビューと旧版判定の検証を用意。予備比較と共有する出典は別splitとして集計。[レビュー手順](g2-lifecycle-review-2026-12-03.md)。
 - 🟢 [Done] ライフサイクル30問のレビュー票に出典の章・オプション位置と期待結果を並べ、承認・差し戻しと実作業秒数を検証・集計。[30問レビュー票](g2-lifecycle-review-2026-12-03.md)。
 - 🟢 [Done] Graphiti＋Neo4jの同一36問診断比較。標準抽出は時間上限に達し、登録済みエッジで検索と回答を実測。[診断比較](g2-graphiti-2026-12-03.md)。
@@ -100,6 +90,11 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 同じ2版を使った1訂正・1撤回の3方式比較。旧版と権限外の根拠に漏れがないことを確認し、Graphitiの再抽出を含む反映時間を測定。[比較と判定](g2-live-lifecycle-2026-12-03.md)。
 - 🟢 [Done] 分割した人手レビューCSVを集計・確定に使えるようにし、未判定の設問だけを再出力。重複した完了判定と作業秒数の二重計上を防止。[再開手順](g2-lifecycle-review-2026-12-03.md#split-submissions-and-resume--分割提出と再開--分批提交与续审)。
 - 🟢 [Done] 票の候補・判定・承認を言語／シナリオ／split別に集計し、各言語100問までの不足件数を表示。 同一出典系列の多言語承認をまとめたカバー数と、split・言語別の承認不足シナリオも集計。[集計仕様](g2-lifecycle-review-2026-12-03.md)。
+- 🟢 [Done] G2判定用の独立セット確定を追加。出典重複を検査し、独立splitの人手承認と個別シナリオの充足だけで判定する。 [三言語の仕様・検証](g2-lifecycle-review-2026-12-03.md#independent-g2-export--独立したg2評価セットの確定--独立-g2-评估集定稿)
+- 🟢 [Done] 既存の開発・予備比較22出典と照合し、Python公式マニュアル12ページから独立候補を各言語108問作成。5種のライフサイクルと通常検索の出典位置・期待結果をレビュー票に記載。 [レビュー票](g2-independent-review-2026-12-05.md)
+- 🟢 [Done] 独立レビュー票を言語・分類別に分担し、提出済み全票を照合して再開できる。独立候補の全判定で実作業秒数を検証。 [分担手順](g2-independent-review-2026-12-05.md#assignments-and-time-tracking--分担と実作業時間--分工与实际工时)
+- 🟢 [Done] 独立レビュー残数から最大承認数と不足する必須シナリオを算出し、補充が必要な最低件数を報告。 [候補の充足見込み](g2-independent-review-2026-12-05.md#candidate-capacity--候補の充足見込み--候选容量)
+- 🟢 [Done] 独立評価の確定前に正規化済み設問文の重複と評価意図のsplit間再利用を検出。現行324問で該当0件。 [検証結果](g2-independent-review-2026-12-05.md#duplicate-checks--設問の重複検査--题目重复检查)
 - 🟠 [Next] 実文書の各言語100問以上を人手で承認し、独立セットの比較、本番相当の費用・人手作業時間を測る。
 - ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
 
@@ -110,7 +105,11 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 1万・10万のRecord／Relation／Evidenceで、20並行の確定根拠取得と訂正中の旧版除外を開発環境で実測。出典固定の重複確認を整理し、改修後の両試行でp95 ≤ 500 ms・エラー率1%未満。[三言語レポート](g3-retrieval-load-2026-12-04.md)。
 - 🟢 [Done] 字句・併用検索を1万件と10万件で20並行測定。再検証Jobの開始待ちと新版ベクトル索引の追従を実測し、旧チャンクが残る間も訂正前の版を除外。[三言語レポート](g3-search-load-2026-12-04.md)。
 - 🟢 [Done] 10万件・20並行で字句p95 331 ms、字句一致ありの併用p95 319 ms、ベクトル補完のタイムアウト0/20。索引更新前の旧版除外を再検証。[再計測](g3-search-retest-2026-12-04.md)。
-- 🟠 [Next] ベクトル補完の遅延と命中率の改善。実運用分布、Job滞留、複数訂正の追従分位値を測る。
+- 🟢 [Done] 1万・10万件の20並行で、数字で終わる識別子の1文字欠落を補完。両規模で上位10件命中20/20、タイムアウト0/20。索引更新前の旧版除外を再検証。 [仕様・負荷試験](hybrid-search.md#g3-missing-character-load-test--g3-文字欠落の負荷試験--g3-缺字负载测试)
+- 🟢 [Done] 1万・10万件で12出典を同時に訂正し、旧版除外・Job待ち・新版索引の追従分位値を計測。両規模で旧版返却0件、実Workerが12/12件のRelationを候補に戻した。 [三言語の実測](g3-correction-burst-2026-12-04.md)
+- 🟢 [Done] 1万・10万件で、検索20並行と12出典の訂正を重ねた負荷試験。訂正後の監視で旧版返却0件。Job滞留・待ち時間・新版検索を計測。 [三言語の実測](g3-search-correction-overlap-2026-12-05.md)
+- 🟢 [Done] 厳密ベクトル補完でしきい値未満を集約前に除外。10万件・20並行の合成試験でp95が3,512→553 ms。再検証の時刻をDBに統一し、Relationを12/12件候補に戻した。 [三言語の実測](hybrid-search.md#exact-vector-fallback--厳密ベクトル補完--精确向量补充)
+- 🟠 [Next] 汎用ベクトル補完の遅延と命中率を改善する。実運用に近い照会分布で反復し、検索p95と訂正追従の再現性を確認する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない
@@ -129,8 +128,10 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 
 ## 研究track — DBのリリースから独立
 
+- 🟢 [Done] 訂正・撤回・矛盾で関係する問いだけを再検証候補にし、件数上限・完了確認付きで再開するオフライン実験。合成100問で全走査と同じ3問を選択。 [設計・検証](evidence-followups.md)
 - 🟢 [Done] RWKV-7を着想にした再帰状態の来歴照合をオフラインで検証。追記時は再利用、訂正・撤回・権限等の変更時は再構築し、6ケースで全再生と一致。[三言語レポート](rwkv-recurrent-evidence.md)。
-- 🔴 [Later] 実モデルの固定チェックポイントで想起・引用・メモリを検証し、照合と再計算を含む遅延を測る。
+- 🟢 [Done] 固定した実モデル（RWKV-7 World 0.1B）で状態再利用と全再生を比較。三言語で回答・引用の正確さ、遅延、状態サイズとピークRSSを測定し、訂正・撤回・権限縮小後に初期状態から再計算することを確認。[三言語レポート](rwkv-recurrent-evidence.md)。
+- 🔴 [Later] 実文書・指示調整済みモデルで、自由記述の引用精度、長文、複数ワーカーでの権限変更と状態破棄を検証する。現時点では研究用の評価とする。
 
 - 🔴 [Later] [意味凝縮 SC-0〜SC-2](semantic-condensation-and-concept-discovery.md)：文章量と文脈多様性の比較、条件付き概念抽出、既存概念との照合、上限付き再探索。生成例を独立証拠に数えず、未知事例で有用性を測る。
 
@@ -138,30 +139,14 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] RISAの依存単位失効・再利用時の登録条件と、SARA Engineの同一入力比較を根拠パックの合成再生に適用。版・権限・撤回を含む664応答が全件再計算と一致。[三言語の検証結果](related-projects-evidence-cache-2026-12-04.md)。
 - 🔴 [Later] G1の版固定・失効検知後、実データで差分更新と全件再構築を比較。依存索引の保守、検証、再構築を含む総時間・メモリを計測し、撤回済み根拠が再利用される場合は採用しない。推論と文章化の分離は根拠パックを候補に検証し、局所逆伝播は独立研究とする。
 
-English: The offline fixture rebuilds 2 of 1,000 evidence packs per local correction, withdrawal or approval revocation, with exact agreement against full refresh. Broad changes rebuild all packs; an unreliable change feed requires an authoritative snapshot. Production reuse requires revision tracking and measured end-to-end gains. This does not measure model FLOPs.
-
-简体中文：离线合成实验中，局部更正、撤回或取消审核只需重建1,000个证据包中的2个，结果与全量重建完全一致。大范围变更时全量重建，变更记录不可靠时必须读取权威快照。生产使用须先完成版本追踪，再测量端到端收益。本实验未测量模型FLOPs。
-
 - 🟢 [Done] **根拠量の制御と経路選択（オフライン実験）:** `bun experiments/evidence-routing.js`。確定済みIDの照会だけ必要な根拠を抽出し、欠落・曖昧・予算超過・対象外の照会は追加確認へ回す。差分再構築後の訂正版を使い、撤回後は簡易経路を拒否。合成例のJSONは95→52 UTF-8 bytes。
 - 🔴 [Later] 実モデルで固定経路と比較し、回答品質・入力トークン・追加確認を含む総コストと遅延を測定する。量子化、KV管理、先読み生成は推論サーバー選定後の比較対象。
-
-English: The offline router compacts evidence for exact lookups and sends missing, ambiguous or over-budget cases to review. Bytes are a context-size proxy; no model routing, token savings or inference cost was measured.
-
-简体中文：离线路由仅为精确查询压缩证据；证据缺失、歧义或超出预算时转入复核。字节数仅反映上下文大小，未测量模型路由、词元节省或推理成本。
 
 - 🟢 [Done] **品質ゲート付き根拠パック縮小（オフライン実験）:** `bun experiments/evidence-pruning.js`。候補選定と検証の照会を分け、元のパックと根拠・版・経路が一致した場合だけ縮小を採用。合成例は6→3件、305→154 bytes。同じ3件を残す固定対照は中国語＋英語の照会で劣化し、元のパックに戻った。
 - 🔴 [Later] 実トレーナーを導入する場合は、全幅・最初から小幅・同じ時点のランダム縮小を比較し、候補探索と失敗分岐も含めて同品質までの総GPU時間を計測する。
 
-English: The offline gate compares compact evidence against the original on separate validation requests. An equal-width control regressed and was rejected. This does not prune model weights or measure training efficiency.
-
-简体中文：离线质量门使用独立的验证请求比较精简证据和原始证据。同等大小的固定对照出现回退，因此被拒绝。此实验不剪枝模型权重，也未测量训练效率。
-
 - 🟢 [Done] **明示条件で打ち切る根拠照会（オフライン実験）:** [CRAM論文 §4.2](https://arxiv.org/html/2611.17309v1)の早期停止を着想に、要求IDの根拠がすべて一意に揃う場合だけ簡易経路を選ぶ。欠落・曖昧・予算切れは追加確認に回す。`bun experiments/evidence-stop.js` では構築済み索引に対し、1,000件の走査に対する2回のID照会を確認。
 - 🔴 [Later] 本番化の前に、同一スナップショット・権限境界・版固定を保証し、索引構築や更新を含めて全走査と比較する。
-
-English: The offline lookup stops at explicit evidence completeness or escalates on ambiguity, absence or budget exhaustion. The fixture uses two indexed lookups; it does not measure end-to-end speed.
-
-简体中文：离线查询在所需证据完整且唯一时停止；存在歧义、缺失或预算耗尽时转入复核。示例执行两次索引查询，未测量端到端速度。
 
 - 🟢 [Done] **対比較記録と候補撤回:** [自己重み編集論文](https://arxiv.org/html/2611.21885v1)から評価手順を採用し、既存根拠縮小実験へ入力hash、全照会の変更前後結果、拒否理由を追加。全件拒否の検証集合での誤採用を防止。`bun experiments/evidence-pruning.js --json`。[検証・制限（日本語／English／简体中文）](paired-evidence-evaluation-progress-2026-11-19.md)。
 - 🔴 [Later] 実モデルの評価基盤で、探索・採否・最終評価を分離し、同一seed／token予算の対比較と総コスト・分野別退行を測定。重み自己編集は独立研究とし、本番DBの自動変更へ接続しない。
@@ -169,16 +154,8 @@ English: The offline lookup stops at explicit evidence completeness or escalates
 - 🟢 [Done] **検索順位の説明・再構成実験。** [iWSP論文](https://arxiv.org/html/2611.18114v1)の明示的な計算と再構成監査を、検索の比較基準に応用。題名・本文の一致を別々に採点し、寄与を出力する。合成三言語fixtureでID順との比較と独立した式による順位再構成を確認。実行は `bun experiments/interpretable-ranking.js`。
 - 🔴 [Later] G2の固定評価セットで、字句順・説明可能な順位付け・Embedding併用を比較する。題名だけ一致する誤誘導、表記ゆれ、訂正・撤回を含め、品質と根拠の再現性を確認してから順位付けを本番へ採用する。
 
-English. The offline experiment reports title and body score contributions and reconstructs the result independently on fixed synthetic cases. Production ranking requires a separate evaluation set, including misleading titles and withdrawn sources.
-
-简体中文。离线实验报告标题和正文的评分贡献，并在固定合成用例上独立重建排序。生产排序需通过独立评估，包括误导性标题和已撤回来源。
-
 - 🟢 [Done] **順位付け重みの進化戦略比較。** [Evolution Strategies at Scale §3](https://arxiv.org/html/2509.24372v3)の摂動・評価・更新を、検索の題名／本文重み比に適用したオフライン実験。固定重み、グリッド、進化戦略は別の合成評価6件でいずれもTop-1が3件。調整評価はグリッド5回、進化戦略65回。出典失効を模した対象外文書は全方式で0件。`bun experiments/ranking-evolution.js`。この比較では進化戦略の優位性は確認できなかった。
 - 🔴 [Later] 順位付けの特徴や調整対象が増えた場合に、同一評価予算・複数seed・独立評価集合で進化戦略を再比較する。
-
-English. The synthetic hold-out tied at 3/6 across fixed weights, grid search and evolution strategies. Grid search required fewer tuning evaluations. Eligibility stays outside the optimizer.
-
-简体中文。固定权重、网格搜索和进化策略在合成保留集上均命中3/6。网格搜索的调参评估次数更少。候选资格由优化器之外的规则决定。
 
 - 🔴 [Later] Structure／Delta／Transformation、構造共有・未知関係生成、factorization／composition
 - 🔴 [Later] cross-modal Factor、自己組織化Unit／Assembly、Stability／Replay、Spectral scorer
@@ -193,4 +170,4 @@ English. The synthetic hold-out tied at 3/6 across fixed weights, grid search an
 1. Nextは現在着手するgateの未完了項目だけに付ける。後段は依存gateが完了してからNextへ移す。
 2. Doneへ移す際は、変更・migration・試験コマンド・結果・残る制限をprogress文書へ記録する。
 3. API数やtable数を成果指標にしない。正しい訂正、根拠の再現、利用者の工数削減を評価する。
-4. 各gateで続行／範囲縮小を決定する。未達のまま研究機能追加で成果を代替しない。
+4. 各gateで続行／範囲縮小を決定する。未達のまま研究機能追加で成果を代替しない。3言語版を同時に更新する。

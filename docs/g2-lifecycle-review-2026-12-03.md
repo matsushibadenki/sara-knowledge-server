@@ -87,3 +87,17 @@ Submit separate CSV files without merging them manually. Blank rows can overlap.
 `lifecycle_approval_gaps` は、承認が揃っていないシナリオをsplit・言語別に表示する。予備比較由来の承認はそのsplitの充足状況に反映する。
 
 `lifecycle_approval_gaps` 按划分与语言列出仍缺批准的场景。试验来源的批准计入对应划分。
+
+## Independent G2 export / 独立したG2評価セットの確定 / 独立 G2 评估集定稿
+
+**English.** Use `freeze-heldout` for the G2 decision. Label independent candidates `held-out` before generating their review sheets, and declare `development_source_families` as a nonempty list of the development and pilot source-family keys in the packet's `sources` catalog. The command checks all held-out candidates for overlap with the declared inventory and other splits, by source family, exact URL without fragment, and available SHA-256. Expected and excluded references are checked. It requires 100 human approvals per language and all five lifecycle scenarios per language, then exports only approved held-out cases and their catalog entries. This check relies on a complete source-family inventory. Manually confirm near-duplicates and time separation. The current 330-candidate packet contains two recorded approvals and zero held-out candidates, so it cannot yet be exported for G2.
+
+**日本語。** G2判定用は `freeze-heldout` を使う。レビュー票を生成する前に独立候補へ `held-out` を設定し、開発・予備比較で使った出典系列キーを `sources` の項目として登録して、空でない `development_source_families` に列挙する。候補全体について、宣言した出典群および他のsplitとの重複を、系列キー・フラグメントを除いた完全一致URL・利用可能なSHA-256で確認する。提示・除外の両方の出典を照合する。各言語100件以上の人手承認と5種類すべてのライフサイクル承認がそろえば、承認済みの独立候補と参照する出典項目だけを出力する。出典一覧の完全性が前提で、近重複と時期の分離は人手で確認する。現行の330候補には承認記録が2件あり、独立候補は0件のため、G2判定用には未確定。
+
+**简体中文。** G2 判定使用 `freeze-heldout`。生成审核表前，将独立候选标为 `held-out`，并在 `development_source_families` 非空列表中声明开发及试验所用来源系列在 `sources` 目录中的键。按来源系列、去除片段后的完整 URL 和可用的 SHA-256 检查所有候选与已声明来源及其他分组是否重叠，同时检查应展示和应排除的引用。每种语言须有至少 100 条人工批准并覆盖全部五种生命周期场景，之后仅导出已批准的独立案例及其来源目录项。检查依赖完整的来源清单，近重复和时间隔离仍需人工确认。当前 330 个候选已有 2 条批准记录，独立候选为 0，尚无法为 G2 定稿。
+
+```sh
+python3 scripts/g2-review.py check packet.json review.csv
+python3 scripts/g2-review.py freeze-heldout packet.json review.csv > approved-heldout.json
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_g2_review.py
+```

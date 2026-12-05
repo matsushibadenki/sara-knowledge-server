@@ -1,12 +1,15 @@
 """Export a review queue or validate decisions against the unchanged packet."""
+import argparse
 import collections
 import csv
 import hashlib
 import json
 import statistics
 import sys
+import unicodedata
 from datetime import date
 from pathlib import Path
+from urllib.parse import urldefrag
 
 REVIEW = ("reviewer", "reviewed_on", "decision", "rationale")
 CONTEXT = ("id", "fingerprint", "language", "split", "scenario", "as_of", "role", "question", "expected")
@@ -14,6 +17,8 @@ FIELDS = (*CONTEXT, "sources", *REVIEW)
 LIFECYCLE = {"correction", "withdrawal", "conflict", "temporal", "access"}
 EVIDENCE = ("evidence_to_show", "evidence_to_exclude")
 TIME = "active_seconds"
+LANGUAGES = ("en", "ja", "zh-CN")
+HELDOUT = "held-out"
 
 
 def readable_refs(refs):
@@ -23,8 +28,11 @@ def readable_refs(refs):
 def row_for(case, packet):
     content = {key: value for key, value in case.items() if key != "human_review"}
     source = packet["sources"].get(case["source_family"])
+    payload = [content, source]
+    if case["split"] == HELDOUT:
+        payload.append({key: packet["sources"][key] for key in sorted(case_source_keys(case, packet["sources"]))})
     fingerprint = hashlib.sha256(
-        json.dumps([content, source], sort_keys=True, ensure_ascii=False).encode()
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
     lookup = {**(source or {}), "anchor": case.get("source_anchor"), "locator": case.get("source_locator")}
     refs = {"allowed": case.get("expected_sources", [lookup]), "forbidden": case.get("forbidden_sources", [])}
@@ -38,27 +46,124 @@ def row_for(case, packet):
     }
 
 
+def case_source_keys(case, sources):
+    refs = [case["source_family"]]
+    for field in ("expected_sources", "forbidden_sources"):
+        refs.extend(ref.get("key") for ref in case.get(field, []))
+    return {key for key in refs if key in sources}
+
+
+def source_identities(source):
+    identities = set()
+    if source.get("url"):
+        identities.add(("url", urldefrag(source["url"])[0]))
+    if source.get("sha256"):
+        identities.add(("sha256", source["sha256"].lower()))
+    return identities
+
+
+def heldout_readiness(packet, approvals, completed=()):
+    sources = packet["sources"]
+    development = packet.get("development_source_families")
+    declared = (isinstance(development, list) and bool(development)
+                and all(isinstance(key, str) and key in sources and source_identities(sources[key])
+                        for key in development))
+    def identities(case):
+        keys = {("family", case["source_family"])}
+        for key in case_source_keys(case, sources):
+            keys.add(("family", key))
+            keys.update(source_identities(sources[key]))
+        for field in ("expected_sources", "forbidden_sources"):
+            for ref in case.get(field, []):
+                keys.update(source_identities(ref))
+        return keys
+
+    def question_key(case):
+        question = unicodedata.normalize("NFKC", case.get("question", "")).casefold()
+        return (case["language"], " ".join(question.split())) if question.strip() else None
+
+    other_questions = set()
+    other_intents = set()
+    excluded = set()
+    if declared:
+        for family in development:
+            excluded.add(("family", family))
+            excluded.update(source_identities(sources[family]))
+    for case in packet["cases"]:
+        if case["split"] != HELDOUT:
+            excluded.update(identities(case))
+            if key := question_key(case):
+                other_questions.add(key)
+            if intent := case.get("intent"):
+                other_intents.add(intent)
+    heldout = [case for case in packet["cases"] if case["split"] == HELDOUT]
+    overlaps = [case["id"] for case in heldout if identities(case) & excluded]
+    missing_sources = [case["id"] for case in heldout
+                       if not source_identities(sources.get(case["source_family"], {}))]
+    by_question = collections.Counter(filter(None, map(question_key, heldout)))
+    by_intent = collections.Counter(
+        (case["language"], case["intent"]) for case in heldout if case.get("intent"))
+    duplicate_cases = [
+        case["id"] for case in heldout
+        if question_key(case) in other_questions or by_question[question_key(case)] > 1
+        or case.get("intent") in other_intents
+        or by_intent[(case["language"], case.get("intent"))] > 1
+    ]
+    coverage = {}
+    for language in LANGUAGES:
+        candidates = [case for case in heldout if case["language"] == language]
+        approved = [case for case in candidates if case["id"] in approvals]
+        pending = [case for case in candidates
+                   if case["id"] not in completed and case["id"] not in approvals]
+        attainable = len(approved) + len(pending)
+        unavailable = LIFECYCLE - {case.get("scenario") for case in (*approved, *pending)}
+        coverage[language] = {
+            "approved": len(approved), "shortfall": max(0, 100 - len(approved)),
+            "undecided": len(pending),
+            "max_approvals_without_new_candidates": attainable,
+            "additional_candidates_needed": max(len(unavailable), 100 - attainable),
+            "missing_lifecycle_scenarios": sorted(LIFECYCLE - {case.get("scenario") for case in approved}),
+            "unattainable_lifecycle_scenarios": sorted(unavailable),
+        }
+    ready = declared and not overlaps and not missing_sources and not duplicate_cases and all(
+        not result["shortfall"] and not result["missing_lifecycle_scenarios"]
+        for result in coverage.values()
+    )
+    return {
+        "ready": ready, "candidate_count": len(heldout), "development_sources_declared": declared,
+        "overlap_case_ids": overlaps, "missing_source_case_ids": missing_sources,
+        "duplicate_question_or_intent_case_ids": duplicate_cases, "by_language": coverage,
+    }
+
+
 def main():
-    mode, path, *args = sys.argv[1:]
-    packet = json.loads(Path(path).read_text(encoding="utf-8"))
+    queue_modes = {"queue", "lifecycle-queue", "heldout-queue"}
+    pending_modes = {"pending", "lifecycle-pending", "heldout-pending"}
+    export_modes = queue_modes | pending_modes
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=sorted(export_modes | {"check", "freeze", "freeze-heldout"}))
+    parser.add_argument("packet", type=Path)
+    parser.add_argument("submissions", nargs="*", type=Path)
+    parser.add_argument("--language", choices=LANGUAGES)
+    parser.add_argument("--scenario", choices=sorted(LIFECYCLE | {"lookup"}))
+    options = parser.parse_intermixed_args()
+    mode = options.mode
+    if bool(options.submissions) == (mode in queue_modes):
+        parser.error("queue modes take no review CSVs; other modes require at least one")
+    if (options.language or options.scenario) and mode not in {"heldout-queue", "heldout-pending"}:
+        parser.error("--language and --scenario filter only heldout-queue and heldout-pending")
+    packet = json.loads(options.packet.read_text(encoding="utf-8"))
     rows = {case["id"]: row_for(case, packet) for case in packet["cases"]}
     if len(rows) != len(packet["cases"]):
         raise ValueError("Duplicate case IDs in packet")
-    export_modes = {"queue", "lifecycle-queue", "pending", "lifecycle-pending"}
-    if not ((mode in {"queue", "lifecycle-queue"} and not args)
-            or (mode in {"check", "freeze", "pending", "lifecycle-pending"} and args)):
-        raise ValueError(
-            "Usage: g2-review.py {queue,lifecycle-queue} PACKET | "
-            "{check,freeze,pending,lifecycle-pending} PACKET CSV [CSV ...]"
-        )
     seen = set()
     completed = set()
     counts = collections.Counter()
     approvals = {}
     work = collections.defaultdict(list)
-    for path in args:
+    for path in options.submissions:
         seen_in_file = set()
-        with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+        with path.open(encoding="utf-8-sig", newline="") as stream:
             for entry in csv.DictReader(stream):
                 key = entry["id"]
                 if key not in rows or key in seen_in_file or any(entry.get(field) != rows[key][field] for field in FIELDS if field not in REVIEW):
@@ -79,7 +184,7 @@ def main():
                 if date.fromisoformat(entry["reviewed_on"]) > date.today():
                     raise ValueError(f"Review date is in the future: {key}")
                 seconds = (entry.get(TIME) or "").strip()
-                if entry["scenario"] in LIFECYCLE and not seconds:
+                if (entry["split"] == HELDOUT or entry["scenario"] in LIFECYCLE) and not seconds:
                     raise ValueError(f"Missing active review time: {key}")
                 if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
                     raise ValueError(f"Review time must be a positive integer in seconds: {key}")
@@ -92,16 +197,37 @@ def main():
                     approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
     if mode in export_modes:
         lifecycle = mode.startswith("lifecycle-")
-        fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources") if lifecycle else (*FIELDS, TIME)
+        heldout = mode.startswith("heldout-")
+        with_evidence = lifecycle or heldout
+        fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources") if with_evidence else (*FIELDS, TIME)
         writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
         writer.writeheader()
         for key, row in rows.items():
             if key in completed or (lifecycle and row["scenario"] not in LIFECYCLE):
                 continue
-            if lifecycle:
+            if heldout and row["split"] != HELDOUT:
+                continue
+            if options.language and row["language"] != options.language:
+                continue
+            if options.scenario and row["scenario"] != options.scenario:
+                continue
+            if with_evidence:
                 refs = json.loads(row["sources"])
                 row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[side]) for side in ("allowed", "forbidden"))))}
             writer.writerow(row)
+        return
+    readiness = heldout_readiness(packet, approvals, completed)
+    if mode == "freeze-heldout":
+        if not readiness["ready"]:
+            raise ValueError(f"G2 held-out set is not ready: {json.dumps(readiness, ensure_ascii=False)}")
+        cases = [{**case, "human_review": approvals[case["id"]]}
+                 for case in packet["cases"] if case["split"] == HELDOUT and case["id"] in approvals]
+        sources = packet["sources"]
+        source_keys = set().union(*(case_source_keys(case, sources) for case in cases))
+        print(json.dumps({
+            "schema": "sara.g2-manual-approved/1",
+            "sources": {key: sources[key] for key in sorted(source_keys)}, "cases": cases,
+        }, ensure_ascii=False, indent=2))
         return
     if mode == "freeze":
         by_language = collections.Counter(rows[key]["language"] for key in approvals)
@@ -153,6 +279,7 @@ def main():
             lifecycle_gaps.append({"split": split, "language": lang, "missing_approved_scenarios": missing})
     print(json.dumps({
         "candidate_count": len(rows),
+        "heldout_readiness": readiness,
         "submitted_rows": len(seen),
         "declared_reviews": len(completed),
         "unreviewed_count": len(rows) - len(completed),

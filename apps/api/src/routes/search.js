@@ -138,6 +138,16 @@ search.get('/hybrid',
     const embedding = encodeSearchText(q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
     const literal = literalMatches(recordDocument, terms);
+    const normalizedQuery = terms.length === 1 ? terms[0].toLowerCase() : '';
+    // Insert one missing internal character while preserving every supplied
+    // character (including identifier digits). The query contains no LIKE metacharacters.
+    const identifierSuffix = normalizedQuery.length <= 32
+      ? /^[a-z]{5,}([0-9]{3,})$/.exec(normalizedQuery)?.[1] : undefined;
+    const typoPatterns = identifierSuffix
+      ? Array.from({ length: normalizedQuery.length - identifierSuffix.length }, (_, i) =>
+        '%' + normalizedQuery.slice(0, i + 1) + '_' + normalizedQuery.slice(i + 1) + '%')
+      : [];
+    const typoMatches = sql.join(typoPatterns.map((pattern) => sql`${recordDocument} LIKE ${pattern}`), sql` OR `);
     const queryVector = JSON.stringify(embedding);
     const data = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
@@ -149,8 +159,9 @@ search.get('/hybrid',
           left(v.plain_text, 2000) AS excerpt` : sql``}`;
 
       // Keep literal matching independent of result ID order so it can use the
-      // trigram index. Vector fallback scores chunk sets rather than probing
-      // each eligible version separately.
+      // trigram index. Try word-level typo matches only after a literal miss.
+      // For MAX similarity, below-cutoff chunks cannot change a qualifying
+      // version's score. Filter before grouping and apply eligibility before LIMIT.
       return tx.execute(sql`
         WITH literal_versions AS MATERIALIZED (
           SELECT v.id
@@ -163,9 +174,30 @@ search.get('/hybrid',
           JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
           WHERE ${eligibility}
-        ), lexical_ranked AS (
-          SELECT h.*, true AS lexical_match, score.similarity
-          FROM lexical_hits h
+        ), typo_versions AS MATERIALIZED (
+          ${identifierSuffix ? sql`
+            SELECT v.id
+            FROM dataset.record_versions v
+            WHERE NOT EXISTS (SELECT 1 FROM lexical_hits)
+              AND v.is_current AND v.deleted_at IS NULL
+              AND ${recordDocument} LIKE ${'%' + identifierSuffix + '%'}
+              AND (${typoMatches})
+          ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`}
+        ), typo_hits AS MATERIALIZED (
+          SELECT ${projection}, false AS lexical_match, true AS typo_match
+          FROM typo_versions t
+          JOIN dataset.record_versions v ON v.id=t.id
+          JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+          LEFT JOIN dataset.sources s ON s.id=v.source_id
+          WHERE ${eligibility}
+          ORDER BY r.id LIMIT ${limit}
+        ), text_ranked AS (
+          SELECT h.*, score.similarity
+          FROM (
+            SELECT h.*, true AS lexical_match, false AS typo_match FROM lexical_hits h
+            UNION ALL
+            SELECT * FROM typo_hits
+          ) h
           LEFT JOIN LATERAL (
             SELECT max(1 - (c.embedding <=> ${queryVector}::vector)) AS similarity
             FROM dataset.record_search_chunks c
@@ -174,32 +206,33 @@ search.get('/hybrid',
         ), vector_scores AS MATERIALIZED (
           SELECT c.record_version_id, max(1 - (c.embedding <=> ${queryVector}::vector)) AS similarity
           FROM dataset.record_search_chunks c
-          JOIN dataset.record_versions v ON v.id=c.record_version_id
-          JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
-          LEFT JOIN dataset.sources s ON s.id=v.source_id
-          WHERE (SELECT count(*) FROM lexical_hits) < ${limit}
-            AND c.encoder=${ENCODER} AND ${eligibility}
-            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
-          GROUP BY c.record_version_id, r.id
-          HAVING max(1 - (c.embedding <=> ${queryVector}::vector)) >= ${asOf ? 0 : 0.5}
-          ORDER BY similarity DESC, r.id LIMIT ${limit}
+          WHERE (SELECT count(*) FROM lexical_hits) + (SELECT count(*) FROM typo_hits) < ${limit}
+            AND c.encoder=${ENCODER}
+            AND 1 - (c.embedding <=> ${queryVector}::vector) >= ${asOf ? 0 : 0.5}
+            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=c.record_version_id)
+            AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=c.record_version_id)
+          GROUP BY c.record_version_id
         ), vector_ranked AS (
-          SELECT ${projection}, false AS lexical_match, score.similarity
+          SELECT ${projection}, false AS lexical_match, false AS typo_match, score.similarity
           FROM vector_scores score
           JOIN dataset.record_versions v ON v.id=score.record_version_id
           JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
+          WHERE ${eligibility}
+          ORDER BY score.similarity DESC, r.id LIMIT ${limit}
         )
         SELECT * FROM (
-          SELECT * FROM lexical_ranked UNION ALL SELECT * FROM vector_ranked
+          SELECT * FROM text_ranked UNION ALL SELECT * FROM vector_ranked
         ) ranked
-        ORDER BY lexical_match DESC, similarity DESC NULLS LAST, id LIMIT ${limit}`);
+        ORDER BY lexical_match DESC, typo_match DESC,
+          CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
+        LIMIT ${limit}`);
     }).catch((error) => {
       if (unwrapDatabaseError(error)?.code === '57014') return null;
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
-    return c.json({ data, meta: { mode, encoder: ENCODER, comparison: 'lexical-first-cosine', ...(asOf ? { as_of: asOf } : {}) }, error: null });
+    return c.json({ data, meta: { mode, encoder: ENCODER, comparison: 'lexical-then-typo-then-cosine', ...(asOf ? { as_of: asOf } : {}) }, error: null });
   });
 
 export default search;

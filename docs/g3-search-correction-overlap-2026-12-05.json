@@ -1,0 +1,466 @@
+[
+  {
+    "scale": 10000,
+    "clients": 20,
+    "calls_per_path": 100,
+    "seed_ms": 2041.052209,
+    "load": {
+      "lexical": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 7484.426332999999,
+        "p50_ms": 1463.2568749999991,
+        "p95_ms": 2141.6190000000006
+      },
+      "hybrid": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 8627.049458,
+        "p50_ms": 1692.8982079999987,
+        "p95_ms": 1965.2657919999983
+      },
+      "hybrid-typo": {
+        "requested": 20,
+        "statuses": {
+          "200": 20
+        },
+        "wrong": 0,
+        "target_hits": 20,
+        "typo_hits": 20,
+        "wall_ms": 1743.3111250000002,
+        "p50_ms": 968.2822500000002,
+        "p95_ms": 1727.280375000002
+      }
+    },
+    "concurrent_search": {
+      "lexical": {
+        "requested": 81,
+        "statuses": {
+          "200": 81
+        },
+        "guarded_successes": 0,
+        "p50_ms": 144.00608400000056,
+        "p95_ms": 5008.641791000002
+      },
+      "hybrid": {
+        "requested": 81,
+        "statuses": {
+          "200": 80,
+          "503": 1
+        },
+        "guarded_successes": 0,
+        "p50_ms": 128.468832999999,
+        "p95_ms": 2531.566708999999
+      },
+      "hybrid-canary": {
+        "requested": 80,
+        "statuses": {
+          "200": 78,
+          "503": 2
+        },
+        "guarded_successes": 74,
+        "p50_ms": 127.10199999999895,
+        "p95_ms": 2867.194875000001
+      },
+      "hybrid-typo": {
+        "requested": 81,
+        "statuses": {
+          "200": 81
+        },
+        "guarded_successes": 0,
+        "p50_ms": 230.4482080000016,
+        "p95_ms": 7141.4415839999965
+      },
+      "lexical-canary": {
+        "requested": 78,
+        "statuses": {
+          "200": 78
+        },
+        "guarded_successes": 74,
+        "p50_ms": 123.21229100000346,
+        "p95_ms": 8188.680625000001
+      }
+    },
+    "correction": {
+      "samples": [
+        {
+          "old_excluded_ms": 19079.896292,
+          "index_and_check_ms": 436.16091599999345,
+          "refresh_and_check_ms": 1233.7814999999973,
+          "new_vector_visible_ms": 20533.405375,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 355.426
+        },
+        {
+          "old_excluded_ms": 17375.232792,
+          "index_and_check_ms": 303.42112500000076,
+          "refresh_and_check_ms": 845.4554999999964,
+          "new_vector_visible_ms": 20145.140292,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 422.34
+        },
+        {
+          "old_excluded_ms": 18803.347332999998,
+          "index_and_check_ms": 232.24158299999544,
+          "refresh_and_check_ms": 878.3937499999956,
+          "new_vector_visible_ms": 20178.085708,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 266.449
+        },
+        {
+          "old_excluded_ms": 9602.987749999997,
+          "index_and_check_ms": 272.7494580000057,
+          "refresh_and_check_ms": 1007.3152500000069,
+          "new_vector_visible_ms": 20307.013625000003,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 365.485
+        },
+        {
+          "old_excluded_ms": 19090.544083999997,
+          "index_and_check_ms": 327.49033300000156,
+          "refresh_and_check_ms": 887.9914170000047,
+          "new_vector_visible_ms": 20187.702042,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 351.957
+        },
+        {
+          "old_excluded_ms": 12582.317250000004,
+          "index_and_check_ms": 413.3379170000044,
+          "refresh_and_check_ms": 1159.6877090000053,
+          "new_vector_visible_ms": 20459.400125000004,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 418.367
+        },
+        {
+          "old_excluded_ms": 19125.673208,
+          "index_and_check_ms": 352.5559159999975,
+          "refresh_and_check_ms": 1050.2438750000001,
+          "new_vector_visible_ms": 20349.962083,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 357.437
+        },
+        {
+          "old_excluded_ms": 2846.9533330000013,
+          "index_and_check_ms": 313.43649999999616,
+          "refresh_and_check_ms": 1134.7484169999952,
+          "new_vector_visible_ms": 20434.472832999996,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 357.136
+        },
+        {
+          "old_excluded_ms": 19131.403,
+          "index_and_check_ms": 349.14616699999897,
+          "refresh_and_check_ms": 890.3714590000018,
+          "new_vector_visible_ms": 20190.101834,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 348.056
+        },
+        {
+          "old_excluded_ms": 2243.529416999998,
+          "index_and_check_ms": 283.3072919999977,
+          "refresh_and_check_ms": 998.3259170000019,
+          "new_vector_visible_ms": 20298.062417,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 361.686
+        },
+        {
+          "old_excluded_ms": 19152.132459000004,
+          "index_and_check_ms": 364.390250000004,
+          "refresh_and_check_ms": 1083.4569580000025,
+          "new_vector_visible_ms": 20383.201000000005,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 349.146
+        },
+        {
+          "old_excluded_ms": 2343.439707999998,
+          "index_and_check_ms": 399.359666999997,
+          "refresh_and_check_ms": 1137.2878329999949,
+          "new_vector_visible_ms": 20437.037624999997,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 361.003
+        }
+      ],
+      "percentiles": {
+        "old_excluded_ms": {
+          "p50_ms": 17375.232792,
+          "p95_ms": 19152.132459000004
+        },
+        "index_and_check_ms": {
+          "p50_ms": 327.49033300000156,
+          "p95_ms": 436.16091599999345
+        },
+        "refresh_and_check_ms": {
+          "p50_ms": 1007.3152500000069,
+          "p95_ms": 1233.7814999999973
+        },
+        "new_vector_visible_ms": {
+          "p50_ms": 20307.013625000003,
+          "p95_ms": 20533.405375
+        },
+        "revalidation_statement_start_ms": {
+          "p50_ms": 357.136,
+          "p95_ms": 422.34
+        }
+      },
+      "peak_sampled_pending_jobs": 0,
+      "backlog_sampling_ms": 50,
+      "relations_demoted": 12,
+      "forbidden_versions": 0
+    },
+    "fixture": {
+      "terms": 100,
+      "text_bytes": 425,
+      "hot_query_fraction": 0,
+      "encoder": "char-ngram-hash/1",
+      "source_corrections": 12
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 192003095,
+      "logical_cpus": 10,
+      "ram_bytes": 34359738368,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    }
+  },
+  {
+    "scale": 100000,
+    "clients": 20,
+    "calls_per_path": 100,
+    "seed_ms": 16033.244583,
+    "load": {
+      "lexical": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 659.1342919999988,
+        "p50_ms": 112.40870799999902,
+        "p95_ms": 180.40674999999828
+      },
+      "hybrid": {
+        "requested": 100,
+        "statuses": {
+          "200": 100
+        },
+        "wrong": 0,
+        "target_hits": 100,
+        "wall_ms": 852.2299160000002,
+        "p50_ms": 150.74783299999763,
+        "p95_ms": 213.37858300000153
+      },
+      "hybrid-typo": {
+        "requested": 20,
+        "statuses": {
+          "200": 20
+        },
+        "wrong": 0,
+        "target_hits": 20,
+        "typo_hits": 20,
+        "wall_ms": 1050.5449169999993,
+        "p50_ms": 566.8886249999996,
+        "p95_ms": 995.1804999999986
+      }
+    },
+    "concurrent_search": {
+      "lexical-canary": {
+        "requested": 43,
+        "statuses": {
+          "200": 43
+        },
+        "guarded_successes": 39,
+        "p50_ms": 151.31304100000125,
+        "p95_ms": 513.7538329999988
+      },
+      "hybrid-canary": {
+        "requested": 46,
+        "statuses": {
+          "200": 46
+        },
+        "guarded_successes": 39,
+        "p50_ms": 194.81091700000252,
+        "p95_ms": 435.9180410000008
+      },
+      "lexical": {
+        "requested": 46,
+        "statuses": {
+          "200": 46
+        },
+        "guarded_successes": 0,
+        "p50_ms": 278.71566600000006,
+        "p95_ms": 560.3351670000011
+      },
+      "hybrid": {
+        "requested": 46,
+        "statuses": {
+          "200": 46
+        },
+        "guarded_successes": 0,
+        "p50_ms": 252.62454200000138,
+        "p95_ms": 548.5057500000003
+      },
+      "hybrid-typo": {
+        "requested": 50,
+        "statuses": {
+          "200": 50
+        },
+        "guarded_successes": 0,
+        "p50_ms": 745.0823339999988,
+        "p95_ms": 1016.0528750000012
+      }
+    },
+    "correction": {
+      "samples": [
+        {
+          "old_excluded_ms": 537.9371659999997,
+          "index_and_check_ms": 736.9694999999992,
+          "refresh_and_check_ms": 2355.4554580000004,
+          "new_vector_visible_ms": 3549.0500409999986,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 146.755
+        },
+        {
+          "old_excluded_ms": 351.99462499999936,
+          "index_and_check_ms": 722.596290999998,
+          "refresh_and_check_ms": 2373.5931659999987,
+          "new_vector_visible_ms": 3567.2546660000007,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 134.08
+        },
+        {
+          "old_excluded_ms": 549.9175829999986,
+          "index_and_check_ms": 912.0060420000009,
+          "refresh_and_check_ms": 2372.696584000001,
+          "new_vector_visible_ms": 3566.367875,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 142.522
+        },
+        {
+          "old_excluded_ms": 537.7769580000022,
+          "index_and_check_ms": 747.4460409999992,
+          "refresh_and_check_ms": 2389.3289159999986,
+          "new_vector_visible_ms": 3583.0057909999996,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 136.52
+        },
+        {
+          "old_excluded_ms": 121.63249999999971,
+          "index_and_check_ms": 611.8101659999993,
+          "refresh_and_check_ms": 2192.3965409999983,
+          "new_vector_visible_ms": 3386.0819999999985,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 147.6
+        },
+        {
+          "old_excluded_ms": 545.4368330000034,
+          "index_and_check_ms": 722.1988749999982,
+          "refresh_and_check_ms": 2174.219874999999,
+          "new_vector_visible_ms": 3367.9095830000006,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 137.545
+        },
+        {
+          "old_excluded_ms": 130.47791700000016,
+          "index_and_check_ms": 584.6956249999967,
+          "refresh_and_check_ms": 2211.5917499999996,
+          "new_vector_visible_ms": 3405.28975,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 188.051
+        },
+        {
+          "old_excluded_ms": 522.7896250000013,
+          "index_and_check_ms": 506.5641660000001,
+          "refresh_and_check_ms": 1682.9649580000005,
+          "new_vector_visible_ms": 2876.670041000001,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 141.83
+        },
+        {
+          "old_excluded_ms": 565.3516249999993,
+          "index_and_check_ms": 854.4052499999998,
+          "refresh_and_check_ms": 2518.009084000001,
+          "new_vector_visible_ms": 3711.7206250000017,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 127.846
+        },
+        {
+          "old_excluded_ms": 688.054791999999,
+          "index_and_check_ms": 685.3641250000001,
+          "refresh_and_check_ms": 2155.7131670000017,
+          "new_vector_visible_ms": 3349.4354590000003,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 125.909
+        },
+        {
+          "old_excluded_ms": 433.8647920000003,
+          "index_and_check_ms": 761.9143339999973,
+          "refresh_and_check_ms": 2392.066166999997,
+          "new_vector_visible_ms": 3585.796833999997,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 138.182
+        },
+        {
+          "old_excluded_ms": 991.4646249999969,
+          "index_and_check_ms": 522.5763329999972,
+          "refresh_and_check_ms": 1802.044915999999,
+          "new_vector_visible_ms": 2995.781165999997,
+          "old_chunk_count_during_exclusion": 1,
+          "revalidation_statement_start_ms": 132.448
+        }
+      ],
+      "percentiles": {
+        "old_excluded_ms": {
+          "p50_ms": 537.7769580000022,
+          "p95_ms": 991.4646249999969
+        },
+        "index_and_check_ms": {
+          "p50_ms": 722.1988749999982,
+          "p95_ms": 912.0060420000009
+        },
+        "refresh_and_check_ms": {
+          "p50_ms": 2211.5917499999996,
+          "p95_ms": 2518.009084000001
+        },
+        "new_vector_visible_ms": {
+          "p50_ms": 3405.28975,
+          "p95_ms": 3711.7206250000017
+        },
+        "revalidation_statement_start_ms": {
+          "p50_ms": 137.545,
+          "p95_ms": 188.051
+        }
+      },
+      "peak_sampled_pending_jobs": 4,
+      "backlog_sampling_ms": 50,
+      "relations_demoted": 12,
+      "forbidden_versions": 0
+    },
+    "fixture": {
+      "terms": 100,
+      "text_bytes": 425,
+      "hot_query_fraction": 0,
+      "encoder": "char-ngram-hash/1",
+      "source_corrections": 12
+    },
+    "environment": {
+      "postgres": "PostgreSQL 16.16 (Debian 16.16-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+      "shared_buffers": "128MB",
+      "max_connections": "100",
+      "database_bytes": 482532375,
+      "logical_cpus": 10,
+      "ram_bytes": 34359738368,
+      "topology": "in-process API to isolated Docker PostgreSQL over bridge"
+    }
+  }
+]

@@ -134,11 +134,16 @@ integrationTest('hybrid ranking fills literal results first and then scores each
     }
     const literal = await createRecord(q);
     const candidate = await createRecord('Unrelated literal text');
-    const chunk = JSON.stringify(encodeSearchText(q));
+    const belowThreshold = await createRecord('Below cosine cutoff');
+    const vector = encodeSearchText(q);
+    const chunk = JSON.stringify(vector);
+    const opposite = JSON.stringify(vector.map((value) => -value));
     await db.execute(sql`
       INSERT INTO dataset.record_search_chunks (record_version_id, encoder, ordinal, content, embedding)
       VALUES (${candidate.current_version.id}, ${ENCODER}, 0, 'first', ${chunk}::vector),
-             (${candidate.current_version.id}, ${ENCODER}, 1, 'second', ${chunk}::vector)`);
+             (${candidate.current_version.id}, ${ENCODER}, 1, 'second', ${opposite}::vector),
+             (${candidate.current_version.id}, ${ENCODER}, 2, 'third', ${chunk}::vector),
+             (${belowThreshold.current_version.id}, ${ENCODER}, 0, 'opposite', ${opposite}::vector)`);
     const search = async (limit) => {
       const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({
         q, mode: 'candidate', limit: String(limit),
@@ -147,9 +152,72 @@ integrationTest('hybrid ranking fills literal results first and then scores each
       return reply.body.data;
     };
     expect((await search(1)).map(({ id }) => id)).toEqual([literal.id]);
-    const both = await search(2);
+    const both = await search(3);
     expect(both.map(({ id, lexical_match }) => [id, lexical_match]))
       .toEqual([[literal.id, true], [candidate.id, false]]);
     expect(both[1].similarity).toBeCloseTo(1);
+  });
+}, 30_000);
+
+integrationTest('hybrid typo and vector matches respect approval and current source revisions', async () => {
+  await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
+    const reviewer = await roleHeaders('reviewer');
+    const tag = crypto.getRandomValues(new Uint32Array(1))[0].toString().padStart(10, '0');
+    const term = `procedure${tag}`;
+    const typo = `procedur${tag}`;
+    const vectorOnly = `vectorcontrol ${tag}`;
+    async function seedVector(version) {
+      const embedding = JSON.stringify(encodeSearchText(vectorOnly));
+      await db.execute(sql`INSERT INTO dataset.record_search_chunks
+        (record_version_id, encoder, ordinal, content, embedding)
+        VALUES (${version}, ${ENCODER}, 10, 'control', ${embedding}::vector)`);
+    }
+    async function write(path, method, body, status, auth = headers) {
+      const reply = await request('/api/v1' + path, { method, headers: auth, body: JSON.stringify(body) });
+      expect(reply.response.status).toBe(status);
+      return reply.body.data;
+    }
+    async function find(q, mode = 'confirmed') {
+      const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q, mode, limit: '1' }), { headers });
+      expect(reply.response.status).toBe(200);
+      return reply.body.data;
+    }
+    const source = await write('/sources', 'POST', { source_type: 'manual', title: term }, 201);
+    const record = await write('/records', 'POST', {
+      record_type: 'plain_text', source_id: source.id, title: term, content: { text: term },
+    }, 201);
+    const version = record.current_version.id;
+    expect(await find(typo, 'candidate')).toMatchObject([{ version_id: version, lexical_match: false }]);
+    expect(await find(typo)).toEqual([]);
+    async function approve() {
+      const review = await write(`/records/${record.id}/submit-review`, 'POST', {}, 201);
+      await write(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', { decision: 'approved' }, 200, reviewer);
+    }
+    await approve();
+    await write(`/search/records/${record.id}/versions/${version}/index`, 'PUT', {}, 200);
+    expect(await find(term)).toMatchObject([{ version_id: version, lexical_match: true, typo_match: false }]);
+    const [match] = await find(typo);
+    expect(match).toMatchObject({ version_id: version, lexical_match: false });
+    expect(match.typo_match).toBe(true);
+    await seedVector(version);
+    expect(await find(vectorOnly)).toMatchObject([{ version_id: version, lexical_match: false, typo_match: false }]);
+    await write(`/sources/${source.id}`, 'PATCH', { expected_revision: 1, title: `Corrected ${term}` }, 200);
+    const [indexed] = await db.execute(sql`SELECT 1 FROM dataset.record_search_chunks WHERE record_version_id=${version}`);
+    expect(indexed).toBeDefined();
+    expect(await find(typo)).toEqual([]);
+    expect(await find(vectorOnly)).toEqual([]);
+    const replacement = await write(`/records/${record.id}`, 'PATCH', {
+      expected_version: record.current_version.version_number,
+      source_id: source.id, title: term, content: { text: term },
+    }, 200);
+    await approve();
+    expect(await find(typo)).toMatchObject([{
+      version_id: replacement.current_version.id, typo_match: true, similarity: null,
+    }]);
+    await seedVector(replacement.current_version.id);
+    expect(await find(vectorOnly)).toMatchObject([{ version_id: replacement.current_version.id, lexical_match: false, typo_match: false }]);
+    await write(`/sources/${source.id}`, 'DELETE', undefined, 200);
+    expect(await find(typo)).toEqual([]);
+    expect(await find(vectorOnly)).toEqual([]);
   });
 }, 30_000);

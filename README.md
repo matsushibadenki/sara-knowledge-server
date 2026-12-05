@@ -10,7 +10,7 @@ When an AI system's sources are corrected or its model is replaced, it can be di
 - **Search and retrieval.** Japanese, English, and Simplified Chinese lexical search, plus a pgvector hybrid Record search. Confirmed search checks source freshness at query time.
 - **Reproducible datasets.** Dataset snapshots, retained asset originals, and downloadable bundles with SHA-256 verification. Large bundles can be generated asynchronously and streamed.
 
-The API and worker are at the prototype stage. The [roadmap](docs/roadmap.md) tracks implemented capabilities, retrieval benchmarks, and production validation. See the [documentation index](docs/README.md), [lexical search](docs/lexical-search.md), [hybrid search](docs/hybrid-search.md), and [snapshot bundles](docs/snapshot-bundle.md).
+The API and worker are at the prototype stage. The [roadmap](docs/roadmap.en.md) tracks implemented capabilities, retrieval benchmarks, and production validation. See the [documentation index](docs/README.md), [lexical search](docs/lexical-search.md), [hybrid search](docs/hybrid-search.md), and [snapshot bundles](docs/snapshot-bundle.md).
 
 **Local setup.** Use Docker with Compose v2. Run step 1 in the [shared setup](#local-setup), replace the example database, MinIO, JWT and administrator secrets in `.env`, then run step 2. The admin interface defaults to [localhost:3000](http://localhost:3000) and the API to [localhost:4000](http://localhost:4000/health/ready). The example credentials are for local development.
 
@@ -38,7 +38,7 @@ APIとWorkerはプロトタイプ段階です。実装済み機能、検索評�
 - **检索。** 支持日语、英语和简体中文的字面检索，以及结合 pgvector 的记录检索。已确认模式在查询时核对来源版本的有效性。
 - **数据集复现。** 支持数据集快照、资产原件保留和可通过 SHA-256 校验的复现包。大型复现包可异步生成并流式下载。
 
-API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生产验证的进度请见[路线图](docs/roadmap.md)。另见[文档索引](docs/README.md)、[字面检索](docs/lexical-search.md)、[混合检索](docs/hybrid-search.md)与[复现包](docs/snapshot-bundle.md)。
+API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生产验证的进度请见[路线图](docs/roadmap.zh-CN.md)。另见[文档索引](docs/README.md)、[字面检索](docs/lexical-search.md)、[混合检索](docs/hybrid-search.md)与[复现包](docs/snapshot-bundle.md)。
 
 **本地启动。** 需要 Docker 和 Compose v2。先执行[通用步骤](#local-setup)的步骤 1，替换 `.env` 中的数据库、MinIO、JWT 和管理员密钥，再执行步骤 2。管理界面默认为 [localhost:3000](http://localhost:3000)，API 默认为 [localhost:4000](http://localhost:4000/health/ready)。示例凭据仅供本地开发使用。
 

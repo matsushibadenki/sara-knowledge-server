@@ -49,7 +49,7 @@
 - `bulk-event-and-bounded-traversal.md`: 原子的Bulk Event取り込み、制限付き探索、外部Worker境界
 - `bulk-event-traversal-progress-2026-08-31.md`: 同節目の実装・検証記録
 - `sara-knowledge-server設計書.txt`: 全体設計仕様書
-- `roadmap.md`: 実装進捗と次工程
+- ロードマップ / Roadmap / 路线图 · [日本語](roadmap.md) · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 - `database.md`: DBスキーマとmigration運用
 - `authentication.md`: 認証方式と開発用seed
 - `records.md`: Record CRUDとバージョン管理

@@ -811,7 +811,9 @@ memoryRoutes.post('/verification/:type/:id', requireScopes('memory:verify'), req
         ORDER BY e.id`);
     }
     const [updated] = await tx.update(table).set({
-      verificationState: input.data.state, revision: sql`${table.revision} + 1`, updatedAt: new Date(),
+      // Source revalidation compares this timestamp with its database enqueue time.
+      verificationState: input.data.state, revision: sql`${table.revision} + 1`,
+      updatedAt: sql`clock_timestamp()`,
     }).where(and(
       eq(table.id, target.id), eq(table.revision, input.data.expected_revision),
       eq(table.verificationState, input.data.expected_state), isNull(table.deletedAt),

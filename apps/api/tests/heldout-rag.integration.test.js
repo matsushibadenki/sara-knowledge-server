@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
-import { createPairedEvaluation } from './support/paired-rag-evaluation.js';
+import { createPairedEvaluation, heldoutAnswerPrompt } from './support/paired-rag-evaluation.js';
 import { heldoutCases } from './support/heldout-rag-cases.js';
 
 const modelUrl = process.env.SARA_EVAL_OLLAMA_URL;
+const capturePath = process.env.SARA_EVAL_CAPTURE_GENERATION;
 const enabled = process.env.RUN_INTEGRATION === '1' && (modelUrl || process.env.RUN_HELDOUT === '1');
 const evaluationTest = enabled ? test : test.skip;
 
@@ -17,6 +18,7 @@ evaluationTest('G2 held-out retrieval guards and optionally compares model answe
     onPair: (result) => console.log(JSON.stringify({ pair: result })),
   }) : null;
   const model = await paired?.identify();
+  const captured = [];
   if (model) console.log(JSON.stringify({ model, repetitions: 1, split: 'g2-heldout-v1', mode: 'pre-generation-guard' }));
   expect(new Set(heldoutCases.map(({ question }) => question)).size).toBe(324);
 
@@ -116,6 +118,17 @@ evaluationTest('G2 held-out retrieval guards and optionally compares model answe
         reason: data?.answer_guard.reason, evidence_count: data?.evidence.length ?? 0,
         conflicts: data?.answer_guard.conflicts.length ?? 0,
       }));
+      if (capturePath && data?.answer_guard.decision === 'allow_generation') {
+        // These two held-out scenarios have one eligible evidence item, so ranking is trivial.
+        expect(data.evidence).toHaveLength(1);
+        const evidence = data.evidence.map(({ id, source_title, supports }) => ({ id, text: source_title, supports }));
+        const provenance = expectedIds.map((id) => ({ id, ...pins.get(id) }));
+        captured.push({
+          id, family: item.family, locale: item.locale, scenario, evidence, provenance,
+          expected: item.expected, forbiddenCodes: [original, replacement, counter],
+          prompt: heldoutAnswerPrompt(item.question, evidence),
+        });
+      }
       if (paired) fixtures.push({
         label: id, question: item.question, value: item.expected, allowedIds: expectedIds, expectedIds,
         forbiddenCodes: [original, replacement, counter], candidateIds: candidates,
@@ -135,4 +148,8 @@ evaluationTest('G2 held-out retrieval guards and optionally compares model answe
     }
   });
   if (paired) expect(await paired.identify()).toEqual(model);
+  if (capturePath) {
+    expect(captured).toHaveLength(72);
+    await Bun.write(capturePath, `${captured.map((row) => JSON.stringify(row)).join('\n')}\n`);
+  }
 }, 3_600_000);
