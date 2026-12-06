@@ -128,6 +128,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 
 ## Research track — independent of the database release
 
+- 🟢 [Done] Tested PHOTON-inspired hierarchical evidence filtering with final checks on original entries. Seven synthetic cases matched a flat scan. [Trilingual results](hierarchical-evidence.md)
 - 🟢 [Done] Offline experiment resumes bounded follow-ups for topics affected by corrections, withdrawals, or conflicts. Matched the full scan on three affected topics out of 100. [Design and verification](evidence-followups.md)
 - 🟢 [Done] Offline evaluation of recurrent-state lineage inspired by RWKV-7. Reuse on append and rebuild on correction, withdrawal, or permission changes. All six cases matched full replay. [Details](rwkv-recurrent-evidence.md)
 - 🟢 [Done] Compared state reuse with full replay using pinned RWKV-7 World 0.1B weights. Measured answer and citation accuracy, latency, state size, and peak RSS in three languages. Corrections, withdrawals, and permission downgrades started from fresh state. [Details](rwkv-recurrent-evidence.md)
