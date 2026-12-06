@@ -95,6 +95,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Filter independent review assignments by language and scenario, resume against all submitted sheets, and validate active review time for every completed held-out decision. [Assignment workflow](g2-independent-review-2026-12-05.md#assignments-and-time-tracking--分担と実作業時間--分工与实际工时)
 - 🟢 [Done] Report the maximum attainable approvals, exhausted lifecycle scenarios, and minimum candidate replenishment from independent review submissions. [Candidate capacity](g2-independent-review-2026-12-05.md#candidate-capacity--候補の充足見込み--候选容量)
 - 🟢 [Done] Block independent export on repeated normalized questions or intent leakage across splits. Verified zero flagged cases in the current 324-question packet. [Verification](g2-independent-review-2026-12-05.md#duplicate-checks--設問の重複検査--题目重复检查)
+- 🟢 [Done] Added a paired scorer for the frozen independent set with per-language and per-scenario answer, citation, ranking and forbidden-evidence metrics. [Trilingual specification](g2-independent-scoring.md)
 - 🟠 [Next] Obtain human approval for at least 100 real-document questions per language, compare systems on the independent set, and measure production-like costs and hands-on work time.
 - ⭕️ [Pending] Independent human evaluation and operational labor measurement remain pending for the G2 decision. Automated measurements have yet to establish a SARA advantage.
 
