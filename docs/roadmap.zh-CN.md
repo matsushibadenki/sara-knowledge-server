@@ -129,6 +129,7 @@ G1 已实现 Source 修订、来源版本绑定和 Evidence 引用版本固定�
 
 ## 研究方向 — 独立于数据库发布
 
+- 🟢 [Done] 试验受 WhiteMatter 启发的版本和格式固定的证据片段共享。300 个合成证据包均与逐次格式化一致。 [三语结果](evidence-fragment-pool.md)
 - 🟢 [Done] 试验受 PHOTON 启发的分层筛选，并核查原始证据。七个合成案例均与全量扫描一致。 [三语结果](hierarchical-evidence.md)
 - 🟢 [Done] 离线验证按预算恢复更正、撤回或冲突所影响问题的复核。在 100 个合成问题中选出与全量扫描一致的 3 个问题。 [设计与验证](evidence-followups.md)
 - 🟢 [Done] 离线验证受 RWKV-7 启发的递归状态来源校验。追加时复用，更正、撤回或权限变化时重建。六个场景均与完整重放一致。 [详细资料](rwkv-recurrent-evidence.md)

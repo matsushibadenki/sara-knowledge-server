@@ -129,6 +129,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 
 ## 研究track — DBのリリースから独立
 
+- 🟢 [Done] WhiteMatterを着想に、同一版・同一出力形式の根拠断片をパック間で共有するオフライン実験。合成300パックで都度整形と一致。 [三言語の結果](evidence-fragment-pool.md)
 - 🟢 [Done] PHOTONを着想に、階層索引で根拠を絞って原文側で照合する実験。合成7ケースで全走査と一致。 [三言語の検証](hierarchical-evidence.md)
 - 🟢 [Done] 訂正・撤回・矛盾で関係する問いだけを再検証候補にし、件数上限・完了確認付きで再開するオフライン実験。合成100問で全走査と同じ3問を選択。 [設計・検証](evidence-followups.md)
 - 🟢 [Done] RWKV-7を着想にした再帰状態の来歴照合をオフラインで検証。追記時は再利用、訂正・撤回・権限等の変更時は再構築し、6ケースで全再生と一致。[三言語レポート](rwkv-recurrent-evidence.md)。

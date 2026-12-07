@@ -129,6 +129,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 
 ## Research track — independent of the database release
 
+- 🟢 [Done] Tested WhiteMatter-inspired sharing of revision- and profile-pinned evidence fragments. All 300 synthetic packs matched uncached rendering. [Trilingual results](evidence-fragment-pool.md)
 - 🟢 [Done] Tested PHOTON-inspired hierarchical evidence filtering with final checks on original entries. Seven synthetic cases matched a flat scan. [Trilingual results](hierarchical-evidence.md)
 - 🟢 [Done] Offline experiment resumes bounded follow-ups for topics affected by corrections, withdrawals, or conflicts. Matched the full scan on three affected topics out of 100. [Design and verification](evidence-followups.md)
 - 🟢 [Done] Offline evaluation of recurrent-state lineage inspired by RWKV-7. Reuse on append and rebuild on correction, withdrawal, or permission changes. All six cases matched full replay. [Details](rwkv-recurrent-evidence.md)
