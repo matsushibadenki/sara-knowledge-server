@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { sql } from '../src/db/client.js';
 import { answerGuard, runAnswerFlow } from '../src/services/answer-flow.js';
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
+import { matchPolicyGroup } from './support/g2-policy-context.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -131,9 +132,22 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const corpus = packet.cases.map(corpusFor);
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
   const contextPolicy = process.env.G2_EVAL_CONTEXT_POLICY ?? 'all-ranked';
-  assert(contextPolicy === 'all-ranked' || (shared && contextPolicy === 'leading-group'),
-    'Use all-ranked, or leading-group with the shared corpus');
-  const batches = shared ? [{ cases: corpus, groups: mergeTranslations(corpus) }]
+  assert(contextPolicy === 'all-ranked' || (shared && ['leading-group', 'matched-group'].includes(contextPolicy)),
+    'Use all-ranked, or a group policy with the shared corpus');
+  const distractorPath = process.env.G2_EVAL_DISTRACTOR_PACKET;
+  let distractors = [];
+  if (distractorPath) {
+    assert(shared, 'Distractors require the shared corpus');
+    const extra = await Bun.file(distractorPath).json();
+    validatePacket(extra, true);
+    const intents = new Set(corpus.map((item) => item.intent));
+    const urls = new Set(corpus.flatMap((item) => item.sources.map(({ ref }) => ref.url)));
+    assert(extra.cases.every((row) => row.scenario === 'lookup'), 'Distractors must be ordinary approved-document fixtures');
+    distractors = extra.cases.map(corpusFor);
+    assert(distractors.every((item) => !intents.has(item.intent) && item.sources.every(({ ref }) => !urls.has(ref.url))),
+      'Distractors must not duplicate query intents or their source locations');
+  }
+  const batches = shared ? [{ cases: corpus, groups: mergeTranslations([...corpus, ...distractors]) }]
     : corpus.map((item) => ({ cases: [item], groups: [item] }));
   const recordCount = batches.reduce((count, { groups }) =>
     count + groups.reduce((sum, { sources }) => sum + sources.length, 0), 0);
@@ -250,11 +264,13 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             let decision = allowed ? 'abstain' : 'deny';
             let reason = allowed ? null : 'access_denied';
             let answer = null, citations = [], context = [], input = 0, output = 0;
+            let selectedIntent = null;
             if (allowed) {
-              // Check the leading retrieved policy group without using the gold topic.
-              const leading = shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
-              const guard = answerGuard(leading, false);
-              const generationEvidence = contextPolicy === 'leading-group' ? leading : ranked;
+              const selected = contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
+                : shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
+              selectedIntent = selected[0]?.relation_id ?? null;
+              const guard = answerGuard(selected, false);
+              const generationEvidence = contextPolicy === 'all-ranked' ? ranked : selected;
               const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
                 context = evidence;
                 return ollama.call('/api/generate', {
@@ -286,6 +302,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             }
             pair[arm] = {
               decision, reason, answer, ranked: ranked.map(({ ref }) => ref),
+              ...(shared ? { selected_fixture_intent: selectedIntent } : {}),
               model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
               model_called: context.length > 0, input_tokens: input, output_tokens: output,
               retrieval_ms: retrievalMs, total_ms: performance.now() - started,

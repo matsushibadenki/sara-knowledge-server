@@ -69,6 +69,8 @@ class IndependentScoringTest(unittest.TestCase):
         self.assertFalse(result["citations_exact"])
         self.assertTrue(result["cross_intent_ranking"])
         self.assertTrue(result["cross_intent_citation"])
+        self.assertTrue(result["wrong_group_at_rank_one"])
+        self.assertTrue(result["wrong_group_citation_when_rank_one_wrong"])
         self.assertAlmostEqual(result["ndcg_at_10"], 0.63092975)
         with self.assertRaisesRegex(ValueError, "requires fixture_intent"):
             scorer.score_case(case, prediction("answer", "api", [citation]), shared=True)
@@ -89,6 +91,21 @@ class IndependentScoringTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "escaped the leading policy group"):
                 scorer.score_case(case, prediction("answer", "api", ranked, context, citations),
                                   shared=True, context_policy="leading-group")
+
+    def test_matched_group_can_use_nonleading_records_and_rejects_unretrieved_groups(self):
+        first = dict(reference("a"), fixture_intent="other")
+        second = dict(reference("b"), fixture_intent="target")
+        case = dict(id="case", intent="target", decision="answer", candidate_answer="api",
+                    expected_sources=[reference("b")], forbidden_sources=[])
+        output = prediction("answer", "api", [first, second], [second], [second],
+                            selected_fixture_intent="target")
+        result = scorer.score_case(case, output, shared=True, context_policy="matched-group")
+        self.assertTrue(result["citations_exact"])
+        self.assertTrue(result["wrong_group_at_rank_one"])
+        self.assertFalse(result["wrong_group_citation_when_rank_one_wrong"])
+        with self.assertRaisesRegex(ValueError, "outside the ranking"):
+            scorer.score_case(case, dict(output, selected_fixture_intent="unknown"),
+                              shared=True, context_policy="matched-group")
 
     def test_denied_query_flags_unexpected_evidence_without_ranking_denominator(self):
         case = dict(id="denied", decision="deny", candidate_answer=None,

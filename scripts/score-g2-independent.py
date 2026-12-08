@@ -41,10 +41,15 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked"):
     ranked = [observed(ref) for ref in output["ranked"]]
     context = {observed(ref) for ref in output["model_input"]}
     citations = {observed(ref) for ref in output["citations"]}
-    if context_policy == "leading-group":
-        leading = {ref for ref in ranked if ref[-1] == ranked[0][-1]}
-        if not (context | citations) <= leading:
-            raise ValueError(f"Context or citation escaped the leading policy group: {case['id']}")
+    if context_policy in {"leading-group", "matched-group"}:
+        leading = ranked[0][-1] if ranked else None
+        selected = output.get("selected_fixture_intent", leading) if context_policy == "leading-group" else output["selected_fixture_intent"]
+        if context_policy == "leading-group" and selected != leading:
+            raise ValueError(f"Selected group does not match rank one: {case['id']}")
+        if (ranked and selected not in {ref[-1] for ref in ranked}) or (not ranked and selected is not None):
+            raise ValueError(f"Selected group is outside the ranking: {case['id']}")
+        if not (context | citations) <= {ref for ref in ranked if ref[-1] == selected}:
+            raise ValueError(f"Context or citation escaped the {context_policy.removesuffix('-group')} policy group: {case['id']}")
     first_hits = {}
     for index, ref in enumerate(ranked[:10]):
         if ref in expected:
@@ -55,6 +60,8 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked"):
     if case.get("answer_reason"):
         decision_match &= output.get("reason") == case["answer_reason"]
     denied = case["decision"] == "deny"
+    wrong_rank_one = shared and bool(ranked) and ranked[0][-1] != case["intent"]
+    other_group_cited = shared and any(ref[-1] != case["intent"] for ref in citations)
     return {
         "answer_correct": decision_match and output["answer"] == case["candidate_answer"],
         "citations_exact": citations == expected,
@@ -67,7 +74,9 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked"):
         **({
             "cross_intent_ranking": any(ref[-1] != case["intent"] for ref in ranked),
             "cross_intent_model_input": any(ref[-1] != case["intent"] for ref in context),
-            "cross_intent_citation": any(ref[-1] != case["intent"] for ref in citations),
+            "cross_intent_citation": other_group_cited,
+            "wrong_group_at_rank_one": wrong_rank_one,
+            "wrong_group_citation_when_rank_one_wrong": wrong_rank_one and other_group_cited,
         } if shared else {}),
     }
 
@@ -192,7 +201,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
     if type(shared) is not bool:
         raise ValueError("shared_corpus must be a boolean")
     context_policy = manifest.get("context_policy", "all-ranked")
-    if not (context_policy == "all-ranked" or shared and context_policy == "leading-group"):
+    if not (context_policy == "all-ranked" or shared and context_policy in {"leading-group", "matched-group"}):
         raise ValueError("Invalid context policy")
     conditions = validate_conditions(manifest, trials)
     pairs = {}
