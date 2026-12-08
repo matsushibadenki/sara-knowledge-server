@@ -38,12 +38,15 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
     const restricted = { Authorization: `Bearer ${key.key}` };
     const corpus = new Map();
     const ingest = [];
+    const independentlyRegistered = new Set(['sqlite-analyze', 'pg-stale', 'sqlite-retired', 'bad-date']);
     for (const [name, url, title, text, from, until, state] of manuals) {
       const started = performance.now();
       const source = await checked('/sources', { source_type: 'manual', title, url });
+      const editionSeries = /^pg(?:16|17)(.+)$/.exec(name)?.[1] ?? (independentlyRegistered.has(name) ? name : null);
       const record = await checked('/records', {
         record_type: 'plain_text', title, source_id: source.id, content: { text },
-        plain_text: text, metadata: { effective_from: from, effective_until: until ?? null },
+        plain_text: text, metadata: { effective_from: from, effective_until: until ?? null,
+          ...(editionSeries ? { edition_series: editionSeries } : {}) },
       });
       const review = await checked(`/records/${record.id}/submit-review`, {});
       await checked(`/records/${record.id}/reviews/${review.id}/decision`, { decision: 'approved' }, 'POST', 200, reviewer);
@@ -104,6 +107,23 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
     const deniedBoundary = await scopedSearch(switchDate, switchDate, restricted);
     expect(deniedBoundary.response.status).toBe(403);
     expect(deniedBoundary.body.data).toBeNull();
+
+    const seriesUrl = '/api/v1/search/hybrid?q=PostgreSQL&mode=confirmed&edition_scope=series';
+    for (const [day, edition] of [['2024-09-30', '16'], [switchDate, '17'], ['2024-10-02', '17']]) {
+      const result = await request(seriesUrl + '&as_of=' + day, { headers });
+      expect(result.response.status).toBe(200);
+      expect(result.body.meta.edition_scope).toBe('series');
+      expect(result.body.data.map(({ id, edition_series }) => [edition_series, corpus.get(id).name]).sort())
+        .toEqual([['dump', `pg${edition}dump`], ['restore', `pg${edition}restore`],
+          ['sqlite-analyze', 'sqlite-analyze'], ['vacuum', `pg${edition}vacuum`]]);
+    }
+    const filteredSeries = await request(seriesUrl + `&as_of=${switchDate}&edition_boundary=${switchDate}`, { headers });
+    expect(filteredSeries.response.status).toBe(200);
+    expect(filteredSeries.body.data.map(({ edition_series }) => edition_series).sort()).toEqual(['dump', 'restore', 'vacuum']);
+    expect((await request(seriesUrl, { headers })).response.status).toBe(400);
+    const deniedSeries = await request(seriesUrl + '&as_of=' + switchDate, { headers: restricted });
+    expect(deniedSeries.response.status).toBe(403);
+    expect(deniedSeries.body.data).toBeNull();
 
     if (rebuildIndex) {
       // Keep a pre-rebuild snapshot open so the concurrent rebuild cannot

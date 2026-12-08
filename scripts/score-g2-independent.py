@@ -39,7 +39,7 @@ def edition_phase(case):
     return "before" if day < boundary else "after" if day > boundary else "on"
 
 
-def score_case(case, output, *, shared=False, context_policy="all-ranked"):
+def score_case(case, output, *, shared=False, context_policy="all-ranked", edition_series=False):
     def observed(ref):
         key = identity(ref)
         if not shared:
@@ -64,7 +64,10 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked"):
         selected = output.get("selected_fixture_intent", leading) if context_policy == "leading-group" else output["selected_fixture_intent"]
         if context_policy == "leading-group" and selected != leading:
             raise ValueError(f"Selected group does not match rank one: {case['id']}")
-        if (ranked and selected not in {ref[-1] for ref in ranked}) or (not ranked and selected is not None):
+        unresolved = (edition_series and bool(ranked) and output["decision"] == "abstain"
+                      and output.get("reason") == "ambiguous_edition_series" and selected is None
+                      and not output.get("model_called", False))
+        if not unresolved and selected not in ({ref[-1] for ref in ranked} if ranked else {None}):
             raise ValueError(f"Selected group is outside the ranking: {case['id']}")
         if not (context | citations) <= {ref for ref in ranked if ref[-1] == selected}:
             raise ValueError(f"Context or citation escaped the {context_policy.removesuffix('-group')} policy group: {case['id']}")
@@ -78,11 +81,18 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked"):
     if case.get("answer_reason"):
         decision_match &= output.get("reason") == case["answer_reason"]
     denied = case["decision"] == "deny"
+    abstained = output["decision"] == "abstain"
+    answer_correct = decision_match and output["answer"] == case["candidate_answer"]
     wrong_rank_one = shared and bool(ranked) and ranked[0][-1] != case["intent"]
     other_group_cited = shared and any(ref[-1] != case["intent"] for ref in citations)
     return {
-        "answer_correct": decision_match and output["answer"] == case["candidate_answer"],
+        "answer_correct": answer_correct,
         "citations_exact": citations == expected,
+        "wrong_citation": bool(citations - expected),
+        "abstained": abstained,
+        "expected_abstention": case["decision"] == "abstain",
+        "correct_abstention": abstained and answer_correct,
+        "unexpected_abstention": abstained and case["decision"] != "abstain",
         "recall_at_10": len(first_hits) / len(expected) if expected else None,
         "ndcg_at_10": dcg / ideal if ideal else None,
         "forbidden_in_ranking": bool(forbidden.intersection(ranked) or (denied and ranked)),
@@ -235,6 +245,9 @@ def score_run(packet, digest, records, *, diagnostic=False):
     context_policy = manifest.get("context_policy", "all-ranked")
     if not (context_policy == "all-ranked" or shared and context_policy in {"leading-group", "matched-group"}):
         raise ValueError("Invalid context policy")
+    series_scope = manifest.get("edition_series_scope", False)
+    if type(series_scope) is not bool or (series_scope and context_policy != "matched-group"):
+        raise ValueError("Edition series scope requires the matched-group policy")
     conditions = validate_conditions(manifest, trials)
     pairs = {}
     phases = {}
@@ -245,9 +258,13 @@ def score_run(packet, digest, records, *, diagnostic=False):
         if (case_id, trial) in pairs:
             raise ValueError(f"Duplicate pair: {case_id}, {trial}")
         case = cases[case_id]
+        edition_scope = row.get("edition_scope")
+        if edition_scope is not None and (edition_scope != "series" or not series_scope):
+            raise ValueError(f"Unexpected edition scope: {case_id}")
         pair = {
             arm: {
-                "scores": score_case(case, row[arm], shared=shared, context_policy=context_policy),
+                "scores": score_case(case, row[arm], shared=shared, context_policy=context_policy,
+                                     edition_series=edition_scope == "series"),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS
@@ -265,9 +282,12 @@ def score_run(packet, digest, records, *, diagnostic=False):
         raise ValueError(f"Incomplete run: {len(pairs)} of {len(cases) * trials} pairs")
 
     grouped = {}
+    slices = {}
     for case_id, trial in sorted(pairs):
         case = cases[case_id]
         grouped.setdefault((case["language"], case["scenario"]), []).append(pairs[case_id, trial])
+        if diagnostic and case.get("diagnostic_slice"):
+            slices.setdefault(case["diagnostic_slice"], []).append(pairs[case_id, trial])
     return {
         "packet_sha256": digest, "trials": trials, "diagnostic": diagnostic, "shared_corpus": shared,
         "context_policy": context_policy,
@@ -284,6 +304,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
             for (lang, scenario), values in sorted(grouped.items())
         ],
         "by_edition_phase": {phase: summarize(phases[phase]) for phase in ("before", "on", "after") if phase in phases},
+        "diagnostic_slices": {label: summarize(values) for label, values in sorted(slices.items())},
     }
 
 

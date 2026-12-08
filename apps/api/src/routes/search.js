@@ -114,6 +114,9 @@ search.put('/records/:id/versions/:versionId/index',
 // or malformed dates never qualify. The current approval and source pin still apply.
 const editionFrom = sql`v.context_snapshot->'metadata'->>'effective_from'`;
 const editionUntil = sql`v.context_snapshot->'metadata'->>'effective_until'`;
+const editionSeries = sql`v.context_snapshot->'metadata'->>'edition_series'`;
+const registeredEdition = sql`jsonb_typeof(v.context_snapshot->'metadata'->'edition_series') = 'string'
+  AND ${editionSeries} ~ '[^[:space:]]'`;
 const editionBoundaryMatches = (boundary) => sql`(${editionFrom} = ${boundary} OR ${editionUntil} = ${boundary})`;
 function editionEligibility(day) {
   return sql`v.source_pin_state='pinned'
@@ -131,12 +134,15 @@ search.get('/hybrid',
   (c, next) => c.req.query('as_of') === undefined ? next() : requireScopes('sources:read')(c, next),
   async (c) => {
     const parsed = querySchema.pick({ q: true, mode: true, limit: true })
-      .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional() })
+      .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional(),
+        edition_scope: z.literal('series').optional() })
       .safeParse(c.req.query());
     if (!parsed.success) return invalid(c, 'Invalid hybrid query.');
-    const { q, mode, limit, as_of: asOf, edition_boundary: boundary } = parsed.data;
+    const { q, mode, limit, as_of: asOf, edition_boundary: boundary, edition_scope: editionScope } = parsed.data;
     if (asOf && mode !== 'confirmed') return invalid(c, 'as_of requires confirmed mode.');
     if (boundary && !asOf) return invalid(c, 'edition_boundary requires as_of.');
+    if (editionScope && !asOf) return invalid(c, 'edition_scope requires as_of.');
+    const scopedEditions = boundary || editionScope;
     const terms = q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean);
     const embedding = encodeSearchText(q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
@@ -156,11 +162,13 @@ search.get('/hybrid',
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
       const eligibility = sql`${recordEligibility(mode === 'confirmed')}
         ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
-        ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}`;
+        ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}
+        ${editionScope ? sql`AND ${registeredEdition}` : sql``}`;
       const projection = sql`r.id, v.id AS version_id, v.version_number AS revision,
         v.context_snapshot->>'title' AS label, r.status AS state
         ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
-          left(v.plain_text, 2000) AS excerpt` : sql``}`;
+          left(v.plain_text, 2000) AS excerpt` : sql``}
+        ${editionScope ? sql`, ${editionSeries} AS edition_series` : sql``}`;
 
       // Keep literal matching independent of result ID order so it can use the
       // trigram index. Try word-level typo matches only after a literal miss.
@@ -212,7 +220,7 @@ search.get('/hybrid',
           FROM dataset.record_search_chunks c
           WHERE (SELECT count(*) FROM lexical_hits) + (SELECT count(*) FROM typo_hits) < ${limit}
             AND c.encoder=${ENCODER}
-            ${boundary ? sql`AND c.record_version_id IN (
+            ${scopedEditions ? sql`AND c.record_version_id IN (
               SELECT v.id
               FROM dataset.record_versions v
               JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
@@ -245,6 +253,7 @@ search.get('/hybrid',
     return c.json({ data, meta: {
       mode, encoder: ENCODER, comparison: 'lexical-then-typo-then-cosine',
       ...(asOf ? { as_of: asOf } : {}), ...(boundary ? { edition_boundary: boundary } : {}),
+      ...(editionScope ? { edition_scope: editionScope } : {}),
     }, error: null });
   });
 

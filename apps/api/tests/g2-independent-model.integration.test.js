@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { sql } from '../src/db/client.js';
 import { answerGuard, runAnswerFlow } from '../src/services/answer-flow.js';
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
-import { matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
+import { asksForEditionSeries, matchEditionSeries, matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -33,6 +33,10 @@ function validatePacket(packet, diagnostic) {
   }
 }
 
+function questionTask(question) {
+  return question.split(/Task: |作業内容は「|任务为“|[?？]\s*/u).at(-1).replace(/[.。」”]+$/u, '');
+}
+
 // Compile the declared operational scenario into records. Gold answers are
 // used only by the scorer. Corpus text is the packet's cited paraphrase.
 function corpusFor(row) {
@@ -48,6 +52,7 @@ function corpusFor(row) {
       ref: { key, url, fixture_record }, state: fixture_state,
       from: date?.[1] === 'from' ? date[2] : '2000-01-01',
       until: date?.[1] === 'before' ? date[2] : null,
+      ...(row.edition_series ? { editionSeries: row.edition_series } : {}),
       supports: fixture_state !== 'approved_counterevidence',
       text: JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0] }),
     };
@@ -56,10 +61,10 @@ function corpusFor(row) {
   // A correction needs the obsolete Record before the Source is changed.
   sources.sort((a, b) => Number(b.state === 'invalidated') - Number(a.state === 'invalidated'));
   // Use the task clause rather than equal treatment of long policy boilerplate.
-  const task = row.question.split(/Task: |作業内容は「|任务为“|[?？]\s*/u).at(-1)
-    .replace(/[.。」”]+$/u, '');
+  const task = questionTask(row.question);
   const query = task.trim().split(/\s+/u).slice(0, 12).join(' ').slice(0, 200);
-  return { id: row.id, intent: row.intent ?? row.id, language: row.language, day: row.as_of || '2026-01-01', role: row.role, question: row.question, query, sources };
+  return { id: row.id, intent: row.intent ?? row.id, language: row.language, day: row.as_of || '2026-01-01',
+    role: row.role, question: row.question, query, sources };
 }
 
 function mergeTranslations(cases) {
@@ -136,20 +141,29 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     'Use all-ranked, or a group policy with the shared corpus');
   const scopeEditionBoundary = process.env.G2_EVAL_EDITION_BOUNDARY === '1';
   assert(!scopeEditionBoundary || shared, 'Edition boundary scoping requires the shared corpus');
+  const scopeEditionSeries = process.env.G2_EVAL_EDITION_SERIES === '1';
+  assert(!scopeEditionSeries || (shared && contextPolicy === 'matched-group'),
+    'Edition series scoping requires matched-group shared retrieval');
+  let fixtures = corpus;
+  if (packet.fixture_cases) {
+    assert(shared && diagnostic, 'Separate fixture cases require a shared diagnostic');
+    validatePacket({ cases: packet.fixture_cases }, true);
+    fixtures = packet.fixture_cases.map(corpusFor);
+  }
   const distractorPath = process.env.G2_EVAL_DISTRACTOR_PACKET;
   let distractors = [];
   if (distractorPath) {
     assert(shared, 'Distractors require the shared corpus');
     const extra = await Bun.file(distractorPath).json();
     validatePacket(extra, true);
-    const intents = new Set(corpus.map((item) => item.intent));
-    const urls = new Set(corpus.flatMap((item) => item.sources.map(({ ref }) => ref.url)));
+    const intents = new Set(fixtures.map((item) => item.intent));
+    const urls = new Set(fixtures.flatMap((item) => item.sources.map(({ ref }) => ref.url)));
     assert(extra.cases.every((row) => row.scenario === 'lookup'), 'Distractors must be ordinary approved-document fixtures');
     distractors = extra.cases.map(corpusFor);
     assert(distractors.every((item) => !intents.has(item.intent) && item.sources.every(({ ref }) => !urls.has(ref.url))),
       'Distractors must not duplicate query intents or their source locations');
   }
-  const batches = shared ? [{ cases: corpus, groups: mergeTranslations([...corpus, ...distractors]) }]
+  const batches = shared ? [{ cases: corpus, groups: mergeTranslations([...fixtures, ...distractors]) }]
     : corpus.map((item) => ({ cases: [item], groups: [item] }));
   const recordCount = batches.reduce((count, { groups }) =>
     count + groups.reduce((sum, { sources }) => sum + sources.length, 0), 0);
@@ -163,6 +177,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   };
   const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
     corpus_records: recordCount, context_policy: contextPolicy, edition_boundary_scope: scopeEditionBoundary,
+    ...(scopeEditionSeries || packet.fixture_cases ? { edition_series_scope: scopeEditionSeries } : {}),
     conditions: { sara: conditions, rag: conditions } }];
 
   let caseIndex = 0;
@@ -193,10 +208,12 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
           const source = replacing ? correctedSource : await checked('/sources', 'POST', 201, {
             source_type: 'manual', title: doc.ref.fixture_record, url: doc.ref.url,
           });
+          const editionSeries = doc.editionSeries;
           const record = await checked('/records', 'POST', 201, {
             record_type: 'plain_text', source_id: source.id, title: doc.ref.fixture_record,
             content: { text: doc.text }, plain_text: doc.text,
-            metadata: { effective_from: doc.from, effective_until: doc.until },
+            metadata: { effective_from: doc.from, effective_until: doc.until,
+              ...(editionSeries ? { edition_series: editionSeries } : {}) },
           });
           const review = await checked(`/records/${record.id}/submit-review`, 'POST', 201, {});
           await checked(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
@@ -225,18 +242,22 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
         assert(allowed || item.role === 'records-only');
         const readHeaders = allowed ? headers : restrictedHeaders;
         const boundary = scopeEditionBoundary ? statedEditionBoundary(item.question) : null;
+        const series = scopeEditionSeries && (Boolean(boundary) || asksForEditionSeries(item.question));
+        const task = series ? questionTask(item.question) : null;
         const vector = JSON.stringify(encodeSearchText(item.query));
         async function retrieve(arm) {
           if (arm === 'sara') {
             return await checked('/search/hybrid?' + new URLSearchParams({
               q: item.query, mode: 'confirmed', as_of: item.day, limit: String(limit),
               ...(boundary ? { edition_boundary: boundary } : {}),
+              ...(series ? { edition_scope: 'series' } : {}),
             }), 'GET', allowed ? 200 : 403, null, readHeaders) ?? [];
           }
           if (!allowed) return []; // Apply the same Sources-read decision before DB retrieval.
           return sql`
             SELECT r.id, v.id AS version_id, v.source_revision, s.id AS source_id,
-                   s.url AS source_url, left(v.plain_text, 2000) AS excerpt
+                   s.url AS source_url, left(v.plain_text, 2000) AS excerpt,
+                   v.context_snapshot->'metadata'->>'edition_series' AS edition_series
             FROM dataset.records r
             JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
             JOIN dataset.sources s ON s.id=v.source_id AND s.revision=v.source_revision AND s.deleted_at IS NULL
@@ -249,12 +270,17 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               AND (${boundary}::text IS NULL OR ${boundary}::text IN (
                 v.context_snapshot->'metadata'->>'effective_from', v.context_snapshot->'metadata'->>'effective_until'
               ))
+              AND (NOT ${series} OR (
+                jsonb_typeof(v.context_snapshot->'metadata'->'edition_series') = 'string'
+                AND (v.context_snapshot->'metadata'->>'edition_series') ~ '[^[:space:]]'
+              ))
             GROUP BY r.id, v.id, s.id
             ORDER BY min(c.embedding <=> ${vector}::vector), r.id LIMIT ${limit}`;
         }
 
         for (let trial = 1; trial <= trials; trial++) {
-          const pair = { case_id: item.id, trial, ...(boundary ? { edition_boundary: boundary } : {}) };
+          const pair = { case_id: item.id, trial, ...(boundary ? { edition_boundary: boundary } : {}),
+            ...(series ? { edition_scope: 'series' } : {}) };
           for (const arm of (caseIndex + trial) % 2 ? ['sara', 'rag'] : ['rag', 'sara']) {
             const started = performance.now();
             const ranked = (await retrieve(arm)).map((row) => {
@@ -262,12 +288,14 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
                 && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden ranked evidence: ${item.id} ${arm}`);
               assert(!boundary || doc.from === boundary || doc.until === boundary, `Wrong edition boundary: ${item.id} ${arm}`);
+              if (series) assert(doc.editionSeries && row.edition_series === doc.editionSeries, `Wrong edition series: ${item.id} ${arm}`);
               assert.equal(row.version_id, doc.versionId);
               assert.equal(row.source_id, doc.sourceId);
               assert.equal(row.source_revision, doc.revision);
               assert.equal(row.source_url, doc.ref.url);
               assert.equal(row.excerpt, doc.text);
-              return { id: row.id, relation_id: doc.intent, supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
+              return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
+                supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
             });
             const retrievalMs = performance.now() - started;
             let decision = allowed ? 'abstain' : 'deny';
@@ -275,10 +303,12 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             let answer = null, citations = [], context = [], input = 0, output = 0;
             let selectedIntent = null;
             if (allowed) {
-              const selected = contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
-                : shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
+              const selected = series ? matchEditionSeries(task, ranked)
+                : contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
+                  : shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
               selectedIntent = selected[0]?.relation_id ?? null;
               const guard = answerGuard(selected, false);
+              if (series && ranked.length && !selected.length) guard.reason = 'ambiguous_edition_series';
               const generationEvidence = contextPolicy === 'all-ranked' ? ranked : selected;
               const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
                 context = evidence;

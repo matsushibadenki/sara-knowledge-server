@@ -93,6 +93,8 @@ export const retrievalPaths = {
         { name: 'as_of', in: 'query', schema: { ...string, format: 'date' } },
         { name: 'edition_boundary', in: 'query', schema: { ...string, format: 'date' },
           description: 'Requires as_of. Only considers editions starting or ending on this date and effective on as_of.' },
+        { name: 'edition_scope', in: 'query', schema: { const: 'series' },
+          description: 'Requires as_of. Restricts results to approved editions with a registered edition series.' },
       ],
       responses: {
         200: json(envelope(array(object({
@@ -100,6 +102,7 @@ export const retrievalPaths = {
           label: nullableString, state: string, lexical_match: { type: 'boolean' },
           similarity: { type: ['number', 'null'] },
           source_id: uuid, source_revision: { type: 'integer' }, source_url: nullableString, excerpt: nullableString,
+          edition_series: string,
         }, ['id', 'version_id', 'revision', 'label', 'state', 'lexical_match', 'similarity'])))),
         ...errors(400, 401, 403, 503),
       },

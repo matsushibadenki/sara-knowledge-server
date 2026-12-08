@@ -34,6 +34,14 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 **简体中文。** 问题明确指定换版日期时，在已确认模式中同时传入 `as_of` 和 `edition_boundary=YYYY-MM-DD`。仅检索在指定切换日开始或结束，且在查询日期有效的版本。在切换日结束的版本当日已失效。响应的元数据中会返回切换日。向量补充会对合格版本的已索引分块排序，允许负余弦分数，并遵守结果上限。无匹配时也不会扩大切换日范围。
 
+### Edition series / 版系列 / 版本系列
+
+**English.** To search registered operating-note editions when the cutoff is unknown, use confirmed mode with `as_of=YYYY-MM-DD&edition_scope=series`. Set `metadata.edition_series` on each immutable Record version to the same nonblank string for editions of one procedure. Use distinct identifiers for different procedures that share a cutoff. The response returns `edition_series` on each result and `edition_scope` in metadata. Adding `edition_boundary` restricts results to registered editions on that boundary. The existing effective interval, approval, Source pin, current scopes and limit apply to both options. This API ranks Records and leaves answer selection to the caller.
+
+**日本語。** 切替日が不明な運用メモを探す場合は、確定モードで `as_of=YYYY-MM-DD&edition_scope=series` を指定する。同じ手順の各Record版に、共通の空でない文字列を `metadata.edition_series` として登録する。切替日が同じでも、別の手順には異なる識別子を使う。各結果に `edition_series`、応答メタデータに `edition_scope` が返る。`edition_boundary` を併用すると、指定の切替日に該当する登録済みの版に絞る。適用期間、承認、Sourceの版、現在の権限と上限の条件は両方に適用される。APIはRecordの検索順位を返し、回答の選択は呼び出し側が行う。
+
+**简体中文。** 切换日未知时，可在已确认模式下使用 `as_of=YYYY-MM-DD&edition_scope=series` 查询已登记的操作说明版本。同一操作流程各不可变 Record 版本的 `metadata.edition_series` 应为相同的非空字符串，同日切换的不同流程应使用不同标识。每条结果返回 `edition_series`，响应元数据返回 `edition_scope`。同时使用 `edition_boundary` 则限定到该切换日的已登记版本。两种选项均受有效期、当前审批、来源绑定、现有权限及条数上限约束。API 返回记录排名，答案由调用方选择。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发

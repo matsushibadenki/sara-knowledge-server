@@ -29,6 +29,21 @@ def manifest():
 
 
 class IndependentScoringTest(unittest.TestCase):
+    def test_edition_series_hold_has_no_generation_or_citations(self):
+        candidate = dict(reference("A"), fixture_intent="candidate")
+        case = dict(id="ambiguous", intent="unspecified", decision="abstain", candidate_answer=None,
+                    answer_reason="ambiguous_edition_series", expected_sources=[], forbidden_sources=[])
+        output = prediction("abstain", None, [candidate], selected_fixture_intent=None, model_called=False,
+                            reason="ambiguous_edition_series")
+        scores = scorer.score_case(case, output, shared=True, context_policy="matched-group", edition_series=True)
+        self.assertTrue(scores["correct_abstention"])
+        self.assertFalse(scores["wrong_citation"])
+        for forged in (dict(output, model_called=True), dict(output, citations=[candidate])):
+            with self.assertRaises(ValueError):
+                scorer.score_case(case, forged, shared=True, context_policy="matched-group", edition_series=True)
+        with self.assertRaises(ValueError):
+            scorer.score_case(case, output, shared=True, context_policy="matched-group")
+
     def test_edition_phases_bucket_failures_by_first_missing_stage(self):
         old = dict(reference("old"), fixture_state="effective before 2025-06-01")
         new = dict(reference("new"), fixture_state="effective from 2025-06-01")
