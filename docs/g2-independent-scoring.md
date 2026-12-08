@@ -1,22 +1,33 @@
 # G2 independent scoring / G2独立評価の採点 / G2 独立评估评分
 
-2026-12-06
+2026-12-08
 
-**English.** The scorer binds a paired run to the exact bytes of the frozen evaluation packet with SHA-256. Each trial must include exactly one result pair per approved case. It reports exact decision and answer, exact citation sets, Recall@10, and nDCG@10 by language and scenario. Ranking metrics apply to cases with expected citations. Explicitly excluded evidence is counted independently in the ranking, model input, and final citations. Denied cases flag any evidence in those fields. The scorer takes structured records from the runner and does not check free-text leakage or enforce identical inference settings. The run owner must record and verify those settings. The controlled tests include a correct answer that still used an obsolete revision in model input.
+**English.** The scorer binds a paired run to the exact bytes of the frozen evaluation packet with SHA-256. Each trial must include exactly one result pair per approved case. It reports exact decision and answer, exact citation sets, Recall@10, and nDCG@10 by language and scenario. Ranking metrics apply to cases with expected citations. Explicitly excluded evidence is counted independently in the ranking, model input, and final citations. Denied cases flag any evidence in those fields. The scorer checks the declared paired conditions and per-query measurements. Auditing the actual runner and checking free-text leakage are separate steps. The controlled tests include a correct answer that still used an obsolete revision in model input.
 
-**日本語。** 採点器はSHA-256で実行ログを確定済み評価票の内容にひも付ける。各試行で、承認済み設問すべてのSARA・単純RAGの結果が1組ずつ必要。判定と回答の完全一致、引用集合の完全一致、Recall@10、nDCG@10を言語・シナリオ別に集計する。順位指標は期待出典がある設問が対象。除外対象の根拠が検索結果・モデル入力・最終引用に混ざった件数を別々に数え、権限拒否の設問ではいずれかに根拠があれば検出する。採点は実行側の構造化ログを対象とし、自由文からの漏えい検出や推論条件の同一性確認は別途必要。試験では、正答でもモデル入力に旧版が混ざった場合に検出できることを確認した。
+**日本語。** 採点器はSHA-256で実行ログを確定済み評価票の内容にひも付ける。各試行で、承認済み設問すべてのSARA・単純RAGの結果が1組ずつ必要。判定と回答の完全一致、引用集合の完全一致、Recall@10、nDCG@10を言語・シナリオ別に集計する。順位指標は期待出典がある設問が対象。除外対象の根拠が検索結果・モデル入力・最終引用に混ざった件数を別々に数え、権限拒否の設問ではいずれかに根拠があれば検出する。ログに記録された比較条件と各照会の計測値を検査する。実行側での設定の適用と、自由文への漏えいは別途検証する。試験では、正答でもモデル入力に旧版が混ざった場合に検出できることを確認した。
 
-**简体中文。** 评分器通过 SHA-256 将成对运行日志绑定到已定稿评估包的确切内容。每轮每道已批准的题都必须各有一组 SARA 和简单 RAG 结果。按语言和场景统计判定与答案精确匹配、引用集合精确匹配、Recall@10 和 nDCG@10。排名指标只适用于有预期引用的题。分别统计明确排除的证据出现在检索结果、模型输入和最终引用中的次数。对权限拒绝题，任一字段含证据均会被标记。评分使用运行器的结构化日志，仍需另行检查自由文本泄漏、记录并核对推理条件。受控测试确认，答案正确时也能发现模型输入使用旧版的问题。
+**简体中文。** 评分器通过 SHA-256 将成对运行日志绑定到已定稿评估包的确切内容。每轮每道已批准的题都必须各有一组 SARA 和简单 RAG 结果。按语言和场景统计判定与答案精确匹配、引用集合精确匹配、Recall@10 和 nDCG@10。排名指标只适用于有预期引用的题。分别统计明确排除的证据出现在检索结果、模型输入和最终引用中的次数。对权限拒绝题，任一字段含证据均会被标记。评分会检查日志声明的成对条件和实测字段。运行器实际应用的设置及自由文本泄漏需另行核验。受控测试确认，答案正确时也能发现模型输入使用旧版的问题。
 
 ## Input contract / 入力仕様 / 输入约定
 
 - Packet / パケット / 评估包: output from `g2-review.py freeze-heldout`.
-- JSONL header / ヘッダー / 首行: `{"packet_sha256":"…","trials":2}`.
+- JSONL header / ヘッダー / 首行: `packet_sha256`, `trials`, and `conditions` with one object each for `sara` and `rag`.
+- Matched conditions / 一致が必要な条件 / 须一致的条件: `corpus_sha256`, `model_digest` (64 lowercase hexadecimal characters), `encoder` (versioned ID), `retrieval_limit`, `max_input_tokens`, `max_output_tokens`, `temperature`, and `seeds` (one integer per trial). The corpus digest should bind the actual inputs and revision/access scenario data. / コーパスのハッシュには実入力と版・権限の設定を含める。 / 语料哈希应绑定实际输入与版本、权限数据。
 - Each subsequent line / 各結果行 / 后续每行: `case_id`, 1-based `trial`, and objects `sara` and `rag`.
 - Each arm / 各方式 / 每个对照组: `decision`, `answer` (or JSON null), `ranked`, `model_input`, `citations`, plus `reason` where the case expects one.
+- Measured per arm and query / 方式・照会ごとの計測 / 每对照组每次查询的测量: `retrieval_ms`, `total_ms`, `model_called`, `input_tokens`, and `output_tokens`. When generation is skipped, use false, zero tokens and an empty `model_input`. / モデルを呼ばなければ false、トークン0、モデル入力は空配列。 / 未调用模型时为 false、零 token 和空模型输入。
 - Each evidence entry / 根拠の各項目 / 每条证据: `key`, `url` including the section anchor where applicable, and `fixture_record`. Map these from the evidence actually observed in each stage. / 各段階で実際に観測した根拠から対応付ける。 / 从各阶段实际观测到的证据映射。
 
 ```sh
 python3 scripts/score-g2-independent.py approved-heldout.json paired-run.jsonl
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_score_g2_independent.py
 ```
+
+
+## Runtime results / 計測結果 / 运行指标
+
+**English.** Results report retrieval and total p50/p95, the number of queries with model dispatch, and input/output tokens per 1,000 queries for each arm and group. The p95 uses nearest rank. Missing measurements, mismatched declared conditions, and retrieval or token budget overruns stop scoring. Token rates describe model usage. Monetary costs, indexing, and human operations require separate measurements.
+
+**日本語。** 方式・集計群ごとに検索時間と全体時間のp50／p95、モデルを呼び出した照会数、1,000照会あたりの入出力トークンを出力する。p95は順位法で求める。計測抜け、宣言条件の不一致、検索件数・トークン予算の超過があれば採点を止める。トークン数はモデル利用量の指標であり、金額、索引費用、人手工数は別途測る。
+
+**简体中文。** 按对照组和统计分组报告检索与总时延的 p50/p95、调用模型的查询数，以及每 1,000 次查询的输入和输出 token 数。p95 采用最近秩法。测量缺失、声明条件不一致或超出检索及 token 预算时停止评分。token 数用于衡量模型用量，金额、索引成本和人工工时需另行测量。

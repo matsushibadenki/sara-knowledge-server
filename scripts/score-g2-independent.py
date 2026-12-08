@@ -4,6 +4,7 @@ from collections import Counter
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 
@@ -50,10 +51,78 @@ def score_case(case, output):
     }
 
 
+def validate_conditions(manifest, trials):
+    conditions = manifest.get("conditions")
+    if not isinstance(conditions, dict):
+        raise ValueError("Run requires conditions for both arms")
+    fields = ("corpus_sha256", "model_digest", "encoder", "retrieval_limit",
+              "max_input_tokens", "max_output_tokens", "temperature", "seeds")
+    validated = {}
+    for arm in ARMS:
+        config = conditions.get(arm)
+        if not isinstance(config, dict) or any(field not in config for field in fields):
+            raise ValueError(f"Incomplete run conditions for {arm}")
+        for field in ("corpus_sha256", "model_digest"):
+            if not isinstance(config[field], str) or not re.fullmatch(r"[0-9a-f]{64}", config[field]):
+                raise ValueError(f"Invalid {field} SHA-256 for {arm}")
+        if not isinstance(config["encoder"], str) or not config["encoder"].strip():
+            raise ValueError(f"Missing encoder for {arm}")
+        for field in ("retrieval_limit", "max_input_tokens", "max_output_tokens"):
+            if type(config[field]) is not int or config[field] < 1:
+                raise ValueError(f"Invalid {field} for {arm}")
+        temperature = config["temperature"]
+        if type(temperature) not in (int, float) or not math.isfinite(temperature) or temperature < 0:
+            raise ValueError(f"Invalid temperature for {arm}")
+        seeds = config["seeds"]
+        if not isinstance(seeds, list) or len(seeds) != trials or any(type(seed) is not int for seed in seeds):
+            raise ValueError(f"Expected one integer seed per trial for {arm}")
+        validated[arm] = {field: config[field] for field in fields}
+
+    mismatched = [field for field in fields if validated["sara"][field] != validated["rag"][field]]
+    if mismatched:
+        raise ValueError(f"Run conditions differ: {', '.join(mismatched)}")
+    return validated["sara"]
+
+
+def measurements(output, conditions, label):
+    timing = {}
+    for field in ("retrieval_ms", "total_ms"):
+        value = output.get(field)
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"Missing or invalid {field}: {label}")
+        timing[field] = value
+    if timing["retrieval_ms"] > timing["total_ms"]:
+        raise ValueError(f"Retrieval exceeds total time: {label}")
+
+    called = output.get("model_called")
+    if type(called) is not bool:
+        raise ValueError(f"Missing or invalid model_called: {label}")
+    tokens = {}
+    for field in ("input_tokens", "output_tokens"):
+        value = output.get(field)
+        if type(value) is not int or value < 0 or (not called and value):
+            raise ValueError(f"Missing or invalid {field}: {label}")
+        if value > conditions[f"max_{field}"]:
+            raise ValueError(f"Exceeded {field} budget: {label}")
+        tokens[field] = value
+    if len(output["ranked"]) > conditions["retrieval_limit"]:
+        raise ValueError(f"Exceeded retrieval limit: {label}")
+    if not called and output["model_input"]:
+        raise ValueError(f"Model input logged without model dispatch: {label}")
+    return {**timing, **tokens, "model_called": called}
+
+
+def latency_summary(values):
+    ordered = sorted(values)
+    return {"p50": statistics.median(ordered), "p95": ordered[math.ceil(0.95 * len(ordered)) - 1]}
+
+
+
 def summarize(samples):
     result = {"pairs": len(samples)}
     for arm in ARMS:
-        scores = [row[arm] for row in samples]
+        scores = [row[arm]["scores"] for row in samples]
+        observed = [row[arm]["measurements"] for row in samples]
         result[arm] = {}
         for field in scores[0]:
             eligible = [score[field] for score in scores if score[field] is not None]
@@ -62,6 +131,15 @@ def summarize(samples):
                 result[arm]["ranking_metric_cases"] = len(eligible)
             else:
                 result[arm][field] = sum(eligible)
+        result[arm]["measurements"] = {
+            "queries_with_model_call": sum(row["model_called"] for row in observed),
+            **{field: latency_summary([row[field] for row in observed])
+               for field in ("retrieval_ms", "total_ms")},
+            "tokens_per_1000_queries": {
+                field: 1000 * statistics.mean(row[field] for row in observed)
+                for field in ("input_tokens", "output_tokens")
+            },
+        }
     return result
 
 
@@ -70,7 +148,7 @@ def score_run(packet, digest, records):
     if not cases or len(cases) != len(packet["cases"]):
         raise ValueError("The packet is empty or has duplicate case IDs")
     if packet.get("schema") != "sara.g2-manual-approved/1" or any(
-        case["split"] != "held-out" or case.get("human_review", {}).get("decision") != "approve"
+        case["split"] != "held-out" or (case.get("human_review") or {}).get("decision") != "approve"
         or case["language"] not in LANGUAGES for case in cases.values()
     ):
         raise ValueError("Expected an approved held-out packet")
@@ -85,6 +163,7 @@ def score_run(packet, digest, records):
     trials = manifest.get("trials")
     if type(trials) is not int or trials < 1:
         raise ValueError("Run requires a positive integer trials count")
+    conditions = validate_conditions(manifest, trials)
     pairs = {}
     for row in records[1:]:
         case_id, trial = row["case_id"], row["trial"]
@@ -92,7 +171,13 @@ def score_run(packet, digest, records):
             raise ValueError(f"Unexpected case or trial: {case_id}, {trial}")
         if (case_id, trial) in pairs:
             raise ValueError(f"Duplicate pair: {case_id}, {trial}")
-        pairs[case_id, trial] = {arm: score_case(cases[case_id], row[arm]) for arm in ARMS}
+        pairs[case_id, trial] = {
+            arm: {
+                "scores": score_case(cases[case_id], row[arm]),
+                "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
+            }
+            for arm in ARMS
+        }
     if len(pairs) != len(cases) * trials:
         raise ValueError(f"Incomplete run: {len(pairs)} of {len(cases) * trials} pairs")
 
@@ -102,6 +187,7 @@ def score_run(packet, digest, records):
         grouped.setdefault((case["language"], case["scenario"]), []).append(pairs[case_id, trial])
     return {
         "packet_sha256": digest, "trials": trials, "approved_cases": len(cases),
+        "conditions": conditions,
         **summarize(list(pairs.values())),
         "by_language": {
             lang: summarize([value for (case_id, _), value in pairs.items() if cases[case_id]["language"] == lang])

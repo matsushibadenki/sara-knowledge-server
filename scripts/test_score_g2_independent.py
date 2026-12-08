@@ -16,6 +16,18 @@ def prediction(decision, answer, ranked=(), model_input=(), citations=(), **extr
                 citations=citations, **extra)
 
 
+CONDITIONS = {
+    "corpus_sha256": "a" * 64, "model_digest": "b" * 64, "encoder": "example/1",
+    "retrieval_limit": 10, "max_input_tokens": 100, "max_output_tokens": 10,
+    "temperature": 0, "seeds": [42, 43],
+}
+
+
+def manifest():
+    return {"packet_sha256": "digest", "trials": 2,
+            "conditions": {arm: CONDITIONS.copy() for arm in scorer.ARMS}}
+
+
 class IndependentScoringTest(unittest.TestCase):
     def test_correct_answer_does_not_hide_old_revision_in_retrieval_or_model(self):
         approved, obsolete = reference("r2"), reference("r1")
@@ -63,13 +75,20 @@ class IndependentScoringTest(unittest.TestCase):
                                   decision="abstain", candidate_answer=None, expected_sources=[],
                                   forbidden_sources=[], human_review={"decision": "approve"}))
                 samples.extend(dict(case_id=case_id, trial=trial,
-                                    sara=prediction("abstain", None), rag=prediction("abstain", None))
+                                    sara=prediction("abstain", None, model_called=False,
+                                                    retrieval_ms=5, total_ms=6, input_tokens=0, output_tokens=0),
+                                    rag=prediction("abstain", None, model_called=True,
+                                                   retrieval_ms=4, total_ms=8, input_tokens=50, output_tokens=2))
                                for trial in (1, 2))
         packet = {"schema": "sara.g2-manual-approved/1", "cases": cases}
-        run = [{"packet_sha256": "digest", "trials": 2}, *samples]
+        run = [manifest(), *samples]
         summary = scorer.score_run(packet, "digest", run)
         self.assertEqual(summary["pairs"], 600)
         self.assertEqual(summary["by_language"]["ja"]["pairs"], 200)
+        self.assertEqual(summary["sara"]["measurements"]["queries_with_model_call"], 0)
+        self.assertEqual(summary["rag"]["measurements"]["total_ms"], {"p50": 8, "p95": 8})
+        self.assertEqual(summary["rag"]["measurements"]["tokens_per_1000_queries"],
+                         {"input_tokens": 50000, "output_tokens": 2000})
         for altered, digest, error in [
             (run, "other", "SHA-256"),
             (run[:-1], "digest", "Incomplete"),
@@ -77,6 +96,38 @@ class IndependentScoringTest(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ValueError, error):
                 scorer.score_run(packet, digest, altered)
+
+    def test_rejects_missing_or_mismatched_comparison_conditions(self):
+        for field, value in {
+            "corpus_sha256": "c" * 64, "model_digest": "d" * 64, "encoder": "other/1",
+            "retrieval_limit": 5, "max_input_tokens": 90, "max_output_tokens": 8,
+            "temperature": 0.1, "seeds": [40, 41],
+        }.items():
+            with self.subTest(field=field):
+                header = manifest()
+                header["conditions"]["rag"][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    scorer.validate_conditions(header, 2)
+        with self.assertRaisesRegex(ValueError, "requires conditions"):
+            scorer.validate_conditions({}, 2)
+
+    def test_rejects_invalid_observations_and_budget_overruns(self):
+        output = prediction("answer", "api", model_called=True, retrieval_ms=5, total_ms=10,
+                            input_tokens=100, output_tokens=10)
+        scorer.measurements(output, CONDITIONS, "test sample")
+        for updates, message in [
+            ({"retrieval_ms": 11}, "Retrieval exceeds total"),
+            ({"total_ms": float("inf")}, "invalid total_ms"),
+            ({"input_tokens": 101}, "Exceeded input_tokens"),
+            ({"output_tokens": 11}, "Exceeded output_tokens"),
+            ({"ranked": [reference("r1")] * 11}, "Exceeded retrieval limit"),
+            ({"model_called": False}, "invalid input_tokens"),
+            ({"model_called": False, "input_tokens": 0, "output_tokens": 0,
+              "model_input": [reference("r1")]}, "without model dispatch"),
+        ]:
+            with self.subTest(updates=updates), self.assertRaisesRegex(ValueError, message):
+                scorer.measurements({**output, **updates}, CONDITIONS, "test sample")
+
 
 
 if __name__ == "__main__":
