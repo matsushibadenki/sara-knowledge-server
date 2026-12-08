@@ -21,7 +21,7 @@ def identity(ref):
     return values
 
 
-def score_case(case, output, *, shared=False):
+def score_case(case, output, *, shared=False, context_policy="all-ranked"):
     def observed(ref):
         key = identity(ref)
         if not shared:
@@ -41,6 +41,10 @@ def score_case(case, output, *, shared=False):
     ranked = [observed(ref) for ref in output["ranked"]]
     context = {observed(ref) for ref in output["model_input"]}
     citations = {observed(ref) for ref in output["citations"]}
+    if context_policy == "leading-group":
+        leading = {ref for ref in ranked if ref[-1] == ranked[0][-1]}
+        if not (context | citations) <= leading:
+            raise ValueError(f"Context or citation escaped the leading policy group: {case['id']}")
     first_hits = {}
     for index, ref in enumerate(ranked[:10]):
         if ref in expected:
@@ -62,6 +66,7 @@ def score_case(case, output, *, shared=False):
         "returned_evidence_without_expected_sources": not expected and bool(ranked or context or citations),
         **({
             "cross_intent_ranking": any(ref[-1] != case["intent"] for ref in ranked),
+            "cross_intent_model_input": any(ref[-1] != case["intent"] for ref in context),
             "cross_intent_citation": any(ref[-1] != case["intent"] for ref in citations),
         } if shared else {}),
     }
@@ -186,6 +191,9 @@ def score_run(packet, digest, records, *, diagnostic=False):
     shared = manifest.get("shared_corpus", False)
     if type(shared) is not bool:
         raise ValueError("shared_corpus must be a boolean")
+    context_policy = manifest.get("context_policy", "all-ranked")
+    if not (context_policy == "all-ranked" or shared and context_policy == "leading-group"):
+        raise ValueError("Invalid context policy")
     conditions = validate_conditions(manifest, trials)
     pairs = {}
     for row in records[1:]:
@@ -196,7 +204,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
             raise ValueError(f"Duplicate pair: {case_id}, {trial}")
         pairs[case_id, trial] = {
             arm: {
-                "scores": score_case(cases[case_id], row[arm], shared=shared),
+                "scores": score_case(cases[case_id], row[arm], shared=shared, context_policy=context_policy),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS
@@ -210,6 +218,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
         grouped.setdefault((case["language"], case["scenario"]), []).append(pairs[case_id, trial])
     return {
         "packet_sha256": digest, "trials": trials, "diagnostic": diagnostic, "shared_corpus": shared,
+        "context_policy": context_policy,
         "approved_cases": sum((case.get("human_review") or {}).get("decision") == "approve"
                               for case in cases.values()),
         "conditions": conditions,

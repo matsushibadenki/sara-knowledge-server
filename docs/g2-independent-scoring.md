@@ -20,6 +20,7 @@ The [real-model runner and reproducible diagnostic](g2-independent-model-diagnos
 - Measured per arm and query / 方式・照会ごとの計測 / 每对照组每次查询的测量: `retrieval_ms`, `total_ms`, `model_called`, `input_tokens`, and `output_tokens`. When generation is skipped, use false, zero tokens and an empty `model_input`. / モデルを呼ばなければ false、トークン0、モデル入力は空配列。 / 未调用模型时为 false、零 token 和空模型输入。
 - Each evidence entry / 根拠の各項目 / 每条证据: `key`, `url` including the section anchor where applicable, and `fixture_record`. Map these from the evidence actually observed in each stage. / 各段階で実際に観測した根拠から対応付ける。 / 从各阶段实际观测到的证据映射。
 - Shared corpus / 共通コーパス / 共享语料: set `shared_corpus: true` in the header and include the observed `fixture_intent` in each reference. An identical locator in another policy group scores as a different reference. / 同じ出典箇所でも別運用グループの参照は別件として扱う。 / 同一位置若属于其他策略组，按不同引用评分。 [Run / 実測 / 实测](g2-independent-shared-2026-12-08.md)
+- Context policy / モデル入力の絞り込み / 模型输入筛选: `context_policy` defaults to `all-ranked`. The shared-corpus option `leading-group` restricts inputs and citations to the policy group of the first ranked result. / 共通コーパスで先頭の運用グループに制限する。 / 共享语料中限制为首位策略组。 [Comparison / 比較 / 对照](g2-leading-group-context-2026-12-08.md)
 
 ```sh
 python3 scripts/score-g2-independent.py approved-heldout.json paired-run.jsonl

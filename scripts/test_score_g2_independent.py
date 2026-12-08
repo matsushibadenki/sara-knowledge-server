@@ -73,6 +73,23 @@ class IndependentScoringTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires fixture_intent"):
             scorer.score_case(case, prediction("answer", "api", [citation]), shared=True)
 
+    def test_leading_group_policy_checks_observed_model_input_and_citations(self):
+        leading = dict(reference("A"), fixture_intent="leading")
+        sibling = dict(reference("B"), fixture_intent="leading")
+        unrelated = dict(reference("A"), fixture_intent="other")
+        case = dict(id="case", intent="leading", decision="answer", candidate_answer="api",
+                    expected_sources=[reference("A")], forbidden_sources=[])
+        ranked = [leading, unrelated, sibling]
+        valid = scorer.score_case(case, prediction(
+            "answer", "api", ranked, [leading, sibling], [leading]),
+            shared=True, context_policy="leading-group")
+        self.assertTrue(valid["citations_exact"])
+        self.assertFalse(valid["cross_intent_model_input"])
+        for context, citations in (([unrelated], []), ([leading], [unrelated])):
+            with self.assertRaisesRegex(ValueError, "escaped the leading policy group"):
+                scorer.score_case(case, prediction("answer", "api", ranked, context, citations),
+                                  shared=True, context_policy="leading-group")
+
     def test_denied_query_flags_unexpected_evidence_without_ranking_denominator(self):
         case = dict(id="denied", decision="deny", candidate_answer=None,
                     expected_sources=[], forbidden_sources=[reference("protected")])

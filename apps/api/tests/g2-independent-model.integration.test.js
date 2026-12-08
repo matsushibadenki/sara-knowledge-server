@@ -130,6 +130,9 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   validatePacket(packet, diagnostic);
   const corpus = packet.cases.map(corpusFor);
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
+  const contextPolicy = process.env.G2_EVAL_CONTEXT_POLICY ?? 'all-ranked';
+  assert(contextPolicy === 'all-ranked' || (shared && contextPolicy === 'leading-group'),
+    'Use all-ranked, or leading-group with the shared corpus');
   const batches = shared ? [{ cases: corpus, groups: mergeTranslations(corpus) }]
     : corpus.map((item) => ({ cases: [item], groups: [item] }));
   const recordCount = batches.reduce((count, { groups }) =>
@@ -143,7 +146,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     max_output_tokens: maxOutput, temperature, seeds,
   };
   const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
-    corpus_records: recordCount, conditions: { sara: conditions, rag: conditions } }];
+    corpus_records: recordCount, context_policy: contextPolicy, conditions: { sara: conditions, rag: conditions } }];
 
   let caseIndex = 0;
   for (const batch of batches) {
@@ -251,7 +254,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               // Check the leading retrieved policy group without using the gold topic.
               const leading = shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
               const guard = answerGuard(leading, false);
-              const flow = await runAnswerFlow({ guard, evidence: ranked, generate: async (evidence) => {
+              const generationEvidence = contextPolicy === 'leading-group' ? leading : ranked;
+              const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
                 context = evidence;
                 return ollama.call('/api/generate', {
                   model, format: schema, stream: false, keep_alive: '10m',
