@@ -57,6 +57,22 @@ class IndependentScoringTest(unittest.TestCase):
         self.assertTrue(complete["answer_correct"])
         self.assertTrue(complete["citations_exact"])
 
+    def test_shared_corpus_separates_same_locator_across_policy_groups(self):
+        citation = reference("A")
+        case = dict(id="case", intent="intended", decision="answer", candidate_answer="api",
+                    expected_sources=[citation], forbidden_sources=[])
+        unrelated = dict(citation, fixture_intent="other")
+        intended = dict(citation, fixture_intent="intended")
+        result = scorer.score_case(case, prediction(
+            "answer", "api", [unrelated, intended], citations=[unrelated]), shared=True)
+        self.assertTrue(result["answer_correct"])
+        self.assertFalse(result["citations_exact"])
+        self.assertTrue(result["cross_intent_ranking"])
+        self.assertTrue(result["cross_intent_citation"])
+        self.assertAlmostEqual(result["ndcg_at_10"], 0.63092975)
+        with self.assertRaisesRegex(ValueError, "requires fixture_intent"):
+            scorer.score_case(case, prediction("answer", "api", [citation]), shared=True)
+
     def test_denied_query_flags_unexpected_evidence_without_ranking_denominator(self):
         case = dict(id="denied", decision="deny", candidate_answer=None,
                     expected_sources=[], forbidden_sources=[reference("protected")])

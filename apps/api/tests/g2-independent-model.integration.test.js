@@ -58,8 +58,44 @@ function corpusFor(row) {
   const task = row.question.split(/Task: |作業内容は「|任务为“|[?？]\s*/u).at(-1)
     .replace(/[.。」”]+$/u, '');
   const query = task.trim().split(/\s+/u).slice(0, 12).join(' ').slice(0, 200);
-  return { id: row.id, day: row.as_of || '2026-01-01', role: row.role, question: row.question, query, sources };
+  return { id: row.id, intent: row.intent ?? row.id, language: row.language, day: row.as_of || '2026-01-01', role: row.role, question: row.question, query, sources };
 }
+
+function mergeTranslations(cases) {
+  const groups = new Map();
+  for (const item of cases) {
+    if (!groups.has(item.intent)) {
+      groups.set(item.intent, item.sources.map(({ ref, text, ...policy }) => ({
+        policy, ref: { ...ref, fixture_intent: item.intent },
+        symbol: JSON.parse(text).symbol, descriptions: {},
+      })));
+    }
+    const documents = groups.get(item.intent);
+    assert.equal(documents.length, item.sources.length, `Translation corpus mismatch: ${item.id}`);
+    for (const { ref, text, ...policy } of item.sources) {
+      const stored = documents.find((doc) => doc.ref.fixture_record === ref.fixture_record);
+      assert(stored, `Missing translated fixture record: ${item.id}`);
+      const { fixture_intent: _, ...storedRef } = stored.ref;
+      assert.deepEqual(storedRef, ref, `Reference mismatch: ${item.id}`);
+      assert.deepEqual(stored.policy, policy, `Policy mismatch: ${item.id}`);
+      const { symbol, description } = JSON.parse(text);
+      assert.equal(stored.symbol, symbol, `Symbol mismatch: ${item.id}`);
+      assert(!Object.hasOwn(stored.descriptions, item.language), `Duplicate translation: ${item.id}`);
+      stored.descriptions[item.language] = description;
+    }
+  }
+  return [...groups].map(([intent, docs]) => ({
+    intent, sources: docs.map(({ ref, policy, symbol, descriptions }) => ({
+      ...policy, ref, text: JSON.stringify({ symbol, descriptions }),
+    })),
+  }));
+}
+
+function localizedEvidence(text, language) {
+  const { symbol, descriptions } = JSON.parse(text);
+  return JSON.stringify({ symbol, description: descriptions[language] ?? Object.values(descriptions)[0] });
+}
+
 
 function ollamaClient(endpoint, model) {
   const url = new URL(endpoint);
@@ -93,156 +129,169 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const packet = JSON.parse(new TextDecoder().decode(bytes));
   validatePacket(packet, diagnostic);
   const corpus = packet.cases.map(corpusFor);
+  const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
+  const batches = shared ? [{ cases: corpus, groups: mergeTranslations(corpus) }]
+    : corpus.map((item) => ({ cases: [item], groups: [item] }));
+  const recordCount = batches.reduce((count, { groups }) =>
+    count + groups.reduce((sum, { sources }) => sum + sources.length, 0), 0);
   const model = process.env.SARA_EVAL_MODEL || 'lfm3-omni:latest';
   const ollama = ollamaClient(endpoint, model);
   const seeds = Array.from({ length: trials }, (_, i) => 42 + i);
   const conditions = {
-    corpus_sha256: digest(JSON.stringify(corpus)), model_digest: await ollama.identify(), encoder: ENCODER,
+    corpus_sha256: digest(JSON.stringify(batches)), model_digest: await ollama.identify(), encoder: ENCODER,
     retrieval_limit: limit, max_input_tokens: contextTokens - maxOutput,
     max_output_tokens: maxOutput, temperature, seeds,
   };
-  const rows = [{ packet_sha256: digest(bytes), diagnostic, trials,
-    conditions: { sara: conditions, rag: conditions } }];
+  const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
+    corpus_records: recordCount, conditions: { sara: conditions, rag: conditions } }];
 
-  for (const [caseIndex, item] of corpus.entries()) {
+  let caseIndex = 0;
+  for (const batch of batches) {
     await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
       const reviewer = await roleHeaders('reviewer');
       async function checked(path, method, expected, body, auth = headers) {
         const result = await request('/api/v1' + path, {
           method, headers: auth, ...(body && { body: JSON.stringify(body) }),
         });
-        assert.equal(result.response.status, expected, `${item.id} ${method} ${path}: ${JSON.stringify(result.body.error)}`);
+        assert.equal(result.response.status, expected, `${method} ${path}: ${JSON.stringify(result.body.error)}`);
         return result.body.data;
       }
-      const allowed = item.role === 'records-and-sources';
-      assert(allowed || item.role === 'records-only');
-      let readHeaders = headers;
-      if (!allowed) {
+      let restrictedHeaders;
+      if (batch.cases.some(({ role }) => role === 'records-only')) {
         const key = await checked('/auth/api-keys', 'POST', 201, {
           name: 'G2 independent restricted key', scopes: ['records:read'],
         });
-        readHeaders = { Authorization: `Bearer ${key.key}` };
+        restrictedHeaders = { Authorization: `Bearer ${key.key}` };
       }
 
       const observed = new Map();
-      let correctedSource;
-      for (const doc of item.sources) {
-        const replacing = correctedSource !== undefined;
-        // A replacement is pinned to the same Source at its current revision.
-        const source = replacing ? correctedSource : await checked('/sources', 'POST', 201, {
-          source_type: 'manual', title: doc.ref.fixture_record, url: doc.ref.url,
-        });
-        const record = await checked('/records', 'POST', 201, {
-          record_type: 'plain_text', source_id: source.id, title: doc.ref.fixture_record,
-          content: { text: doc.text }, plain_text: doc.text,
-          metadata: { effective_from: doc.from, effective_until: doc.until },
-        });
-        const review = await checked(`/records/${record.id}/submit-review`, 'POST', 201, {});
-        await checked(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
-        const indexed = await checked(`/search/records/${record.id}/versions/${record.current_version.id}/index`, 'PUT', 200, {});
-        assert(indexed.chunk_count > 0);
-        observed.set(record.id, { ...doc, sourceId: source.id, versionId: record.current_version.id,
-          revision: replacing ? 2 : 1 });
-        if (doc.state === 'invalidated') {
-          await checked(`/sources/${source.id}`, 'PATCH', 200, { expected_revision: 1, title: 'Corrected',
-            url: item.sources.find(({ state }) => state === 'approved').ref.url });
-          correctedSource = source;
-        } else if (doc.state === 'withdrawn') {
-          await checked(`/sources/${source.id}`, 'DELETE', 200);
+      for (const group of batch.groups) {
+        let correctedSource;
+        for (const doc of group.sources) {
+          const replacing = correctedSource !== undefined;
+          // A replacement is pinned to the same Source at its current revision.
+          const source = replacing ? correctedSource : await checked('/sources', 'POST', 201, {
+            source_type: 'manual', title: doc.ref.fixture_record, url: doc.ref.url,
+          });
+          const record = await checked('/records', 'POST', 201, {
+            record_type: 'plain_text', source_id: source.id, title: doc.ref.fixture_record,
+            content: { text: doc.text }, plain_text: doc.text,
+            metadata: { effective_from: doc.from, effective_until: doc.until },
+          });
+          const review = await checked(`/records/${record.id}/submit-review`, 'POST', 201, {});
+          await checked(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
+          const indexed = await checked(`/search/records/${record.id}/versions/${record.current_version.id}/index`, 'PUT', 200, {});
+          assert(indexed.chunk_count > 0);
+          observed.set(record.id, { ...doc, intent: group.intent, sourceId: source.id, versionId: record.current_version.id,
+            revision: replacing ? 2 : 1 });
+          if (doc.state === 'invalidated') {
+            await checked(`/sources/${source.id}`, 'PATCH', 200, { expected_revision: 1, title: 'Corrected',
+              url: group.sources.find(({ state }) => state === 'approved').ref.url });
+            correctedSource = source;
+          } else if (doc.state === 'withdrawn') {
+            await checked(`/sources/${source.id}`, 'DELETE', 200);
+          }
         }
       }
       for (const doc of observed.values()) {
         if (!['invalidated', 'withdrawn'].includes(doc.state)) continue;
         const [chunk] = await sql`SELECT 1 FROM dataset.record_search_chunks
           WHERE record_version_id=${doc.versionId} LIMIT 1`;
-        assert(chunk, `Missing stale index canary: ${item.id}`);
+        assert(chunk, `Missing stale index canary: ${doc.intent}`);
       }
       const ids = [...observed.keys()];
-      const vector = JSON.stringify(encodeSearchText(item.query));
-      async function retrieve(arm) {
-        if (arm === 'sara') {
-          return await checked('/search/hybrid?' + new URLSearchParams({
-            q: item.query, mode: 'confirmed', as_of: item.day, limit: String(limit),
-          }), 'GET', allowed ? 200 : 403, null, readHeaders) ?? [];
-        }
-        if (!allowed) return []; // Apply the same Sources-read decision before DB retrieval.
-        return sql`
-          SELECT r.id, v.id AS version_id, v.source_revision, s.id AS source_id,
-                 s.url AS source_url, left(v.plain_text, 2000) AS excerpt
-          FROM dataset.records r
-          JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
-          JOIN dataset.sources s ON s.id=v.source_id AND s.revision=v.source_revision AND s.deleted_at IS NULL
-          JOIN dataset.record_search_chunks c ON c.record_version_id=v.id AND c.encoder=${ENCODER}
-          WHERE r.id=ANY(${ids}::uuid[]) AND r.status='approved' AND r.deleted_at IS NULL
-            AND v.is_current AND v.deleted_at IS NULL AND v.source_pin_state='pinned'
-            AND (v.context_snapshot->'metadata'->>'effective_from')::date <= ${item.day}::date
-            AND ((v.context_snapshot->'metadata'->>'effective_until') IS NULL
-                 OR ${item.day}::date < (v.context_snapshot->'metadata'->>'effective_until')::date)
-          GROUP BY r.id, v.id, s.id
-          ORDER BY min(c.embedding <=> ${vector}::vector), r.id LIMIT ${limit}`;
-      }
-
-      for (let trial = 1; trial <= trials; trial++) {
-        const pair = { case_id: item.id, trial };
-        for (const arm of (caseIndex + trial) % 2 ? ['sara', 'rag'] : ['rag', 'sara']) {
-          const started = performance.now();
-          const ranked = (await retrieve(arm)).map((row) => {
-            const doc = observed.get(row.id);
-            assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
-              && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden ranked evidence: ${item.id} ${arm}`);
-            assert.equal(row.version_id, doc.versionId);
-            assert.equal(row.source_id, doc.sourceId);
-            assert.equal(row.source_revision, doc.revision);
-            assert.equal(row.source_url, doc.ref.url);
-            assert.equal(row.excerpt, doc.text);
-            return { id: row.id, relation_id: item.id, supports: doc.supports, ref: doc.ref, text: row.excerpt };
-          });
-          const retrievalMs = performance.now() - started;
-          let decision = allowed ? 'abstain' : 'deny';
-          let reason = allowed ? null : 'access_denied';
-          let answer = null, citations = [], context = [], input = 0, output = 0;
-          if (allowed) {
-            const guard = answerGuard(ranked, false);
-            const flow = await runAnswerFlow({ guard, evidence: ranked, generate: async (evidence) => {
-              context = evidence;
-              return ollama.call('/api/generate', {
-                model, format: schema, stream: false, keep_alive: '10m',
-                options: { temperature, seed: seeds[trial - 1], num_ctx: contextTokens, num_predict: maxOutput },
-                prompt: 'Use the provided evidence only. Copy its exact symbol as value and return its 1-based citation number. '
-                  + 'If uncertain, return value ABSTAIN and citation 0.\nQuestion: ' + item.question + '\n'
-                  + context.map(({ text }, index) => `${index + 1}. ${text}`).join('\n'),
-              });
-            } });
-            if (flow.generated) {
-              const result = flow.result;
-              input = result.prompt_eval_count;
-              output = result.eval_count;
-              assert(Number.isSafeInteger(input) && input > 0 && input <= conditions.max_input_tokens);
-              assert(Number.isSafeInteger(output) && output > 0 && output <= maxOutput);
-              let raw;
-              try { raw = JSON.parse(result.response); } catch { /* Reject incomplete model JSON. */ }
-              const cited = Number.isInteger(raw?.citation) ? context[raw.citation - 1] : null;
-              if (cited?.supports && raw.value !== 'ABSTAIN' && raw.value === JSON.parse(cited.text).symbol) {
-                decision = 'answer';
-                answer = raw.value;
-                citations = [cited];
-              }
-            } else {
-              reason = flow.result.reason;
-              citations = flow.result.citations.map((id) => ranked.find((e) => e.id === id));
-            }
+      for (const item of batch.cases) {
+        const allowed = item.role === 'records-and-sources';
+        assert(allowed || item.role === 'records-only');
+        const readHeaders = allowed ? headers : restrictedHeaders;
+        const vector = JSON.stringify(encodeSearchText(item.query));
+        async function retrieve(arm) {
+          if (arm === 'sara') {
+            return await checked('/search/hybrid?' + new URLSearchParams({
+              q: item.query, mode: 'confirmed', as_of: item.day, limit: String(limit),
+            }), 'GET', allowed ? 200 : 403, null, readHeaders) ?? [];
           }
-          pair[arm] = {
-            decision, reason, answer, ranked: ranked.map(({ ref }) => ref),
-            model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
-            model_called: context.length > 0, input_tokens: input, output_tokens: output,
-            retrieval_ms: retrievalMs, total_ms: performance.now() - started,
-          };
+          if (!allowed) return []; // Apply the same Sources-read decision before DB retrieval.
+          return sql`
+            SELECT r.id, v.id AS version_id, v.source_revision, s.id AS source_id,
+                   s.url AS source_url, left(v.plain_text, 2000) AS excerpt
+            FROM dataset.records r
+            JOIN dataset.record_versions v ON v.id=r.current_version_id AND v.record_id=r.id
+            JOIN dataset.sources s ON s.id=v.source_id AND s.revision=v.source_revision AND s.deleted_at IS NULL
+            JOIN dataset.record_search_chunks c ON c.record_version_id=v.id AND c.encoder=${ENCODER}
+            WHERE r.id=ANY(${ids}::uuid[]) AND r.status='approved' AND r.deleted_at IS NULL
+              AND v.is_current AND v.deleted_at IS NULL AND v.source_pin_state='pinned'
+              AND (v.context_snapshot->'metadata'->>'effective_from')::date <= ${item.day}::date
+              AND ((v.context_snapshot->'metadata'->>'effective_until') IS NULL
+                   OR ${item.day}::date < (v.context_snapshot->'metadata'->>'effective_until')::date)
+            GROUP BY r.id, v.id, s.id
+            ORDER BY min(c.embedding <=> ${vector}::vector), r.id LIMIT ${limit}`;
         }
-        rows.push(pair);
+
+        for (let trial = 1; trial <= trials; trial++) {
+          const pair = { case_id: item.id, trial };
+          for (const arm of (caseIndex + trial) % 2 ? ['sara', 'rag'] : ['rag', 'sara']) {
+            const started = performance.now();
+            const ranked = (await retrieve(arm)).map((row) => {
+              const doc = observed.get(row.id);
+              assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
+                && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden ranked evidence: ${item.id} ${arm}`);
+              assert.equal(row.version_id, doc.versionId);
+              assert.equal(row.source_id, doc.sourceId);
+              assert.equal(row.source_revision, doc.revision);
+              assert.equal(row.source_url, doc.ref.url);
+              assert.equal(row.excerpt, doc.text);
+              return { id: row.id, relation_id: doc.intent, supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
+            });
+            const retrievalMs = performance.now() - started;
+            let decision = allowed ? 'abstain' : 'deny';
+            let reason = allowed ? null : 'access_denied';
+            let answer = null, citations = [], context = [], input = 0, output = 0;
+            if (allowed) {
+              // Check the leading retrieved policy group without using the gold topic.
+              const leading = shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
+              const guard = answerGuard(leading, false);
+              const flow = await runAnswerFlow({ guard, evidence: ranked, generate: async (evidence) => {
+                context = evidence;
+                return ollama.call('/api/generate', {
+                  model, format: schema, stream: false, keep_alive: '10m',
+                  options: { temperature, seed: seeds[trial - 1], num_ctx: contextTokens, num_predict: maxOutput },
+                  prompt: 'Use the provided evidence only. Copy its exact symbol as value and return its 1-based citation number. '
+                    + 'If uncertain, return value ABSTAIN and citation 0.\nQuestion: ' + item.question + '\n'
+                    + context.map(({ text }, index) => `${index + 1}. ${text}`).join('\n'),
+                });
+              } });
+              if (flow.generated) {
+                const result = flow.result;
+                input = result.prompt_eval_count;
+                output = result.eval_count;
+                assert(Number.isSafeInteger(input) && input > 0 && input <= conditions.max_input_tokens);
+                assert(Number.isSafeInteger(output) && output > 0 && output <= maxOutput);
+                let raw;
+                try { raw = JSON.parse(result.response); } catch { /* Reject incomplete model JSON. */ }
+                const cited = Number.isInteger(raw?.citation) ? context[raw.citation - 1] : null;
+                if (cited?.supports && raw.value !== 'ABSTAIN' && raw.value === JSON.parse(cited.text).symbol) {
+                  decision = 'answer';
+                  answer = raw.value;
+                  citations = [cited];
+                }
+              } else {
+                reason = flow.result.reason;
+                citations = flow.result.citations.map((id) => ranked.find((e) => e.id === id));
+              }
+            }
+            pair[arm] = {
+              decision, reason, answer, ranked: ranked.map(({ ref }) => ref),
+              model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
+              model_called: context.length > 0, input_tokens: input, output_tokens: output,
+              retrieval_ms: retrievalMs, total_ms: performance.now() - started,
+            };
+          }
+          rows.push(pair);
+        }
+        console.log(`Completed ${++caseIndex}/${corpus.length} cases`);
       }
     });
-    console.log(`Completed ${caseIndex + 1}/${corpus.length} cases`);
   }
   assert.equal(await ollama.identify(), conditions.model_digest);
   await Bun.write(outputPath, rows.map((row) => JSON.stringify(row)).join('\n') + '\n');

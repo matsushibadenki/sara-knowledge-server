@@ -21,14 +21,26 @@ def identity(ref):
     return values
 
 
-def score_case(case, output):
-    expected = {identity(ref) for ref in case["expected_sources"]}
-    forbidden = {identity(ref) for ref in case["forbidden_sources"]}
+def score_case(case, output, *, shared=False):
+    def observed(ref):
+        key = identity(ref)
+        if not shared:
+            return key
+        intent = ref.get("fixture_intent")
+        if not isinstance(intent, str) or not intent:
+            raise ValueError("Shared corpus evidence requires fixture_intent")
+        return (*key, intent)
+
+    def gold(ref):
+        return (*identity(ref), case["intent"]) if shared else identity(ref)
+
+    expected = {gold(ref) for ref in case["expected_sources"]}
+    forbidden = {gold(ref) for ref in case["forbidden_sources"]}
     if expected & forbidden:
         raise ValueError(f"Reference is both expected and forbidden: {case['id']}")
-    ranked = [identity(ref) for ref in output["ranked"]]
-    context = {identity(ref) for ref in output["model_input"]}
-    citations = {identity(ref) for ref in output["citations"]}
+    ranked = [observed(ref) for ref in output["ranked"]]
+    context = {observed(ref) for ref in output["model_input"]}
+    citations = {observed(ref) for ref in output["citations"]}
     first_hits = {}
     for index, ref in enumerate(ranked[:10]):
         if ref in expected:
@@ -48,6 +60,10 @@ def score_case(case, output):
         "forbidden_in_model_input": bool(forbidden & context or (denied and context)),
         "forbidden_in_citations": bool(forbidden & citations or (denied and citations)),
         "returned_evidence_without_expected_sources": not expected and bool(ranked or context or citations),
+        **({
+            "cross_intent_ranking": any(ref[-1] != case["intent"] for ref in ranked),
+            "cross_intent_citation": any(ref[-1] != case["intent"] for ref in citations),
+        } if shared else {}),
     }
 
 
@@ -167,6 +183,9 @@ def score_run(packet, digest, records, *, diagnostic=False):
     trials = manifest.get("trials")
     if type(trials) is not int or trials < 1:
         raise ValueError("Run requires a positive integer trials count")
+    shared = manifest.get("shared_corpus", False)
+    if type(shared) is not bool:
+        raise ValueError("shared_corpus must be a boolean")
     conditions = validate_conditions(manifest, trials)
     pairs = {}
     for row in records[1:]:
@@ -177,7 +196,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
             raise ValueError(f"Duplicate pair: {case_id}, {trial}")
         pairs[case_id, trial] = {
             arm: {
-                "scores": score_case(cases[case_id], row[arm]),
+                "scores": score_case(cases[case_id], row[arm], shared=shared),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS
@@ -190,7 +209,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
         case = cases[case_id]
         grouped.setdefault((case["language"], case["scenario"]), []).append(pairs[case_id, trial])
     return {
-        "packet_sha256": digest, "trials": trials, "diagnostic": diagnostic,
+        "packet_sha256": digest, "trials": trials, "diagnostic": diagnostic, "shared_corpus": shared,
         "approved_cases": sum((case.get("human_review") or {}).get("decision") == "approve"
                               for case in cases.values()),
         "conditions": conditions,
