@@ -3,6 +3,7 @@ import { test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { sql } from '../src/db/client.js';
 import { answerGuard, runAnswerFlow } from '../src/services/answer-flow.js';
+import { extractEditionProseAssertion, proseAssertionKeys } from '../src/services/edition-prose.js';
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
 import { asksForEditionSeries, matchEditionSeries, matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
@@ -43,7 +44,7 @@ function corpusFor(row) {
   assert([...formalScenarios, 'lookup'].includes(row.scenario), `Unknown scenario: ${row.scenario}`);
   const sources = [...row.expected_sources, ...row.forbidden_sources].map((ref) => {
     const { key, url, fixture_record, fixture_state, documented_symbol, locator } = ref;
-    assert([key, url, fixture_record, fixture_state, documented_symbol, locator]
+    assert([key, url, fixture_record, fixture_state, ref.prose ?? documented_symbol, locator]
       .every((value) => typeof value === 'string' && value.length), `Incomplete evidence: ${row.id}`);
     const date = fixture_state.match(/^effective (before|from) (\d{4}-\d{2}-\d{2})$/);
     const interval = ref.effective_interval;
@@ -60,8 +61,9 @@ function corpusFor(row) {
       until: interval ? interval.until ?? null : date?.[1] === 'before' ? date[2] : null,
       ...(row.edition_series ? { editionSeries: row.edition_series } : {}),
       ...(ref.edition_assertion ? { editionAssertion: ref.edition_assertion } : {}),
+      ...(ref.prose ? { prose: true } : {}),
       supports: fixture_state !== 'approved_counterevidence',
-      text: JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0] }),
+      text: ref.prose ?? JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0] }),
     };
   });
   assert.equal(new Set(sources.map(({ ref }) => ref.fixture_record)).size, sources.length);
@@ -70,8 +72,9 @@ function corpusFor(row) {
   // Use the task clause rather than equal treatment of long policy boilerplate.
   const task = questionTask(row.question);
   const query = task.trim().split(/\s+/u).slice(0, 12).join(' ').slice(0, 200);
+  if (row.assertion_key) assert(proseAssertionKeys.includes(row.assertion_key));
   return { id: row.id, intent: row.intent ?? row.id, language: row.language, day: row.as_of || '2026-01-01',
-    role: row.role, question: row.question, query, sources };
+    role: row.role, question: row.question, query, sources, ...(row.assertion_key ? { assertionKey: row.assertion_key } : {}) };
 }
 
 function mergeTranslations(cases) {
@@ -80,7 +83,7 @@ function mergeTranslations(cases) {
     if (!groups.has(item.intent)) {
       groups.set(item.intent, item.sources.map(({ ref, text, ...policy }) => ({
         policy, ref: { ...ref, fixture_intent: item.intent },
-        symbol: JSON.parse(text).symbol, descriptions: {},
+        symbol: policy.prose ? null : JSON.parse(text).symbol, descriptions: {},
       })));
     }
     const documents = groups.get(item.intent);
@@ -91,7 +94,7 @@ function mergeTranslations(cases) {
       const { fixture_intent: _, ...storedRef } = stored.ref;
       assert.deepEqual(storedRef, ref, `Reference mismatch: ${item.id}`);
       assert.deepEqual(stored.policy, policy, `Policy mismatch: ${item.id}`);
-      const { symbol, description } = JSON.parse(text);
+      const { symbol, description } = policy.prose ? { symbol: null, description: text } : JSON.parse(text);
       assert.equal(stored.symbol, symbol, `Symbol mismatch: ${item.id}`);
       assert(!Object.hasOwn(stored.descriptions, item.language), `Duplicate translation: ${item.id}`);
       stored.descriptions[item.language] = description;
@@ -99,12 +102,17 @@ function mergeTranslations(cases) {
   }
   return [...groups].map(([intent, docs]) => ({
     intent, sources: docs.map(({ ref, policy, symbol, descriptions }) => ({
-      ...policy, ref, text: JSON.stringify({ symbol, descriptions }),
+      ...policy, ref, text: policy.prose ? languages.map((language) => {
+        const line = descriptions[language];
+        assert(typeof line === 'string' && !/[\r\n]/u.test(line), `Missing or multiline prose translation: ${ref.url}`);
+        return line;
+      }).join('\n') : JSON.stringify({ symbol, descriptions }),
     })),
   }));
 }
 
-function localizedEvidence(text, language) {
+function localizedEvidence(text, language, prose) {
+  if (prose) return JSON.stringify({ description: text.split('\n')[languages.indexOf(language)] });
   const { symbol, descriptions } = JSON.parse(text);
   return JSON.stringify({ symbol, description: descriptions[language] ?? Object.values(descriptions)[0] });
 }
@@ -259,6 +267,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
         const boundary = scopeEditionBoundary ? statedEditionBoundary(item.question) : null;
         const series = scopeEditionSeries && (Boolean(boundary) || asksForEditionSeries(item.question));
         const task = series ? questionTask(item.question) : null;
+        assert(!item.assertionKey || (checkSelectedSeries && series), 'Prose questions need the selected-series lookup');
         const vector = JSON.stringify(encodeSearchText(item.query));
         function verifyEvidence(row, arm) {
           const doc = observed.get(row.id);
@@ -271,7 +280,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
           assert.equal(row.source_url, doc.ref.url);
           assert.equal(row.excerpt, doc.text);
           return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
-            supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
+            supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language, doc.prose) : row.excerpt };
         }
         async function retrieve(arm) {
           if (arm === 'sara') {
@@ -335,6 +344,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               if (checkSelectedSeries && series && selectedIntent) {
                 const editions = await checkedResponse('/search/editions?' + new URLSearchParams({
                   edition_series: selectedIntent, as_of: item.day, limit: String(limit),
+                  ...(item.assertionKey ? { assertion_key: item.assertionKey } : {}),
                 }), 'GET', 200, null, readHeaders);
                 editionEvidence = editions.data.map((row) => {
                   const evidence = verifyEvidence(row, arm);
@@ -342,7 +352,14 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                   assert.equal(row.edition_series, selectedIntent);
                   assert.equal(row.effective_from, doc.from);
                   assert.equal(row.effective_until, doc.until);
-                  assert.deepEqual(row.edition_assertion, doc.editionAssertion ?? null);
+                  const expectedAssertion = item.assertionKey
+                    ? extractEditionProseAssertion(doc.text, item.assertionKey) : doc.editionAssertion ?? null;
+                  assert.deepEqual(row.edition_assertion, expectedAssertion);
+                  if (item.assertionKey) {
+                    assert.equal(row.edition_assertion_origin, expectedAssertion ? 'prose' : null);
+                    const description = JSON.parse(evidence.text).description;
+                    evidence.text = JSON.stringify({ description, symbol: row.edition_assertion?.value ?? null });
+                  }
                   return { ...evidence, edition_assertion: row.edition_assertion };
                 });
                 editionTruncated = editions.meta.truncated;
@@ -369,7 +386,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 let raw;
                 try { raw = JSON.parse(result.response); } catch { /* Reject incomplete model JSON. */ }
                 const cited = Number.isInteger(raw?.citation) ? context[raw.citation - 1] : null;
-                if (cited?.supports && raw.value !== 'ABSTAIN' && raw.value === JSON.parse(cited.text).symbol) {
+                if (cited?.supports && typeof raw.value === 'string' && raw.value !== 'ABSTAIN'
+                  && raw.value === JSON.parse(cited.text).symbol) {
                   decision = 'answer';
                   answer = raw.value;
                   citations = [cited];

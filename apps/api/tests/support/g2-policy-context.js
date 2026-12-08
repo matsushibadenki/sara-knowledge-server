@@ -20,9 +20,9 @@ export function statedEditionBoundary(question) {
 }
 
 const editionQuestionPatterns = [
-  /^Which API did the applicable (?:operating )?note prescribe on \d{4}-\d{2}-\d{2}\?/u,
-  /^\d{4}-\d{2}-\d{2}に適用された運用メモが指定するAPIはどれですか？/u,
-  /^\d{4}-\d{2}-\d{2} 当日适用的操作说明指定哪个 API？/u,
+  /^Which (?:API|setting) did the applicable (?:operating )?note prescribe on \d{4}-\d{2}-\d{2}\?/u,
+  /^\d{4}-\d{2}-\d{2}に適用された運用メモが指定する(?:API|設定値)はどれですか？/u,
+  /^\d{4}-\d{2}-\d{2} 当日适用的操作说明指定哪个 (?:API|设置值)？/u,
 ];
 
 export function asksForEditionSeries(question) {

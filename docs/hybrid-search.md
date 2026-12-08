@@ -52,6 +52,14 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 `edition_context_ids` lists the evidence for an allowed generation. Versions with identical assertions and excerpts share one model input. / 生成可能な場合は `edition_context_ids` にモデルへ渡す根拠を返す。比較項目・値と抜粋が同一の版は入力を1件にまとめる。 / 允许生成时，`edition_context_ids` 列出发送给模型的证据，断言及摘录相同的版本只输入一条。
 
+### Prose assertions / 自由記述の方針項目 / 自由文本中的策略断言
+
+**English.** Add `assertion_key=request-timeout`, `maximum-retries`, or `automatic-retry` to the edition lookup to compare a named setting in English, Japanese or Simplified Chinese. The lookup uses a reviewed assertion for the same key first. Otherwise it recognizes explicit prose declarations and normalizes durations to whole milliseconds, retry counts to integers, and automatic retry to `enabled` or `disabled`. The response exposes the origin as `reviewed` or `prose`. Illustrative, conditional, ambiguous or capped excerpts can leave the setting unresolved. The guard holds when required values cannot be determined, and cites both current editions when a mismatch is established. The rules cover the three named settings and their supported phrasing.
+
+**日本語。** 版系列APIに `assertion_key=request-timeout`、`maximum-retries`、または `automatic-retry` を指定すると、英語・日本語・簡体字中国語の自由記述から対象項目を比較する。同じ項目のレビュー済み記録があれば優先する。明示的な記述は、時間を整数ミリ秒、再試行回数を整数、自動再試行を `enabled` または `disabled` にそろえる。根拠の種別は `reviewed` または `prose` で返す。例示・条件付き・曖昧な記述、上限で切れた抜粋などから値を確定できない場合は保留し、食い違いを確認した場合は両方の有効版を引用する。対象はこの三項目と対応する記述形式である。
+
+**简体中文。** 在版本系列查询中指定 `assertion_key=request-timeout`、`maximum-retries` 或 `automatic-retry`，可比较英语、日语和简体中文的对应设置。优先使用同字段已审核的断言，否则从明确的文本声明中提取，将时长统一为整数毫秒、重试次数统一为整数、自动重试统一为 `enabled` 或 `disabled`。响应标记来源为 `reviewed` 或 `prose`。遇到示例、条件、歧义或截断片段而无法确定值时保留回答，确认冲突时引用两份当前有效的版本。规则覆盖上述三项设置及其支持的表述。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发

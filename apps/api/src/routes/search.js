@@ -1,5 +1,6 @@
 import { confirmedEvidence } from '../services/confirmed-evidence.js';
 import { editionAnswerGuard } from '../services/answer-flow.js';
+import { extractEditionProseAssertion, normalizeProseValue, proseAssertionKeys } from '../services/edition-prose.js';
 import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -137,9 +138,10 @@ search.get('/editions',
   async (c) => {
     const parsed = querySchema.pick({ limit: true }).extend({
       as_of: z.string().date(), edition_series: z.string().min(1).max(200).refine((series) => series.trim().length > 0),
+      assertion_key: z.enum(proseAssertionKeys).optional(),
     }).safeParse(c.req.query());
     if (!parsed.success) return invalid(c, 'Invalid edition series query.');
-    const { as_of: day, edition_series: series, limit } = parsed.data;
+    const { as_of: day, edition_series: series, assertion_key: key, limit } = parsed.data;
     const rows = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
       return tx.execute(sql`
@@ -160,11 +162,22 @@ search.get('/editions',
     });
     if (!rows) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Edition lookup exceeded its time budget.', details: [] } }, 503);
     const truncated = rows.length > limit;
-    const data = rows.slice(0, limit).map((row) => ({
-      ...row, edition_assertion: editionAssertion.safeParse(row.edition_assertion).data ?? null,
-    }));
-    const answer_guard = editionAnswerGuard(data.map((row) => ({ ...row, supports: true })), truncated);
-    return c.json({ data, meta: { as_of: day, edition_series: series, limit, truncated, answer_guard }, error: null });
+    const data = rows.slice(0, limit).map((row) => {
+      const reviewed = editionAssertion.safeParse(row.edition_assertion).data ?? null;
+      if (!key) return { ...row, edition_assertion: reviewed };
+      if (reviewed?.key === key) {
+        const value = normalizeProseValue(key, reviewed.value);
+        return { ...row, edition_assertion: value === null ? null : { key, value },
+          edition_assertion_origin: value === null ? null : 'reviewed' };
+      }
+      const assertion = extractEditionProseAssertion(row.excerpt, key);
+      return { ...row, edition_assertion: assertion, edition_assertion_origin: assertion ? 'prose' : null };
+    });
+    const answer_guard = editionAnswerGuard(data.map((row) => ({ ...row, supports: true })), truncated,
+      { requireAssertion: Boolean(key) });
+    return c.json({ data, meta: { as_of: day, edition_series: series, limit, truncated, answer_guard,
+      ...(key ? { assertion_key: key } : {}),
+    }, error: null });
   });
 
 search.get('/hybrid',

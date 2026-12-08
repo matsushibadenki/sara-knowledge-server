@@ -1,3 +1,5 @@
+import { proseAssertionKeys } from './services/edition-prose.js';
+
 const uuid = { type: 'string', format: 'uuid' };
 const string = { type: 'string' };
 const nullableString = { type: ['string', 'null'] };
@@ -89,6 +91,8 @@ export const retrievalPaths = {
         { name: 'as_of', in: 'query', required: true, schema: { ...string, format: 'date' } },
         { name: 'edition_series', in: 'query', required: true, schema: { ...string, minLength: 1, maxLength: 200 } },
         { name: 'limit', in: 'query', schema: integer(100, 20) },
+        { name: 'assertion_key', in: 'query', schema: { enum: proseAssertionKeys },
+          description: 'Compare one supported policy setting using a reviewed assertion or an explicit prose assignment.' },
       ],
       responses: {
         200: json(envelope(array(object({
@@ -97,8 +101,11 @@ export const retrievalPaths = {
           edition_series: string, effective_from: { ...string, format: 'date' },
           effective_until: { ...nullableString, format: 'date' },
           edition_assertion: { oneOf: [object({ key: string, value: string }), { type: 'null' }] },
-        })), object({
+          edition_assertion_origin: { enum: ['reviewed', 'prose', null] },
+        }, ['id', 'version_id', 'revision', 'source_id', 'source_revision', 'source_url', 'excerpt',
+          'edition_series', 'effective_from', 'effective_until', 'edition_assertion'])), object({
           as_of: { ...string, format: 'date' }, edition_series: string, limit: integer(100, 20), truncated: { type: 'boolean' },
+          assertion_key: { enum: proseAssertionKeys },
           answer_guard: object({
             decision: { enum: ['allow_generation', 'abstain'] },
             reason: { enum: [null, 'conflicting_evidence', 'incomplete_evidence', 'insufficient_evidence'] },
@@ -108,7 +115,7 @@ export const retrievalPaths = {
               key: string, values: array(object({ value: string, edition_ids: array(uuid) })),
             })),
           }, ['decision', 'reason', 'conflicts']),
-        }))),
+        }, ['as_of', 'edition_series', 'limit', 'truncated', 'answer_guard']))),
         ...errors(400, 401, 403, 503),
       },
     },

@@ -18,7 +18,7 @@ export function answerGuard(evidence, truncated) {
   return { decision: 'allow_generation', reason: null, conflicts };
 }
 
-export function editionAnswerGuard(editions, truncated) {
+export function editionAnswerGuard(editions, truncated, { requireAssertion = false } = {}) {
   const valuesByKey = new Map();
   let missingAssertion = false;
   for (const { id, edition_assertion: assertion } of editions) {
@@ -39,7 +39,7 @@ export function editionAnswerGuard(editions, truncated) {
   if (editionConflicts.length) return {
     decision: 'abstain', reason: 'conflicting_evidence', conflicts: [], edition_conflicts: editionConflicts,
   };
-  const guard = answerGuard(editions, truncated || (editions.length > 1 && missingAssertion));
+  const guard = answerGuard(editions, truncated || ((requireAssertion || editions.length > 1) && missingAssertion));
   if (guard.decision === 'abstain') return guard;
   const seen = new Set();
   const edition_context_ids = [];
