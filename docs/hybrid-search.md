@@ -60,6 +60,14 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 **简体中文。** 在版本系列查询中指定 `assertion_key=request-timeout`、`maximum-retries` 或 `automatic-retry`，可比较英语、日语和简体中文的对应设置。优先使用同字段已审核的断言，否则从明确的文本声明中提取，将时长统一为整数毫秒、重试次数统一为整数、自动重试统一为 `enabled` 或 `disabled`。响应标记来源为 `reviewed` 或 `prose`。遇到示例、条件、歧义或截断片段而无法确定值时保留回答，确认冲突时引用两份当前有效的版本。规则覆盖上述三项设置及其支持的表述。
 
+### Exact procedure scope / 手順IDによる検索範囲 / 按操作流程标识限定检索
+
+**English.** When a request is bound to a known procedure, pass its stable `procedure_id` to confirmed hybrid search with `as_of`. Register the same string in `metadata.procedure_id` on the procedure's reviewed Records and successors. The filter applies to literal, typo and vector candidates before the result limit. Current approval, source pin, effective interval and both read scopes apply. If there is no eligible evidence, the API returns an empty array and an `insufficient_evidence` answer guard. Forward that guard to the answer flow to abstain without generation. The caller supplies the procedure ID from its catalog or workflow. Broader unscoped retrieval remains available for discovery.
+
+**日本語。** 問い合わせの手順が特定済みなら、確定併用検索に安定した `procedure_id` と `as_of` を渡す。レビュー対象のRecordや後継版には、同じ文字列を `metadata.procedure_id` に登録する。字句一致・入力ミス補完・ベクトル補完のすべてで、件数上限を適用する前にIDを照合する。現在の承認、Sourceの版、指定日の適用期間、両方の読取権限も確認する。適格な根拠がなければ空配列と `insufficient_evidence` の判定を返す。呼び出し側はこの判定で、モデルを呼ばずに回答を保留できる。手順IDは呼び出し側の手順表や業務フローから渡す。手順を探す段階では範囲指定のない検索も使える。
+
+**简体中文。** 查询已绑定已知操作流程时，在已确认混合检索中传入稳定的 `procedure_id` 与 `as_of`。将同一字符串登记到该流程的已审核 Record 及后继版本的 `metadata.procedure_id`。在应用条数上限前，对字面、拼写补全与向量候选均限定流程，并检查当前审核、来源绑定、生效范围及两种读取权限。没有合格证据时，接口返回空数组及 `insufficient_evidence` 判定，调用方可直接保留回答而无需调用模型。流程 ID 由调用方的目录或业务流程提供。发现未知流程时可使用未指定范围的搜索。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发
