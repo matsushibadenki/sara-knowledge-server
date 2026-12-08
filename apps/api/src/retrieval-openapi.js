@@ -85,11 +85,13 @@ const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
 export const retrievalPaths = {
   '/api/v1/search/editions': {
     get: {
-      summary: 'Read effective editions of a single series and check their assertions',
+      summary: 'Read effective editions of one series or procedure and check their assertions',
+      description: 'Provide exactly one of edition_series or procedure_id. Evidence is collected without relevance ranking.',
       ...auth(['records:read', 'sources:read']),
       parameters: [
         { name: 'as_of', in: 'query', required: true, schema: { ...string, format: 'date' } },
-        { name: 'edition_series', in: 'query', required: true, schema: { ...string, minLength: 1, maxLength: 200 } },
+        { name: 'edition_series', in: 'query', schema: { ...string, minLength: 1, maxLength: 200 } },
+        { name: 'procedure_id', in: 'query', schema: { ...string, maxLength: 200, pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$' } },
         { name: 'limit', in: 'query', schema: integer(100, 20) },
         { name: 'assertion_key', in: 'query', schema: { enum: proseAssertionKeys },
           description: 'Compare one supported policy setting using a reviewed assertion or an explicit prose assignment.' },
@@ -98,13 +100,14 @@ export const retrievalPaths = {
         200: json(envelope(array(object({
           id: uuid, version_id: uuid, revision: { type: 'integer' }, source_id: uuid,
           source_revision: { type: 'integer' }, source_url: nullableString, excerpt: nullableString,
-          edition_series: string, effective_from: { ...string, format: 'date' },
+          edition_series: string, procedure_id: string, effective_from: { ...string, format: 'date' },
           effective_until: { ...nullableString, format: 'date' },
           edition_assertion: { oneOf: [object({ key: string, value: string }), { type: 'null' }] },
           edition_assertion_origin: { enum: ['reviewed', 'prose', null] },
         }, ['id', 'version_id', 'revision', 'source_id', 'source_revision', 'source_url', 'excerpt',
-          'edition_series', 'effective_from', 'effective_until', 'edition_assertion'])), object({
-          as_of: { ...string, format: 'date' }, edition_series: string, limit: integer(100, 20), truncated: { type: 'boolean' },
+          'effective_from', 'effective_until', 'edition_assertion'])), object({
+          as_of: { ...string, format: 'date' }, edition_series: string, procedure_id: string,
+          limit: integer(100, 20), truncated: { type: 'boolean' },
           assertion_key: { enum: proseAssertionKeys },
           answer_guard: object({
             decision: { enum: ['allow_generation', 'abstain'] },
@@ -115,7 +118,7 @@ export const retrievalPaths = {
               key: string, values: array(object({ value: string, edition_ids: array(uuid) })),
             })),
           }, ['decision', 'reason', 'conflicts']),
-        }, ['as_of', 'edition_series', 'limit', 'truncated', 'answer_guard']))),
+        }, ['as_of', 'limit', 'truncated', 'answer_guard']))),
         ...errors(400, 401, 403, 503),
       },
     },
@@ -144,7 +147,7 @@ export const retrievalPaths = {
           similarity: { type: ['number', 'null'] },
           source_id: uuid, source_revision: { type: 'integer' }, source_url: nullableString, excerpt: nullableString,
           edition_series: string,
-          procedure_id: string,
+          procedure_id: nullableString,
         }, ['id', 'version_id', 'revision', 'label', 'state', 'lexical_match', 'similarity'])), object({
           mode: { enum: ['candidate', 'confirmed'] }, encoder: string, comparison: string,
           as_of: { ...string, format: 'date' }, edition_boundary: { ...string, format: 'date' },

@@ -29,6 +29,25 @@ def manifest():
 
 
 class IndependentScoringTest(unittest.TestCase):
+    def test_procedure_lookup_can_recover_counterevidence_and_requires_an_anchor(self):
+        first, second = reference("reader"), reference("writer")
+        case = dict(id="conflict", intent="csv", decision="abstain", candidate_answer=None,
+                    answer_reason="conflicting_evidence", expected_sources=[first, second], forbidden_sources=[])
+        ref_a, ref_b = (dict(ref, fixture_intent="csv", procedure_id="csv-import") for ref in (first, second))
+        output = prediction("abstain", None, [ref_a], citations=[ref_a, ref_b], selected_fixture_intent="csv",
+                            reason="conflicting_evidence", model_called=False, edition_evidence=[ref_a, ref_b],
+                            edition_truncated=False)
+        settings = dict(shared=True, context_policy="matched-group", edition_limit=10, procedure_lookup="csv-import")
+        self.assertTrue(scorer.score_case(case, output, **settings)["conflict_hold_with_citations_no_model"])
+        missing_ranked = dict(output, ranked=[])
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            scorer.score_case(case, missing_ranked, **settings)
+        self.assertTrue(scorer.score_case(
+            case, missing_ranked, requested_procedure="csv-import", **settings
+        )["conflict_hold_with_citations_no_model"])
+        with self.assertRaisesRegex(ValueError, "escaped the requested procedure"):
+            scorer.score_case(case, dict(output, edition_evidence=[ref_a, dict(ref_b, procedure_id="other")]), **settings)
+
     def test_complete_edition_lookup_can_cite_a_second_version_missing_from_ranked_results(self):
         a, b, stale = reference("a"), reference("b"), reference("stale")
         case = dict(id="overlap", intent="series", decision="abstain", candidate_answer=None,

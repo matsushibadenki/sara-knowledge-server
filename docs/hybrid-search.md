@@ -68,6 +68,12 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 **简体中文。** 查询已绑定已知操作流程时，在已确认混合检索中传入稳定的 `procedure_id` 与 `as_of`。将同一字符串登记到该流程的已审核 Record 及后继版本的 `metadata.procedure_id`。在应用条数上限前，对字面、拼写补全与向量候选均限定流程，并检查当前审核、来源绑定、生效范围及两种读取权限。没有合格证据时，接口返回空数组及 `insufficient_evidence` 判定，调用方可直接保留回答而无需调用模型。流程 ID 由调用方的目录或业务流程提供。发现未知流程时可使用未指定范围的搜索。
 
+**English.** Confirmed hybrid results with `as_of` return the procedure ID of eligible Records when registered. Once a procedure is selected, read its eligible Records using `GET /api/v1/search/editions?procedure_id=…&as_of=YYYY-MM-DD&limit=10`. Supply one of `procedure_id` and `edition_series`. The procedure lookup uses the same applicability, current-Source and read-scope checks and includes eligible counterevidence outside the ranked results. Consume the returned answer guard before generation. Confirmed conflicting assertions hold with citations for each value. If the lookup is truncated and the returned subset cannot establish a conflict, it holds as incomplete evidence.
+
+**日本語。** `as_of` を使う確定併用検索は、適格なRecordに登録済みの手順IDを返す。手順の選択後は `GET /api/v1/search/editions?procedure_id=…&as_of=YYYY-MM-DD&limit=10` で適格な根拠を直接取得する。`procedure_id` と `edition_series` のどちらか一方を指定する。適用期間、現行Source版と権限を同じ条件で確認するため、順位外の適格な反証も取得できる。生成前に応答の判定を使い、レビュー済みの記録に矛盾があれば値ごとの出典を付けて保留する。件数上限で切れ、取得分で矛盾を確認できない場合は根拠不足として保留する。
+
+**简体中文。** 带 `as_of` 的已确认混合检索会为已登记的合格 Record 返回流程 ID。确定流程后，通过 `GET /api/v1/search/editions?procedure_id=…&as_of=YYYY-MM-DD&limit=10` 直接读取该流程的有效证据。`procedure_id` 和 `edition_series` 只能指定一项。查询继续核对有效期、现行来源版本及权限，可以取得排名之外的有效反证。生成前应用返回的判定。已审核的断言发生冲突时，保留回答并附上各取值的来源。如果条数上限导致截断，且返回部分无法证实冲突，则因证据不完整而保留。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发

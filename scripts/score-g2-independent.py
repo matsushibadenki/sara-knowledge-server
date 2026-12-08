@@ -44,7 +44,8 @@ def edition_phase(case):
     return "before" if day < boundary else "after" if day > boundary else "on"
 
 
-def score_case(case, output, *, shared=False, context_policy="all-ranked", edition_series=False, edition_limit=None):
+def score_case(case, output, *, shared=False, context_policy="all-ranked", edition_series=False, edition_limit=None,
+               procedure_lookup=None, requested_procedure=None):
     def observed(ref):
         key = identity(ref)
         if not shared:
@@ -67,14 +68,18 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     edition_refs = output.get("edition_evidence")
     editions = set()
     if edition_refs is not None:
-        if not edition_series or edition_limit is None or not isinstance(edition_refs, list) or len(edition_refs) > edition_limit:
+        if (not edition_series and not procedure_lookup) or edition_limit is None or (
+            not isinstance(edition_refs, list) or len(edition_refs) > edition_limit
+        ):
             raise ValueError(f"Unexpected or over-budget edition lookup: {case['id']}")
         if type(output.get("edition_truncated")) is not bool:
             raise ValueError(f"Missing edition truncation flag: {case['id']}")
         editions = {observed(ref) for ref in edition_refs}
+        if procedure_lookup and any(ref.get("procedure_id") != procedure_lookup for ref in edition_refs):
+            raise ValueError(f"Edition lookup escaped the requested procedure: {case['id']}")
         if output["edition_truncated"] and output.get("model_called"):
             raise ValueError(f"Model called with an incomplete edition lookup: {case['id']}")
-    elif edition_series and edition_limit is not None:
+    elif (edition_series or procedure_lookup) and edition_limit is not None:
         raise ValueError(f"Missing edition lookup observation: {case['id']}")
     if context_policy in {"leading-group", "matched-group"}:
         leading = ranked[0][-1] if ranked else None
@@ -84,7 +89,17 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
         unresolved = (edition_series and bool(ranked) and output["decision"] == "abstain"
                       and output.get("reason") == "ambiguous_edition_series" and selected is None
                       and not output.get("model_called", False))
-        if not unresolved and selected not in ({ref[-1] for ref in ranked} if ranked else {None}):
+        ranked_groups = {ref[-1] for ref in ranked}
+        if procedure_lookup:
+            if requested_procedure:
+                anchored = requested_procedure == procedure_lookup
+                ranked_groups.update(ref[-1] for ref in editions)
+            else:
+                anchored = any(ref.get("procedure_id") == procedure_lookup and ref.get("fixture_intent") == selected
+                               for ref in output["ranked"])
+            if not anchored:
+                raise ValueError(f"Procedure lookup is unbound to the request or selected ranking: {case['id']}")
+        if not unresolved and selected not in (ranked_groups or {None}):
             raise ValueError(f"Selected group is outside the ranking: {case['id']}")
         if any(ref[-1] != selected for ref in editions):
             raise ValueError(f"Edition lookup escaped the selected group: {case['id']}")
@@ -281,6 +296,12 @@ def score_run(packet, digest, records, *, diagnostic=False):
     if type(series_scope) is not bool or (series_scope and context_policy != "matched-group"):
         raise ValueError("Edition series scope requires the matched-group policy")
     conditions = validate_conditions(manifest, trials)
+    procedure_guard = manifest.get("procedure_conflict_guard", False)
+    if type(procedure_guard) is not bool or (procedure_guard and (
+        manifest.get("procedure_scope") is not True or context_policy != "matched-group"
+        or "edition_limit" not in conditions
+    )):
+        raise ValueError("Procedure conflict guards require procedure scoping and a bounded lookup")
     pairs = {}
     phases = {}
     for row in records[1:]:
@@ -293,10 +314,16 @@ def score_run(packet, digest, records, *, diagnostic=False):
         edition_scope = row.get("edition_scope")
         if edition_scope is not None and (edition_scope != "series" or not series_scope):
             raise ValueError(f"Unexpected edition scope: {case_id}")
+        for arm in ARMS:
+            lookup = row[arm].get("lookup_procedure_id")
+            if lookup is not None and (not procedure_guard or not isinstance(lookup, str) or not lookup or edition_scope):
+                raise ValueError(f"Unexpected procedure lookup: {case_id}")
         pair = {
             arm: {
                 "scores": score_case(case, row[arm], shared=shared, context_policy=context_policy,
-                                     edition_series=edition_scope == "series", edition_limit=conditions.get("edition_limit")),
+                                     edition_series=edition_scope == "series", edition_limit=conditions.get("edition_limit"),
+                                     procedure_lookup=row[arm].get("lookup_procedure_id"),
+                                     requested_procedure=row.get("procedure_id")),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS

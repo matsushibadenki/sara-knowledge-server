@@ -16,6 +16,7 @@ const maxOutput = 96;
 const temperature = 0;
 const formalScenarios = ['correction', 'withdrawal', 'conflict', 'temporal', 'access'];
 const languages = ['en', 'ja', 'zh-CN'];
+const csvImportIntent = 'python312:csv.DictReader';
 const digest = (input) => createHash('sha256').update(input).digest('hex');
 const schema = {
   type: 'object', required: ['value', 'citation'],
@@ -167,6 +168,12 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const procedurePolicy = process.env.G2_EVAL_PROCEDURE;
   assert(procedurePolicy === undefined || (shared && contextPolicy === 'matched-group' && ['0', '1'].includes(procedurePolicy)),
     'Use 0 or 1 for procedure scoping with matched-group shared retrieval');
+  const procedureGuard = process.env.G2_EVAL_PROCEDURE_GUARD;
+  assert(procedureGuard === undefined || (procedurePolicy === '1' && overlapPolicy === '1' && ['0', '1'].includes(procedureGuard)),
+    'Procedure conflict guard comparison requires procedure scopes and the edition guard');
+  const registeredProcedures = procedureGuard === undefined ? fixtureProcedureIds : {
+    ...fixtureProcedureIds, [csvImportIntent]: 'csv-row-mapping-import',
+  };
   let fixtures = corpus;
   if (packet.fixture_cases) {
     assert(shared && diagnostic, 'Separate fixture cases require a shared diagnostic');
@@ -204,8 +211,9 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     ...(scopeEditionSeries || packet.fixture_cases ? { edition_series_scope: scopeEditionSeries } : {}),
     ...(checkSelectedSeries ? { edition_overlap_guard: overlapPolicy === '1' } : {}),
     ...(procedurePolicy !== undefined ? {
-      procedure_scope: procedurePolicy === '1', procedure_bindings_sha256: digest(JSON.stringify(fixtureProcedureIds)),
+      procedure_scope: procedurePolicy === '1', procedure_bindings_sha256: digest(JSON.stringify(registeredProcedures)),
     } : {}),
+    ...(procedureGuard !== undefined ? { procedure_conflict_guard: procedureGuard === '1' } : {}),
     conditions: { sara: conditions, rag: conditions } }];
 
   let caseIndex = 0;
@@ -230,7 +238,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
 
       const observed = new Map();
       for (const group of batch.groups) {
-        const procedureId = procedurePolicy === undefined ? null : fixtureProcedureIds[group.intent];
+        const procedureId = procedurePolicy === undefined ? null : registeredProcedures[group.intent];
         let correctedSource;
         for (const doc of group.sources) {
           const replacing = correctedSource !== undefined;
@@ -239,19 +247,21 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             source_type: 'manual', title: doc.ref.fixture_record, url: doc.ref.url,
           });
           const editionSeries = doc.editionSeries;
+          const editionAssertion = procedureGuard !== undefined && group.intent === csvImportIntent
+            ? { key: 'prescribed-api', value: JSON.parse(doc.text).symbol } : doc.editionAssertion;
           const record = await checked('/records', 'POST', 201, {
             record_type: 'plain_text', source_id: source.id, title: doc.ref.fixture_record,
             content: { text: doc.text }, plain_text: doc.text,
             metadata: { effective_from: doc.from, effective_until: doc.until,
               ...(editionSeries ? { edition_series: editionSeries } : {}),
               ...(procedureId ? { procedure_id: procedureId } : {}),
-              ...(doc.editionAssertion ? { edition_assertion: doc.editionAssertion } : {}) },
+              ...(editionAssertion ? { edition_assertion: editionAssertion } : {}) },
           });
           const review = await checked(`/records/${record.id}/submit-review`, 'POST', 201, {});
           await checked(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
           const indexed = await checked(`/search/records/${record.id}/versions/${record.current_version.id}/index`, 'PUT', 200, {});
           assert(indexed.chunk_count > 0);
-          observed.set(record.id, { ...doc, intent: group.intent, procedureId, sourceId: source.id, versionId: record.current_version.id,
+          observed.set(record.id, { ...doc, intent: group.intent, procedureId, editionAssertion, sourceId: source.id, versionId: record.current_version.id,
             revision: replacing ? 2 : 1 });
           if (doc.state === 'invalidated') {
             await checked(`/sources/${source.id}`, 'PATCH', 200, { expected_revision: 1, title: 'Corrected',
@@ -288,13 +298,17 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             assert.equal(doc.procedureId, procedureId, `Wrong procedure: ${item.id} ${arm}`);
             assert.equal(row.procedure_id, procedureId);
           }
+          if (row.procedure_id) assert.equal(row.procedure_id, doc.procedureId);
           assert.equal(row.version_id, doc.versionId);
           assert.equal(row.source_id, doc.sourceId);
           assert.equal(row.source_revision, doc.revision);
           assert.equal(row.source_url, doc.ref.url);
           assert.equal(row.excerpt, doc.text);
+          const ref = procedureGuard !== undefined && row.procedure_id
+            ? { ...doc.ref, procedure_id: row.procedure_id } : doc.ref;
           return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
-            supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language, doc.prose) : row.excerpt };
+            procedureId: row.procedure_id, supports: doc.supports, ref,
+            text: shared ? localizedEvidence(row.excerpt, item.language, doc.prose) : row.excerpt };
         }
         async function retrieve(arm) {
           if (arm === 'sara') {
@@ -350,6 +364,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             let selectedIntent = null;
             let editionEvidence = [];
             let editionTruncated = false;
+            let lookupProcedureId = null;
             if (allowed) {
               const selected = series ? matchEditionSeries(task, ranked)
                 : contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
@@ -358,15 +373,20 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               let guard = answerGuard(selected, false);
               if (series && ranked.length && !selected.length) guard.reason = 'ambiguous_edition_series';
               let generationEvidence = contextPolicy === 'all-ranked' ? ranked : selected;
-              if (checkSelectedSeries && series && selectedIntent) {
+              if (procedureGuard === '1' && !series) {
+                lookupProcedureId = procedureId ?? selected[0]?.procedureId ?? null;
+              }
+              if (lookupProcedureId || (checkSelectedSeries && series && selectedIntent)) {
                 const editions = await checkedResponse('/search/editions?' + new URLSearchParams({
-                  edition_series: selectedIntent, as_of: item.day, limit: String(limit),
+                  ...(lookupProcedureId ? { procedure_id: lookupProcedureId } : { edition_series: selectedIntent }),
+                  as_of: item.day, limit: String(limit),
                   ...(item.assertionKey ? { assertion_key: item.assertionKey } : {}),
                 }), 'GET', 200, null, readHeaders);
                 editionEvidence = editions.data.map((row) => {
                   const evidence = verifyEvidence(row, arm);
                   const doc = observed.get(row.id);
-                  assert.equal(row.edition_series, selectedIntent);
+                  if (lookupProcedureId) assert.equal(row.procedure_id, lookupProcedureId);
+                  else assert.equal(row.edition_series, selectedIntent);
                   assert.equal(row.effective_from, doc.from);
                   assert.equal(row.effective_until, doc.until);
                   const expectedAssertion = item.assertionKey
@@ -380,6 +400,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                   return { ...evidence, edition_assertion: row.edition_assertion };
                 });
                 editionTruncated = editions.meta.truncated;
+                selectedIntent ??= editionEvidence[0]?.relation_id ?? null;
                 generationEvidence = editionEvidence;
                 guard = overlapPolicy === '1' ? editions.meta.answer_guard : answerGuard(editionEvidence, editionTruncated);
                 retrievalMs = performance.now() - started;
@@ -417,9 +438,10 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             pair[arm] = {
               decision, reason, answer, ranked: ranked.map(({ ref }) => ref),
               ...(shared ? { selected_fixture_intent: selectedIntent } : {}),
-              ...(checkSelectedSeries && series ? {
+              ...((checkSelectedSeries && series) || lookupProcedureId ? {
                 edition_evidence: editionEvidence.map(({ ref }) => ref), edition_truncated: editionTruncated,
               } : {}),
+              ...(lookupProcedureId ? { lookup_procedure_id: lookupProcedureId } : {}),
               model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
               model_called: context.length > 0, input_tokens: input, output_tokens: output,
               retrieval_ms: retrievalMs, total_ms: performance.now() - started,

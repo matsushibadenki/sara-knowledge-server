@@ -118,6 +118,8 @@ const editionFrom = sql`v.context_snapshot->'metadata'->>'effective_from'`;
 const editionUntil = sql`v.context_snapshot->'metadata'->>'effective_until'`;
 const editionSeries = sql`v.context_snapshot->'metadata'->>'edition_series'`;
 const procedureIdentifier = sql`v.context_snapshot->'metadata'->'procedure_id'`;
+const procedureIdSchema = z.string().max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/u);
+const procedureMatches = (procedureId) => sql`${procedureIdentifier} = to_jsonb(${procedureId}::text)`;
 const registeredEdition = sql`jsonb_typeof(v.context_snapshot->'metadata'->'edition_series') = 'string'
   AND ${editionSeries} ~ '[^[:space:]]'`;
 const editionBoundaryMatches = (boundary) => sql`(${editionFrom} = ${boundary} OR ${editionUntil} = ${boundary})`;
@@ -138,23 +140,27 @@ search.get('/editions',
   requireAuth, requireScopes('records:read', 'sources:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'),
   async (c) => {
     const parsed = querySchema.pick({ limit: true }).extend({
-      as_of: z.string().date(), edition_series: z.string().min(1).max(200).refine((series) => series.trim().length > 0),
+      as_of: z.string().date(),
+      edition_series: z.string().min(1).max(200).refine((series) => series.trim().length > 0).optional(),
+      procedure_id: procedureIdSchema.optional(),
       assertion_key: z.enum(proseAssertionKeys).optional(),
-    }).safeParse(c.req.query());
-    if (!parsed.success) return invalid(c, 'Invalid edition series query.');
-    const { as_of: day, edition_series: series, assertion_key: key, limit } = parsed.data;
+    }).refine((query) => Boolean(query.edition_series) !== Boolean(query.procedure_id)).safeParse(c.req.query());
+    if (!parsed.success) return invalid(c, 'Provide an as_of date and exactly one of edition_series or procedure_id.');
+    const { as_of: day, edition_series: series, procedure_id: procedureId, assertion_key: key, limit } = parsed.data;
+    const scope = procedureId ? procedureMatches(procedureId) : sql`${editionSeries} = ${series} AND ${registeredEdition}`;
     const rows = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
       return tx.execute(sql`
         SELECT r.id, v.id AS version_id, v.version_number AS revision,
           s.id AS source_id, v.source_revision, s.url AS source_url,
-          left(v.plain_text, 2000) AS excerpt, ${editionSeries} AS edition_series,
+          left(v.plain_text, 2000) AS excerpt,
+          ${procedureId ? sql`${procedureIdentifier} AS procedure_id` : sql`${editionSeries} AS edition_series`},
           v.context_snapshot->'metadata'->'edition_assertion' AS edition_assertion,
           ${editionFrom} AS effective_from, ${editionUntil} AS effective_until
         FROM dataset.record_versions v
         JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
         JOIN dataset.sources s ON s.id=v.source_id
-        WHERE ${editionSeries} = ${series} AND ${registeredEdition}
+        WHERE ${scope}
           AND ${recordEligibility(true)} AND ${editionEligibility(day)}
         ORDER BY ${editionFrom} DESC, r.id LIMIT ${limit + 1}`);
     }).catch((error) => {
@@ -176,7 +182,8 @@ search.get('/editions',
     });
     const answer_guard = editionAnswerGuard(data.map((row) => ({ ...row, supports: true })), truncated,
       { requireAssertion: Boolean(key) });
-    return c.json({ data, meta: { as_of: day, edition_series: series, limit, truncated, answer_guard,
+    return c.json({ data, meta: { as_of: day, limit, truncated, answer_guard,
+      ...(procedureId ? { procedure_id: procedureId } : { edition_series: series }),
       ...(key ? { assertion_key: key } : {}),
     }, error: null });
   });
@@ -188,7 +195,7 @@ search.get('/hybrid',
     const parsed = querySchema.pick({ q: true, mode: true, limit: true })
       .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional(),
         edition_scope: z.literal('series').optional(),
-        procedure_id: z.string().max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/u).optional() })
+        procedure_id: procedureIdSchema.optional() })
       .safeParse(c.req.query());
     if (!parsed.success) return invalid(c, 'Invalid hybrid query.');
     const { q, mode, limit, as_of: asOf, edition_boundary: boundary, edition_scope: editionScope,
@@ -219,13 +226,13 @@ search.get('/hybrid',
         ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
         ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}
         ${editionScope ? sql`AND ${registeredEdition}` : sql``}
-        ${procedureId ? sql`AND ${procedureIdentifier} = to_jsonb(${procedureId}::text)` : sql``}`;
+        ${procedureId ? sql`AND ${procedureMatches(procedureId)}` : sql``}`;
       const projection = sql`r.id, v.id AS version_id, v.version_number AS revision,
         v.context_snapshot->>'title' AS label, r.status AS state
         ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
           left(v.plain_text, 2000) AS excerpt` : sql``}
         ${editionScope ? sql`, ${editionSeries} AS edition_series` : sql``}
-        ${procedureId ? sql`, ${procedureIdentifier} AS procedure_id` : sql``}`;
+        ${asOf ? sql`, CASE WHEN jsonb_typeof(${procedureIdentifier}) = 'string' THEN ${procedureIdentifier} END AS procedure_id` : sql``}`;
 
       // Keep literal matching independent of result ID order so it can use the
       // trigram index. Try word-level typo matches only after a literal miss.
