@@ -97,6 +97,24 @@ class IndependentScoringTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, error):
                 scorer.score_run(packet, digest, altered)
 
+    def test_diagnostic_results_cannot_be_scored_as_formal_approvals(self):
+        case = dict(id="ja-withdrawal", language="ja", split="held-out", scenario="withdrawal",
+                    decision="abstain", candidate_answer=None, expected_sources=[],
+                    forbidden_sources=[reference("withdrawn")], human_review=None)
+        arm = prediction("abstain", None, model_called=False, retrieval_ms=3, total_ms=5,
+                         input_tokens=0, output_tokens=0)
+        header = manifest()
+        header["diagnostic"] = True
+        records = [header, *[dict(case_id=case["id"], trial=trial, sara=arm, rag=arm)
+                             for trial in (1, 2)]]
+        packet = {"schema": "sara.g2-manual-review-candidates/1", "cases": [case]}
+        self.assertEqual(scorer.score_run(packet, "digest", records, diagnostic=True)["approved_cases"], 0)
+        with self.assertRaisesRegex(ValueError, "approved held-out"):
+            scorer.score_run(packet, "digest", records)
+        header["diagnostic"] = False
+        with self.assertRaisesRegex(ValueError, "agree on diagnostic mode"):
+            scorer.score_run(packet, "digest", records, diagnostic=True)
+
     def test_rejects_missing_or_mismatched_comparison_conditions(self):
         for field, value in {
             "corpus_sha256": "c" * 64, "model_digest": "d" * 64, "encoder": "other/1",

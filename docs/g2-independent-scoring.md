@@ -8,6 +8,8 @@
 
 **简体中文。** 评分器通过 SHA-256 将成对运行日志绑定到已定稿评估包的确切内容。每轮每道已批准的题都必须各有一组 SARA 和简单 RAG 结果。按语言和场景统计判定与答案精确匹配、引用集合精确匹配、Recall@10 和 nDCG@10。排名指标只适用于有预期引用的题。分别统计明确排除的证据出现在检索结果、模型输入和最终引用中的次数。对权限拒绝题，任一字段含证据均会被标记。评分会检查日志声明的成对条件和实测字段。运行器实际应用的设置及自由文本泄漏需另行核验。受控测试确认，答案正确时也能发现模型输入使用旧版的问题。
 
+The [real-model runner and reproducible diagnostic](g2-independent-model-diagnostic-2026-12-08.md) produce paired JSONL. / [実モデル比較ランナーと診断手順](g2-independent-model-diagnostic-2026-12-08.md)は対比較JSONLを出力する。 / [真实模型运行器及诊断步骤](g2-independent-model-diagnostic-2026-12-08.md)生成成对 JSONL。
+
 ## Input contract / 入力仕様 / 输入约定
 
 - Packet / パケット / 评估包: output from `g2-review.py freeze-heldout`.

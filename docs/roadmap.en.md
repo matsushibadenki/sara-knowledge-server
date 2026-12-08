@@ -97,6 +97,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Block independent export on repeated normalized questions or intent leakage across splits. Verified zero flagged cases in the current 324-question packet. [Verification](g2-independent-review-2026-12-05.md#duplicate-checks--設問の重複検査--题目重复检查)
 - 🟢 [Done] Added a paired scorer for the frozen independent set with per-language and per-scenario answer, citation, ranking and forbidden-evidence metrics. [Trilingual specification](g2-independent-scoring.md)
 - 🟢 [Done] Validate declared corpus, model, encoder, retrieval and generation budgets, and seeds for paired G2 runs. Reject overruns and report retrieval and total p50/p95 and tokens per 1,000 queries. [Trilingual specification](g2-independent-scoring.md)
+- 🟢 [Done] Connected the real-model paired runner to the independent scorer. The trilingual 18-case, two-trial diagnostic used matched corpus, model and budgets and found zero excluded-evidence leaks in both arms. [Trilingual results](g2-independent-model-diagnostic-2026-12-08.md)
 - 🟠 [Next] Obtain human approval for at least 100 real-document questions per language, compare systems on the independent set, and measure production-like costs and hands-on work time.
 - ⭕️ [Pending] Independent human evaluation and operational labor measurement remain pending for the G2 decision. Automated measurements have yet to establish a SARA advantage.
 

@@ -143,23 +143,27 @@ def summarize(samples):
     return result
 
 
-def score_run(packet, digest, records):
+def score_run(packet, digest, records, *, diagnostic=False):
     cases = {case["id"]: case for case in packet["cases"]}
     if not cases or len(cases) != len(packet["cases"]):
         raise ValueError("The packet is empty or has duplicate case IDs")
-    if packet.get("schema") != "sara.g2-manual-approved/1" or any(
-        case["split"] != "held-out" or (case.get("human_review") or {}).get("decision") != "approve"
-        or case["language"] not in LANGUAGES for case in cases.values()
-    ):
-        raise ValueError("Expected an approved held-out packet")
-    for language in LANGUAGES:
-        group = [case for case in cases.values() if case["language"] == language]
-        if len(group) < 100 or not LIFECYCLE <= {case["scenario"] for case in group}:
-            raise ValueError(f"Insufficient approved cases or lifecycle coverage for {language}")
+    if any(case["split"] != "held-out" or case["language"] not in LANGUAGES for case in cases.values()):
+        raise ValueError("Expected held-out cases in a supported language")
+    if not diagnostic:
+        if packet.get("schema") != "sara.g2-manual-approved/1" or any(
+            (case.get("human_review") or {}).get("decision") != "approve" for case in cases.values()
+        ):
+            raise ValueError("Expected an approved held-out packet")
+        for language in LANGUAGES:
+            group = [case for case in cases.values() if case["language"] == language]
+            if len(group) < 100 or not LIFECYCLE <= {case["scenario"] for case in group}:
+                raise ValueError(f"Insufficient approved cases or lifecycle coverage for {language}")
 
     if not records or records[0].get("packet_sha256") != digest:
         raise ValueError("Run does not match the frozen packet SHA-256")
     manifest = records[0]
+    if manifest.get("diagnostic", False) is not diagnostic:
+        raise ValueError("Run and scorer must agree on diagnostic mode")
     trials = manifest.get("trials")
     if type(trials) is not int or trials < 1:
         raise ValueError("Run requires a positive integer trials count")
@@ -186,12 +190,14 @@ def score_run(packet, digest, records):
         case = cases[case_id]
         grouped.setdefault((case["language"], case["scenario"]), []).append(pairs[case_id, trial])
     return {
-        "packet_sha256": digest, "trials": trials, "approved_cases": len(cases),
+        "packet_sha256": digest, "trials": trials, "diagnostic": diagnostic,
+        "approved_cases": sum((case.get("human_review") or {}).get("decision") == "approve"
+                              for case in cases.values()),
         "conditions": conditions,
         **summarize(list(pairs.values())),
         "by_language": {
             lang: summarize([value for (case_id, _), value in pairs.items() if cases[case_id]["language"] == lang])
-            for lang in LANGUAGES
+            for lang in LANGUAGES if any(case["language"] == lang for case in cases.values())
         },
         "by_language_and_scenario": [
             {"language": lang, "scenario": scenario, **summarize(values)}
@@ -204,9 +210,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packet", type=Path)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--diagnostic", action="store_true")
     args = parser.parse_args()
     payload = args.packet.read_bytes()
     with args.run.open(encoding="utf-8") as file:
         records = [json.loads(line) for line in file if line.strip()]
-    result = score_run(json.loads(payload), hashlib.sha256(payload).hexdigest(), records)
+    result = score_run(json.loads(payload), hashlib.sha256(payload).hexdigest(), records, diagnostic=args.diagnostic)
     print(json.dumps(result, ensure_ascii=False, indent=2))
