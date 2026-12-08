@@ -3,6 +3,22 @@
 const minimumMatch = 0.24;
 const minimumGain = 0.07;
 
+// The evaluation packet uses these localized prompts to name the cutoff.
+// An as-of date on its own does not restrict retrieval to an edition change.
+const cutoffPatterns = [
+  /^Edition A of the operating note applies until (\d{4}-\d{2}-\d{2}) \(exclusive\); edition B applies from that date\./u,
+  /^運用メモのA版は(\d{4}-\d{2}-\d{2})の前日まで、B版は当日から適用されます。/u,
+  /^操作说明 A 版适用至 (\d{4}-\d{2}-\d{2})（不含当日），B 版自该日起适用。/u,
+];
+
+export function statedEditionBoundary(question) {
+  for (const pattern of cutoffPatterns) {
+    const cutoff = pattern.exec(question);
+    if (cutoff) return cutoff[1];
+  }
+  return null;
+}
+
 function grams(text) {
   const points = Array.from(text.normalize('NFKC').toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim());

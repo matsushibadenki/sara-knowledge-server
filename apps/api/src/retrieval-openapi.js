@@ -91,6 +91,8 @@ export const retrievalPaths = {
         { name: 'mode', in: 'query', required: true, schema: { enum: ['candidate', 'confirmed'] } },
         { name: 'limit', in: 'query', schema: integer(100, 20) },
         { name: 'as_of', in: 'query', schema: { ...string, format: 'date' } },
+        { name: 'edition_boundary', in: 'query', schema: { ...string, format: 'date' },
+          description: 'Requires as_of. Only considers editions starting or ending on this date and effective on as_of.' },
       ],
       responses: {
         200: json(envelope(array(object({

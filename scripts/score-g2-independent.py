@@ -1,6 +1,7 @@
 """Score paired JSONL runs against a frozen G2 independent evaluation set."""
 import argparse
 from collections import Counter
+from datetime import date
 import hashlib
 import json
 import math
@@ -19,6 +20,23 @@ def identity(ref):
     if any(not isinstance(value, str) or not value for value in values):
         raise ValueError("Evidence requires key, anchored URL and fixture_record")
     return values
+
+
+def edition_phase(case):
+    if case["scenario"] != "temporal" or not case.get("as_of"):
+        return None
+    cutoffs = {"before": set(), "from": set()}
+    for ref in case["expected_sources"] + case["forbidden_sources"]:
+        match = re.fullmatch(r"effective (before|from) (\d{4}-\d{2}-\d{2})", ref.get("fixture_state", ""))
+        if match:
+            direction, cutoff = match.groups()
+            cutoffs[direction].add(date.fromisoformat(cutoff))
+    common = cutoffs["before"] & cutoffs["from"]
+    if len(common) != 1:
+        return None
+    boundary = next(iter(common))
+    day = date.fromisoformat(case["as_of"])
+    return "before" if day < boundary else "after" if day > boundary else "on"
 
 
 def score_case(case, output, *, shared=False, context_policy="all-ranked"):
@@ -173,6 +191,20 @@ def summarize(samples):
     return result
 
 
+def edition_failures(case, observations, scores, *, shared):
+    expected = {identity(ref) for ref in case["expected_sources"]}
+    input_refs = {identity(ref) for ref in observations["model_input"]
+                  if not shared or ref["fixture_intent"] == case["intent"]}
+    failed = not (scores["answer_correct"] and scores["citations_exact"])
+    missing_from_ranking = failed and scores["recall_at_10"] not in (1, None)
+    missing_from_input = failed and not missing_from_ranking and not expected <= input_refs
+    return {
+        "failed_missing_from_ranking": missing_from_ranking,
+        "failed_missing_from_model_input": missing_from_input,
+        "failed_with_expected_context": failed and not missing_from_ranking and not missing_from_input,
+    }
+
+
 def score_run(packet, digest, records, *, diagnostic=False):
     cases = {case["id"]: case for case in packet["cases"]}
     if not cases or len(cases) != len(packet["cases"]):
@@ -205,19 +237,30 @@ def score_run(packet, digest, records, *, diagnostic=False):
         raise ValueError("Invalid context policy")
     conditions = validate_conditions(manifest, trials)
     pairs = {}
+    phases = {}
     for row in records[1:]:
         case_id, trial = row["case_id"], row["trial"]
         if case_id not in cases or type(trial) is not int or not 1 <= trial <= trials:
             raise ValueError(f"Unexpected case or trial: {case_id}, {trial}")
         if (case_id, trial) in pairs:
             raise ValueError(f"Duplicate pair: {case_id}, {trial}")
-        pairs[case_id, trial] = {
+        case = cases[case_id]
+        pair = {
             arm: {
-                "scores": score_case(cases[case_id], row[arm], shared=shared, context_policy=context_policy),
+                "scores": score_case(case, row[arm], shared=shared, context_policy=context_policy),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS
         }
+        pairs[case_id, trial] = pair
+        phase = edition_phase(case)
+        if phase:
+            phases.setdefault(phase, []).append({
+                arm: {**pair[arm], "scores": {
+                    **pair[arm]["scores"], **edition_failures(case, row[arm], pair[arm]["scores"], shared=shared),
+                }}
+                for arm in ARMS
+            })
     if len(pairs) != len(cases) * trials:
         raise ValueError(f"Incomplete run: {len(pairs)} of {len(cases) * trials} pairs")
 
@@ -240,6 +283,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
             {"language": lang, "scenario": scenario, **summarize(values)}
             for (lang, scenario), values in sorted(grouped.items())
         ],
+        "by_edition_phase": {phase: summarize(phases[phase]) for phase in ("before", "on", "after") if phase in phases},
     }
 
 

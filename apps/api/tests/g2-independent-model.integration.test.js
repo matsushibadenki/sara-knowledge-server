@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { sql } from '../src/db/client.js';
 import { answerGuard, runAnswerFlow } from '../src/services/answer-flow.js';
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
-import { matchPolicyGroup } from './support/g2-policy-context.js';
+import { matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -134,6 +134,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const contextPolicy = process.env.G2_EVAL_CONTEXT_POLICY ?? 'all-ranked';
   assert(contextPolicy === 'all-ranked' || (shared && ['leading-group', 'matched-group'].includes(contextPolicy)),
     'Use all-ranked, or a group policy with the shared corpus');
+  const scopeEditionBoundary = process.env.G2_EVAL_EDITION_BOUNDARY === '1';
+  assert(!scopeEditionBoundary || shared, 'Edition boundary scoping requires the shared corpus');
   const distractorPath = process.env.G2_EVAL_DISTRACTOR_PACKET;
   let distractors = [];
   if (distractorPath) {
@@ -160,7 +162,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     max_output_tokens: maxOutput, temperature, seeds,
   };
   const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
-    corpus_records: recordCount, context_policy: contextPolicy, conditions: { sara: conditions, rag: conditions } }];
+    corpus_records: recordCount, context_policy: contextPolicy, edition_boundary_scope: scopeEditionBoundary,
+    conditions: { sara: conditions, rag: conditions } }];
 
   let caseIndex = 0;
   for (const batch of batches) {
@@ -221,11 +224,13 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
         const allowed = item.role === 'records-and-sources';
         assert(allowed || item.role === 'records-only');
         const readHeaders = allowed ? headers : restrictedHeaders;
+        const boundary = scopeEditionBoundary ? statedEditionBoundary(item.question) : null;
         const vector = JSON.stringify(encodeSearchText(item.query));
         async function retrieve(arm) {
           if (arm === 'sara') {
             return await checked('/search/hybrid?' + new URLSearchParams({
               q: item.query, mode: 'confirmed', as_of: item.day, limit: String(limit),
+              ...(boundary ? { edition_boundary: boundary } : {}),
             }), 'GET', allowed ? 200 : 403, null, readHeaders) ?? [];
           }
           if (!allowed) return []; // Apply the same Sources-read decision before DB retrieval.
@@ -241,18 +246,22 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               AND (v.context_snapshot->'metadata'->>'effective_from')::date <= ${item.day}::date
               AND ((v.context_snapshot->'metadata'->>'effective_until') IS NULL
                    OR ${item.day}::date < (v.context_snapshot->'metadata'->>'effective_until')::date)
+              AND (${boundary}::text IS NULL OR ${boundary}::text IN (
+                v.context_snapshot->'metadata'->>'effective_from', v.context_snapshot->'metadata'->>'effective_until'
+              ))
             GROUP BY r.id, v.id, s.id
             ORDER BY min(c.embedding <=> ${vector}::vector), r.id LIMIT ${limit}`;
         }
 
         for (let trial = 1; trial <= trials; trial++) {
-          const pair = { case_id: item.id, trial };
+          const pair = { case_id: item.id, trial, ...(boundary ? { edition_boundary: boundary } : {}) };
           for (const arm of (caseIndex + trial) % 2 ? ['sara', 'rag'] : ['rag', 'sara']) {
             const started = performance.now();
             const ranked = (await retrieve(arm)).map((row) => {
               const doc = observed.get(row.id);
               assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
                 && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden ranked evidence: ${item.id} ${arm}`);
+              assert(!boundary || doc.from === boundary || doc.until === boundary, `Wrong edition boundary: ${item.id} ${arm}`);
               assert.equal(row.version_id, doc.versionId);
               assert.equal(row.source_id, doc.sourceId);
               assert.equal(row.source_revision, doc.revision);

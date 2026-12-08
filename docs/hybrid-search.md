@@ -26,6 +26,14 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 指定 `as_of=YYYY-MM-DD` 时，已确认的混合检索返回该日适用的独立登记版本。不可变记录版本的元数据定义半开区间 `[effective_from, effective_until)`，结束日可省略。缺少有效开始日或日期无效的版本会被排除。查询要求当前读取权限、审批与有效来源引用。订正或撤回的来源即使指定过去日期也不会返回。结果含来源 ID、版本、URL 和最多 2,000 字符的纯文本。日期表示版本的适用时间。查询数据库当时已掌握的信息属于另一项功能。
 
+### Edition boundary / 版の切替日 / 版本切换日
+
+**English.** When a question specifies an edition change, pass `edition_boundary=YYYY-MM-DD` together with `as_of` in confirmed mode. Eligible versions must start or end on the named boundary and be effective on the requested day. A version ending on the boundary is excluded on that day. The boundary is echoed in response metadata. Vector fallback can rank all indexed chunks of eligible editions up to the result limit, even if their cosine score is negative. It stays inside the boundary scope when there are no matches.
+
+**日本語。** 質問が版の切替日を指定している場合は、確定モードで `as_of` と `edition_boundary=YYYY-MM-DD` を指定する。切替日に開始または終了し、照会日に適用される版を対象にする。切替日に終了する版は当日から除外される。応答のメタデータには切替日を返す。ベクトル補完では適格な版の索引チャンクをコサイン類似度が負の場合も比較し、件数上限を適用する。一致がない場合も切替日の範囲を広げない。
+
+**简体中文。** 问题明确指定换版日期时，在已确认模式中同时传入 `as_of` 和 `edition_boundary=YYYY-MM-DD`。仅检索在指定切换日开始或结束，且在查询日期有效的版本。在切换日结束的版本当日已失效。响应的元数据中会返回切换日。向量补充会对合格版本的已索引分块排序，允许负余弦分数，并遵守结果上限。无匹配时也不会扩大切换日范围。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发

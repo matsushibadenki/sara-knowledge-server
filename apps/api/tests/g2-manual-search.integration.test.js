@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { sql } from '../src/db/client.js';
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
-import { manuals, questions } from './support/g2-manual-corpus.js';
+import { manuals, questions, start, switchDate } from './support/g2-manual-corpus.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const benchmark = process.env.RUN_G2_MANUAL_EVAL === '1' || process.env.RUN_INTEGRATION === '1' ? test : test.skip;
@@ -80,6 +80,30 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
     const candidate = await request('/api/v1/search/hybrid?q=PostgreSQL&mode=candidate&as_of=2024-06-01', { headers });
     expect(candidate.response.status).toBe(400);
 
+    function scopedSearch(day, boundary, auth = headers) {
+      const params = new URLSearchParams({ q: 'PostgreSQL pg_dump', mode: 'confirmed', edition_boundary: boundary, limit: '100' });
+      if (day) params.set('as_of', day);
+      return request('/api/v1/search/hybrid?' + params, { headers: auth });
+    }
+    for (const [day, edition] of [['2024-09-30', '16'], [switchDate, '17'], ['2024-10-02', '17']]) {
+      const result = await scopedSearch(day, switchDate);
+      expect(result.response.status).toBe(200);
+      expect(result.body.meta.edition_boundary).toBe(switchDate);
+      expect(result.body.data.map(({ id }) => corpus.get(id).name).sort())
+        .toEqual(['dump', 'restore', 'vacuum'].map((topic) => `pg${edition}${topic}`));
+    }
+    const early = await scopedSearch('2024-06-01', start);
+    expect(early.response.status).toBe(200);
+    const earlyNames = early.body.data.map(({ id }) => corpus.get(id).name);
+    expect(earlyNames).toContain('pg16dump');
+    expect(earlyNames).not.toContain('pg-stale');
+    expect(earlyNames).not.toContain('sqlite-retired');
+    expect((await scopedSearch(switchDate, '2024-02-31')).response.status).toBe(400);
+    expect((await scopedSearch(switchDate, '2024-09-15')).body.data).toEqual([]);
+    expect((await scopedSearch(null, switchDate)).response.status).toBe(400);
+    const deniedBoundary = await scopedSearch(switchDate, switchDate, restricted);
+    expect(deniedBoundary.response.status).toBe(403);
+    expect(deniedBoundary.body.data).toBeNull();
 
     if (rebuildIndex) {
       // Keep a pre-rebuild snapshot open so the concurrent rebuild cannot

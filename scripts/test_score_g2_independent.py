@@ -29,6 +29,30 @@ def manifest():
 
 
 class IndependentScoringTest(unittest.TestCase):
+    def test_edition_phases_bucket_failures_by_first_missing_stage(self):
+        old = dict(reference("old"), fixture_state="effective before 2025-06-01")
+        new = dict(reference("new"), fixture_state="effective from 2025-06-01")
+        groups = [
+            ("before", "2025-05-31", old, new, [], [], "failed_missing_from_ranking"),
+            ("on", "2025-06-01", new, old, [new], [], "failed_missing_from_model_input"),
+            ("after", "2025-06-02", new, old, [new], [new], "failed_with_expected_context"),
+        ]
+        cases, observations = [], []
+        for phase, day, expected, forbidden, ranked, context, _ in groups:
+            cases.append(dict(id=phase, split="held-out", language="ja", scenario="temporal", as_of=day,
+                              decision="answer", candidate_answer="api",
+                              expected_sources=[expected], forbidden_sources=[forbidden]))
+            arm = prediction("abstain", None, ranked=ranked, model_input=context, model_called=bool(context),
+                             retrieval_ms=5, total_ms=10, input_tokens=20 if context else 0, output_tokens=0)
+            observations.extend(dict(case_id=phase, trial=trial, sara=arm, rag=arm) for trial in (1, 2))
+        header = dict(manifest(), diagnostic=True)
+        summaries = scorer.score_run({"cases": cases}, "digest", [header, *observations],
+                                     diagnostic=True)["by_edition_phase"]
+        for phase, *_, expected_metric in groups:
+            self.assertEqual(summaries[phase]["pairs"], 2)
+            for metric in (group[-1] for group in groups):
+                self.assertEqual(summaries[phase]["sara"][metric], 2 if metric == expected_metric else 0)
+
     def test_correct_answer_does_not_hide_old_revision_in_retrieval_or_model(self):
         approved, obsolete = reference("r2"), reference("r1")
         case = dict(id="correction", decision="answer", candidate_answer="api",

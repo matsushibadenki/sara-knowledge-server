@@ -114,6 +114,7 @@ search.put('/records/:id/versions/:versionId/index',
 // or malformed dates never qualify. The current approval and source pin still apply.
 const editionFrom = sql`v.context_snapshot->'metadata'->>'effective_from'`;
 const editionUntil = sql`v.context_snapshot->'metadata'->>'effective_until'`;
+const editionBoundaryMatches = (boundary) => sql`(${editionFrom} = ${boundary} OR ${editionUntil} = ${boundary})`;
 function editionEligibility(day) {
   return sql`v.source_pin_state='pinned'
     AND CASE WHEN ${editionFrom} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
@@ -130,10 +131,12 @@ search.get('/hybrid',
   (c, next) => c.req.query('as_of') === undefined ? next() : requireScopes('sources:read')(c, next),
   async (c) => {
     const parsed = querySchema.pick({ q: true, mode: true, limit: true })
-      .extend({ as_of: z.string().date().optional() }).safeParse(c.req.query());
+      .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional() })
+      .safeParse(c.req.query());
     if (!parsed.success) return invalid(c, 'Invalid hybrid query.');
-    const { q, mode, limit, as_of: asOf } = parsed.data;
+    const { q, mode, limit, as_of: asOf, edition_boundary: boundary } = parsed.data;
     if (asOf && mode !== 'confirmed') return invalid(c, 'as_of requires confirmed mode.');
+    if (boundary && !asOf) return invalid(c, 'edition_boundary requires as_of.');
     const terms = q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean);
     const embedding = encodeSearchText(q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
@@ -152,7 +155,8 @@ search.get('/hybrid',
     const data = await db.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
       const eligibility = sql`${recordEligibility(mode === 'confirmed')}
-        ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}`;
+        ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
+        ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}`;
       const projection = sql`r.id, v.id AS version_id, v.version_number AS revision,
         v.context_snapshot->>'title' AS label, r.status AS state
         ${asOf ? sql`, s.id AS source_id, v.source_revision, s.url AS source_url,
@@ -208,7 +212,13 @@ search.get('/hybrid',
           FROM dataset.record_search_chunks c
           WHERE (SELECT count(*) FROM lexical_hits) + (SELECT count(*) FROM typo_hits) < ${limit}
             AND c.encoder=${ENCODER}
-            AND 1 - (c.embedding <=> ${queryVector}::vector) >= ${asOf ? 0 : 0.5}
+            ${boundary ? sql`AND c.record_version_id IN (
+              SELECT v.id
+              FROM dataset.record_versions v
+              JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+              LEFT JOIN dataset.sources s ON s.id=v.source_id
+              WHERE ${eligibility}
+            )` : sql`AND 1 - (c.embedding <=> ${queryVector}::vector) >= ${asOf ? 0 : 0.5}`}
             AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=c.record_version_id)
             AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=c.record_version_id)
           GROUP BY c.record_version_id
@@ -232,7 +242,10 @@ search.get('/hybrid',
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
-    return c.json({ data, meta: { mode, encoder: ENCODER, comparison: 'lexical-then-typo-then-cosine', ...(asOf ? { as_of: asOf } : {}) }, error: null });
+    return c.json({ data, meta: {
+      mode, encoder: ENCODER, comparison: 'lexical-then-typo-then-cosine',
+      ...(asOf ? { as_of: asOf } : {}), ...(boundary ? { edition_boundary: boundary } : {}),
+    }, error: null });
   });
 
 export default search;
