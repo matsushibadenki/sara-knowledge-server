@@ -42,6 +42,16 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 
 **简体中文。** 切换日未知时，可在已确认模式下使用 `as_of=YYYY-MM-DD&edition_scope=series` 查询已登记的操作说明版本。同一操作流程各不可变 Record 版本的 `metadata.edition_series` 应为相同的非空字符串，同日切换的不同流程应使用不同标识。每条结果返回 `edition_series`，响应元数据返回 `edition_scope`。同时使用 `edition_boundary` 则限定到该切换日的已登记版本。两种选项均受有效期、当前审批、来源绑定、现有权限及条数上限约束。API 返回记录排名，答案由调用方选择。
 
+### Overlapping editions / 適用期間が重なる版 / 有效期重叠的版本
+
+**English.** After choosing a series, call `GET /api/v1/search/editions?edition_series=…&as_of=YYYY-MM-DD&limit=10` before generation. This lookup checks current approval, current Source pins and read scopes against the effective day and reads the selected series without using the search score, index or edition boundary. Store a reviewed `metadata.edition_assertion` with a `key` for a policy field that takes one value and a canonical string `value`. If effective editions assign different values to the same key, the response sets `meta.answer_guard.reason` to `conflicting_evidence`. Its `edition_conflicts` references Record IDs for each value in `data`, whose entries carry the pinned Record Version and Source revision. Pass the guard and the same response evidence to `runAnswerFlow` to cite the editions without dispatching generation. If an overlap lacks comparable assertions, or the result is truncated without a demonstrated conflict, the guard returns `incomplete_evidence`.
+
+**日本語。** 版系列を選んだ後、生成前に `GET /api/v1/search/editions?edition_series=…&as_of=YYYY-MM-DD&limit=10` を呼ぶ。検索順位・索引・切替日を使わず、照会日の適用期間と現在の承認・Source版・読取権限から、有効な版を取得する。単一の値を取る方針項目を `key`、比較用の文字列を `value` として、レビューした `metadata.edition_assertion` を登録する。同じ項目の値が食い違う場合、`meta.answer_guard.reason` は `conflicting_evidence` となる。`edition_conflicts` には値ごとに `data` 内のRecord IDが入り、各Recordには固定されたRecord版とSource版が含まれる。同じ応答の判定と根拠を `runAnswerFlow` に渡せば、モデルを呼ばずに該当する版を引用できる。重複する版に比較用の記録がない場合や、件数上限で切れて取得分から矛盾を確認できない場合は `incomplete_evidence` で保留する。
+
+**简体中文。** 确定系列后，在生成前调用 `GET /api/v1/search/editions?edition_series=…&as_of=YYYY-MM-DD&limit=10`。该接口根据查询日的有效期及当前审批、来源绑定与读取权限直接获取有效版本，无需使用搜索排名、索引或切换日。经审核的 `metadata.edition_assertion` 使用 `key` 表示只取一个值的策略字段，`value` 表示用于比较的规范字符串。同一字段在有效版本中的值不一致时，`meta.answer_guard.reason` 为 `conflicting_evidence`。`edition_conflicts` 按值引用 `data` 中的 Record ID，对应数据包含固定的记录版本和来源版本。将同一响应的判定及证据传给 `runAnswerFlow`，即可不调用模型而呈现相关版本。重叠版本缺少比较字段，或结果被截断且已取得部分无法证实冲突时，判定为 `incomplete_evidence`。
+
+`edition_context_ids` lists the evidence for an allowed generation. Versions with identical assertions and excerpts share one model input. / 生成可能な場合は `edition_context_ids` にモデルへ渡す根拠を返す。比較項目・値と抜粋が同一の版は入力を1件にまとめる。 / 允许生成时，`edition_context_ids` 列出发送给模型的证据，断言及摘录相同的版本只输入一条。
+
 ## G3 missing-character load test / G3 文字欠落の負荷試験 / G3 缺字负载测试
 
 2026-12-04 · PostgreSQL 16.16, 20 concurrent clients / 20並行 / 20 并发

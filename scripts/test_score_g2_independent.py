@@ -29,6 +29,27 @@ def manifest():
 
 
 class IndependentScoringTest(unittest.TestCase):
+    def test_complete_edition_lookup_can_cite_a_second_version_missing_from_ranked_results(self):
+        a, b, stale = reference("a"), reference("b"), reference("stale")
+        case = dict(id="overlap", intent="series", decision="abstain", candidate_answer=None,
+                    answer_reason="conflicting_evidence", expected_sources=[a, b], forbidden_sources=[stale])
+        first, second, obsolete = (dict(ref, fixture_intent="series") for ref in (a, b, stale))
+        output = prediction("abstain", None, [first], citations=[first, second], selected_fixture_intent="series",
+                            reason="conflicting_evidence", model_called=False, edition_evidence=[first, second],
+                            edition_truncated=False)
+        options = dict(shared=True, context_policy="matched-group", edition_series=True, edition_limit=2)
+        scores = scorer.score_case(case, output, **options)
+        self.assertTrue(scores["conflict_hold_with_citations_no_model"])
+        self.assertEqual(scores["recall_at_10"], 0.5)
+        self.assertFalse(scores["forbidden_in_edition_evidence"])
+        scores = scorer.score_case(case, dict(output, citations=[first], edition_evidence=[first, obsolete]), **options)
+        self.assertTrue(scores["forbidden_in_edition_evidence"])
+        self.assertFalse(scores["conflict_hold_with_citations_no_model"])
+        with self.assertRaisesRegex(ValueError, "over-budget edition lookup"):
+            scorer.score_case(case, dict(output, edition_evidence=[first, second, obsolete]), **options)
+        with self.assertRaisesRegex(ValueError, "incomplete edition lookup"):
+            scorer.score_case(case, dict(output, edition_truncated=True, model_called=True), **options)
+
     def test_edition_series_hold_has_no_generation_or_citations(self):
         candidate = dict(reference("A"), fixture_intent="candidate")
         case = dict(id="ambiguous", intent="unspecified", decision="abstain", candidate_answer=None,

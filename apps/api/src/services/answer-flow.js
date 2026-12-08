@@ -18,10 +18,52 @@ export function answerGuard(evidence, truncated) {
   return { decision: 'allow_generation', reason: null, conflicts };
 }
 
+export function editionAnswerGuard(editions, truncated) {
+  const valuesByKey = new Map();
+  let missingAssertion = false;
+  for (const { id, edition_assertion: assertion } of editions) {
+    if (!assertion) {
+      missingAssertion = true;
+      continue;
+    }
+    if (!valuesByKey.has(assertion.key)) valuesByKey.set(assertion.key, new Map());
+    const values = valuesByKey.get(assertion.key);
+    if (!values.has(assertion.value)) values.set(assertion.value, []);
+    values.get(assertion.value).push(id);
+  }
+  const editionConflicts = [...valuesByKey]
+    .filter(([, values]) => values.size > 1)
+    .map(([key, values]) => ({
+      key, values: [...values].map(([value, edition_ids]) => ({ value, edition_ids })),
+    }));
+  if (editionConflicts.length) return {
+    decision: 'abstain', reason: 'conflicting_evidence', conflicts: [], edition_conflicts: editionConflicts,
+  };
+  const guard = answerGuard(editions, truncated || (editions.length > 1 && missingAssertion));
+  if (guard.decision === 'abstain') return guard;
+  const seen = new Set();
+  const edition_context_ids = [];
+  for (const { id, excerpt, edition_assertion: assertion } of editions) {
+    const identical = assertion && excerpt !== null && excerpt !== undefined
+      ? JSON.stringify([assertion.key, assertion.value, excerpt]) : null;
+    if (identical !== null && seen.has(identical)) continue;
+    if (identical !== null) seen.add(identical);
+    edition_context_ids.push(id);
+  }
+  return { ...guard, edition_context_ids };
+}
+
 // The evidence must come from the same authorized retrieval response as the guard.
 export async function runAnswerFlow({ guard, evidence, generate }) {
   if (guard.decision === 'allow_generation') {
-    return { generated: true, result: await generate(evidence) };
+    if (!guard.edition_context_ids) return { generated: true, result: await generate(evidence) };
+    const byId = new Map(evidence.map((item) => [item.id, item]));
+    const context = guard.edition_context_ids.map((id) => {
+      const item = byId.get(id);
+      if (!item) throw new Error('Edition context is outside the matching edition evidence');
+      return item;
+    });
+    return { generated: true, result: await generate(context) };
   }
   if (guard.decision !== 'abstain') throw new Error('Invalid answer guard decision');
 
@@ -40,5 +82,21 @@ export async function runAnswerFlow({ guard, evidence, generate }) {
   }));
   const citations = [...new Set(conflicts.flatMap(({ supporting, counterevidence }) =>
     [...supporting, ...counterevidence].map(({ id }) => id)))];
-  return { generated: false, result: { value: 'ABSTAIN', reason: guard.reason, citations, conflicts } };
+  const editionConflicts = guard.edition_conflicts?.map(({ key, values }) => ({
+    key, values: values.map(({ value, edition_ids }) => ({
+      value, editions: edition_ids.map((id) => {
+        const item = evidenceById.get(id);
+        if (item?.edition_assertion?.key !== key || item?.edition_assertion?.value !== value) {
+          throw new Error('Conflict citation is outside the matching edition evidence');
+        }
+        return item;
+      }),
+    })),
+  }));
+  const editionIds = editionConflicts?.flatMap(({ values }) =>
+    values.flatMap(({ editions }) => editions.map(({ id }) => id))) ?? [];
+  return { generated: false, result: {
+    value: 'ABSTAIN', reason: guard.reason, citations: [...new Set([...citations, ...editionIds])], conflicts,
+    ...(editionConflicts ? { edition_conflicts: editionConflicts } : {}),
+  } };
 }

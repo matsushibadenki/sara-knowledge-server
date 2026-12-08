@@ -46,13 +46,20 @@ function corpusFor(row) {
     assert([key, url, fixture_record, fixture_state, documented_symbol, locator]
       .every((value) => typeof value === 'string' && value.length), `Incomplete evidence: ${row.id}`);
     const date = fixture_state.match(/^effective (before|from) (\d{4}-\d{2}-\d{2})$/);
+    const interval = ref.effective_interval;
+    if (interval) {
+      assert.match(interval.from, /^\d{4}-\d{2}-\d{2}$/u);
+      if (interval.until) assert.match(interval.until, /^\d{4}-\d{2}-\d{2}$/u);
+      assert(!interval.until || interval.from < interval.until);
+    }
     assert(date || ['approved', 'invalidated', 'withdrawn', 'approved_counterevidence',
       'sources:read required'].includes(fixture_state), `Unknown fixture state: ${fixture_state}`);
     return {
       ref: { key, url, fixture_record }, state: fixture_state,
-      from: date?.[1] === 'from' ? date[2] : '2000-01-01',
-      until: date?.[1] === 'before' ? date[2] : null,
+      from: interval?.from ?? (date?.[1] === 'from' ? date[2] : '2000-01-01'),
+      until: interval ? interval.until ?? null : date?.[1] === 'before' ? date[2] : null,
       ...(row.edition_series ? { editionSeries: row.edition_series } : {}),
+      ...(ref.edition_assertion ? { editionAssertion: ref.edition_assertion } : {}),
       supports: fixture_state !== 'approved_counterevidence',
       text: JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0] }),
     };
@@ -144,6 +151,10 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const scopeEditionSeries = process.env.G2_EVAL_EDITION_SERIES === '1';
   assert(!scopeEditionSeries || (shared && contextPolicy === 'matched-group'),
     'Edition series scoping requires matched-group shared retrieval');
+  const overlapPolicy = process.env.G2_EVAL_EDITION_OVERLAP;
+  assert(overlapPolicy === undefined || (scopeEditionSeries && ['0', '1'].includes(overlapPolicy)),
+    'Use 0 or 1 to compare edition overlap policy with series scoping');
+  const checkSelectedSeries = overlapPolicy !== undefined;
   let fixtures = corpus;
   if (packet.fixture_cases) {
     assert(shared && diagnostic, 'Separate fixture cases require a shared diagnostic');
@@ -174,23 +185,26 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     corpus_sha256: digest(JSON.stringify(batches)), model_digest: await ollama.identify(), encoder: ENCODER,
     retrieval_limit: limit, max_input_tokens: contextTokens - maxOutput,
     max_output_tokens: maxOutput, temperature, seeds,
+    ...(checkSelectedSeries ? { edition_limit: limit } : {}),
   };
   const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
     corpus_records: recordCount, context_policy: contextPolicy, edition_boundary_scope: scopeEditionBoundary,
     ...(scopeEditionSeries || packet.fixture_cases ? { edition_series_scope: scopeEditionSeries } : {}),
+    ...(checkSelectedSeries ? { edition_overlap_guard: overlapPolicy === '1' } : {}),
     conditions: { sara: conditions, rag: conditions } }];
 
   let caseIndex = 0;
   for (const batch of batches) {
     await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
       const reviewer = await roleHeaders('reviewer');
-      async function checked(path, method, expected, body, auth = headers) {
+      async function checkedResponse(path, method, expected, body, auth = headers) {
         const result = await request('/api/v1' + path, {
           method, headers: auth, ...(body && { body: JSON.stringify(body) }),
         });
         assert.equal(result.response.status, expected, `${method} ${path}: ${JSON.stringify(result.body.error)}`);
-        return result.body.data;
+        return result.body;
       }
+      const checked = async (...args) => (await checkedResponse(...args)).data;
       let restrictedHeaders;
       if (batch.cases.some(({ role }) => role === 'records-only')) {
         const key = await checked('/auth/api-keys', 'POST', 201, {
@@ -213,7 +227,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             record_type: 'plain_text', source_id: source.id, title: doc.ref.fixture_record,
             content: { text: doc.text }, plain_text: doc.text,
             metadata: { effective_from: doc.from, effective_until: doc.until,
-              ...(editionSeries ? { edition_series: editionSeries } : {}) },
+              ...(editionSeries ? { edition_series: editionSeries } : {}),
+              ...(doc.editionAssertion ? { edition_assertion: doc.editionAssertion } : {}) },
           });
           const review = await checked(`/records/${record.id}/submit-review`, 'POST', 201, {});
           await checked(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
@@ -245,6 +260,19 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
         const series = scopeEditionSeries && (Boolean(boundary) || asksForEditionSeries(item.question));
         const task = series ? questionTask(item.question) : null;
         const vector = JSON.stringify(encodeSearchText(item.query));
+        function verifyEvidence(row, arm) {
+          const doc = observed.get(row.id);
+          assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
+            && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden evidence: ${item.id} ${arm}`);
+          if (series) assert(doc.editionSeries && row.edition_series === doc.editionSeries, `Wrong edition series: ${item.id} ${arm}`);
+          assert.equal(row.version_id, doc.versionId);
+          assert.equal(row.source_id, doc.sourceId);
+          assert.equal(row.source_revision, doc.revision);
+          assert.equal(row.source_url, doc.ref.url);
+          assert.equal(row.excerpt, doc.text);
+          return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
+            supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
+        }
         async function retrieve(arm) {
           if (arm === 'sara') {
             return await checked('/search/hybrid?' + new URLSearchParams({
@@ -284,32 +312,44 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
           for (const arm of (caseIndex + trial) % 2 ? ['sara', 'rag'] : ['rag', 'sara']) {
             const started = performance.now();
             const ranked = (await retrieve(arm)).map((row) => {
+              const evidence = verifyEvidence(row, arm);
               const doc = observed.get(row.id);
-              assert(doc && allowed && !['invalidated', 'withdrawn'].includes(doc.state)
-                && doc.from <= item.day && (!doc.until || item.day < doc.until), `Forbidden ranked evidence: ${item.id} ${arm}`);
               assert(!boundary || doc.from === boundary || doc.until === boundary, `Wrong edition boundary: ${item.id} ${arm}`);
-              if (series) assert(doc.editionSeries && row.edition_series === doc.editionSeries, `Wrong edition series: ${item.id} ${arm}`);
-              assert.equal(row.version_id, doc.versionId);
-              assert.equal(row.source_id, doc.sourceId);
-              assert.equal(row.source_revision, doc.revision);
-              assert.equal(row.source_url, doc.ref.url);
-              assert.equal(row.excerpt, doc.text);
-              return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
-                supports: doc.supports, ref: doc.ref, text: shared ? localizedEvidence(row.excerpt, item.language) : row.excerpt };
+              return evidence;
             });
-            const retrievalMs = performance.now() - started;
+            let retrievalMs = performance.now() - started;
             let decision = allowed ? 'abstain' : 'deny';
             let reason = allowed ? null : 'access_denied';
             let answer = null, citations = [], context = [], input = 0, output = 0;
             let selectedIntent = null;
+            let editionEvidence = [];
+            let editionTruncated = false;
             if (allowed) {
               const selected = series ? matchEditionSeries(task, ranked)
                 : contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
                   : shared ? ranked.filter((document) => document.relation_id === ranked[0]?.relation_id) : ranked;
               selectedIntent = selected[0]?.relation_id ?? null;
-              const guard = answerGuard(selected, false);
+              let guard = answerGuard(selected, false);
               if (series && ranked.length && !selected.length) guard.reason = 'ambiguous_edition_series';
-              const generationEvidence = contextPolicy === 'all-ranked' ? ranked : selected;
+              let generationEvidence = contextPolicy === 'all-ranked' ? ranked : selected;
+              if (checkSelectedSeries && series && selectedIntent) {
+                const editions = await checkedResponse('/search/editions?' + new URLSearchParams({
+                  edition_series: selectedIntent, as_of: item.day, limit: String(limit),
+                }), 'GET', 200, null, readHeaders);
+                editionEvidence = editions.data.map((row) => {
+                  const evidence = verifyEvidence(row, arm);
+                  const doc = observed.get(row.id);
+                  assert.equal(row.edition_series, selectedIntent);
+                  assert.equal(row.effective_from, doc.from);
+                  assert.equal(row.effective_until, doc.until);
+                  assert.deepEqual(row.edition_assertion, doc.editionAssertion ?? null);
+                  return { ...evidence, edition_assertion: row.edition_assertion };
+                });
+                editionTruncated = editions.meta.truncated;
+                generationEvidence = editionEvidence;
+                guard = overlapPolicy === '1' ? editions.meta.answer_guard : answerGuard(editionEvidence, editionTruncated);
+                retrievalMs = performance.now() - started;
+              }
               const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
                 context = evidence;
                 return ollama.call('/api/generate', {
@@ -336,12 +376,15 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 }
               } else {
                 reason = flow.result.reason;
-                citations = flow.result.citations.map((id) => ranked.find((e) => e.id === id));
+                citations = flow.result.citations.map((id) => generationEvidence.find((e) => e.id === id));
               }
             }
             pair[arm] = {
               decision, reason, answer, ranked: ranked.map(({ ref }) => ref),
               ...(shared ? { selected_fixture_intent: selectedIntent } : {}),
+              ...(checkSelectedSeries && series ? {
+                edition_evidence: editionEvidence.map(({ ref }) => ref), edition_truncated: editionTruncated,
+              } : {}),
               model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
               model_called: context.length > 0, input_tokens: input, output_tokens: output,
               retrieval_ms: retrievalMs, total_ms: performance.now() - started,

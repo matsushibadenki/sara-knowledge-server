@@ -27,6 +27,11 @@ def edition_phase(case):
         return None
     cutoffs = {"before": set(), "from": set()}
     for ref in case["expected_sources"] + case["forbidden_sources"]:
+        if interval := ref.get("effective_interval"):
+            cutoffs["from"].add(date.fromisoformat(interval["from"]))
+            if interval.get("until"):
+                cutoffs["before"].add(date.fromisoformat(interval["until"]))
+            continue
         match = re.fullmatch(r"effective (before|from) (\d{4}-\d{2}-\d{2})", ref.get("fixture_state", ""))
         if match:
             direction, cutoff = match.groups()
@@ -39,7 +44,7 @@ def edition_phase(case):
     return "before" if day < boundary else "after" if day > boundary else "on"
 
 
-def score_case(case, output, *, shared=False, context_policy="all-ranked", edition_series=False):
+def score_case(case, output, *, shared=False, context_policy="all-ranked", edition_series=False, edition_limit=None):
     def observed(ref):
         key = identity(ref)
         if not shared:
@@ -59,6 +64,18 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     ranked = [observed(ref) for ref in output["ranked"]]
     context = {observed(ref) for ref in output["model_input"]}
     citations = {observed(ref) for ref in output["citations"]}
+    edition_refs = output.get("edition_evidence")
+    editions = set()
+    if edition_refs is not None:
+        if not edition_series or edition_limit is None or not isinstance(edition_refs, list) or len(edition_refs) > edition_limit:
+            raise ValueError(f"Unexpected or over-budget edition lookup: {case['id']}")
+        if type(output.get("edition_truncated")) is not bool:
+            raise ValueError(f"Missing edition truncation flag: {case['id']}")
+        editions = {observed(ref) for ref in edition_refs}
+        if output["edition_truncated"] and output.get("model_called"):
+            raise ValueError(f"Model called with an incomplete edition lookup: {case['id']}")
+    elif edition_series and edition_limit is not None:
+        raise ValueError(f"Missing edition lookup observation: {case['id']}")
     if context_policy in {"leading-group", "matched-group"}:
         leading = ranked[0][-1] if ranked else None
         selected = output.get("selected_fixture_intent", leading) if context_policy == "leading-group" else output["selected_fixture_intent"]
@@ -69,7 +86,10 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
                       and not output.get("model_called", False))
         if not unresolved and selected not in ({ref[-1] for ref in ranked} if ranked else {None}):
             raise ValueError(f"Selected group is outside the ranking: {case['id']}")
-        if not (context | citations) <= {ref for ref in ranked if ref[-1] == selected}:
+        if any(ref[-1] != selected for ref in editions):
+            raise ValueError(f"Edition lookup escaped the selected group: {case['id']}")
+        eligible = {ref for ref in ranked if ref[-1] == selected} if edition_refs is None else editions
+        if not (context | citations) <= eligible:
             raise ValueError(f"Context or citation escaped the {context_policy.removesuffix('-group')} policy group: {case['id']}")
     first_hits = {}
     for index, ref in enumerate(ranked[:10]):
@@ -85,19 +105,27 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     answer_correct = decision_match and output["answer"] == case["candidate_answer"]
     wrong_rank_one = shared and bool(ranked) and ranked[0][-1] != case["intent"]
     other_group_cited = shared and any(ref[-1] != case["intent"] for ref in citations)
+    citations_exact = citations == expected
+    if case.get("citation_policy") == "one-of":
+        citations_exact = len(citations) == 1 and citations <= expected
     return {
         "answer_correct": answer_correct,
-        "citations_exact": citations == expected,
+        "citations_exact": citations_exact,
         "wrong_citation": bool(citations - expected),
         "abstained": abstained,
         "expected_abstention": case["decision"] == "abstain",
         "correct_abstention": abstained and answer_correct,
+        "conflict_hold_with_citations_no_model": (
+            case.get("answer_reason") == "conflicting_evidence" and answer_correct
+            and citations_exact and not output.get("model_called", False)
+        ),
         "unexpected_abstention": abstained and case["decision"] != "abstain",
         "recall_at_10": len(first_hits) / len(expected) if expected else None,
         "ndcg_at_10": dcg / ideal if ideal else None,
         "forbidden_in_ranking": bool(forbidden.intersection(ranked) or (denied and ranked)),
         "forbidden_in_model_input": bool(forbidden & context or (denied and context)),
         "forbidden_in_citations": bool(forbidden & citations or (denied and citations)),
+        "forbidden_in_edition_evidence": bool(forbidden & editions or (denied and editions)),
         "returned_evidence_without_expected_sources": not expected and bool(ranked or context or citations),
         **({
             "cross_intent_ranking": any(ref[-1] != case["intent"] for ref in ranked),
@@ -115,6 +143,10 @@ def validate_conditions(manifest, trials):
         raise ValueError("Run requires conditions for both arms")
     fields = ("corpus_sha256", "model_digest", "encoder", "retrieval_limit",
               "max_input_tokens", "max_output_tokens", "temperature", "seeds")
+    if "edition_overlap_guard" in manifest:
+        if type(manifest["edition_overlap_guard"]) is not bool or manifest.get("edition_series_scope") is not True:
+            raise ValueError("Edition overlap comparison requires a boolean guard and series scope")
+        fields += ("edition_limit",)
     validated = {}
     for arm in ARMS:
         config = conditions.get(arm)
@@ -125,7 +157,7 @@ def validate_conditions(manifest, trials):
                 raise ValueError(f"Invalid {field} SHA-256 for {arm}")
         if not isinstance(config["encoder"], str) or not config["encoder"].strip():
             raise ValueError(f"Missing encoder for {arm}")
-        for field in ("retrieval_limit", "max_input_tokens", "max_output_tokens"):
+        for field in (item for item in fields if item.endswith("_limit") or item.endswith("_tokens")):
             if type(config[field]) is not int or config[field] < 1:
                 raise ValueError(f"Invalid {field} for {arm}")
         temperature = config["temperature"]
@@ -264,7 +296,7 @@ def score_run(packet, digest, records, *, diagnostic=False):
         pair = {
             arm: {
                 "scores": score_case(case, row[arm], shared=shared, context_policy=context_policy,
-                                     edition_series=edition_scope == "series"),
+                                     edition_series=edition_scope == "series", edition_limit=conditions.get("edition_limit")),
                 "measurements": measurements(row[arm], conditions, f"{case_id}, {trial}, {arm}"),
             }
             for arm in ARMS

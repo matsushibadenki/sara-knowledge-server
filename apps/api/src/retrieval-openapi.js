@@ -81,6 +81,38 @@ const job = json(envelope(object({
 })));
 const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
 export const retrievalPaths = {
+  '/api/v1/search/editions': {
+    get: {
+      summary: 'Read effective editions of a single series and check their assertions',
+      ...auth(['records:read', 'sources:read']),
+      parameters: [
+        { name: 'as_of', in: 'query', required: true, schema: { ...string, format: 'date' } },
+        { name: 'edition_series', in: 'query', required: true, schema: { ...string, minLength: 1, maxLength: 200 } },
+        { name: 'limit', in: 'query', schema: integer(100, 20) },
+      ],
+      responses: {
+        200: json(envelope(array(object({
+          id: uuid, version_id: uuid, revision: { type: 'integer' }, source_id: uuid,
+          source_revision: { type: 'integer' }, source_url: nullableString, excerpt: nullableString,
+          edition_series: string, effective_from: { ...string, format: 'date' },
+          effective_until: { ...nullableString, format: 'date' },
+          edition_assertion: { oneOf: [object({ key: string, value: string }), { type: 'null' }] },
+        })), object({
+          as_of: { ...string, format: 'date' }, edition_series: string, limit: integer(100, 20), truncated: { type: 'boolean' },
+          answer_guard: object({
+            decision: { enum: ['allow_generation', 'abstain'] },
+            reason: { enum: [null, 'conflicting_evidence', 'incomplete_evidence', 'insufficient_evidence'] },
+            conflicts: emptyConflicts,
+            edition_context_ids: array(uuid),
+            edition_conflicts: array(object({
+              key: string, values: array(object({ value: string, edition_ids: array(uuid) })),
+            })),
+          }, ['decision', 'reason', 'conflicts']),
+        }))),
+        ...errors(400, 401, 403, 503),
+      },
+    },
+  },
   '/api/v1/search/hybrid': {
     get: {
       summary: 'Rank Record versions by literal match and cosine similarity',
