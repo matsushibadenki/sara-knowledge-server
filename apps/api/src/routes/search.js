@@ -205,6 +205,8 @@ search.get('/hybrid',
     if (editionScope && !asOf) return invalid(c, 'edition_scope requires as_of.');
     if (procedureId && !asOf) return invalid(c, 'procedure_id requires as_of.');
     const scopedEvidence = boundary || editionScope || procedureId;
+    const procedureCandidates = procedureId
+      ? sql`AND v.source_pin_state='pinned' AND ${procedureMatches(procedureId)}` : sql``;
     const terms = q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean);
     const embedding = encodeSearchText(q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
@@ -243,6 +245,7 @@ search.get('/hybrid',
           SELECT v.id
           FROM dataset.record_versions v
           WHERE v.is_current AND v.deleted_at IS NULL AND ${literal}
+            ${procedureCandidates}
         ), lexical_hits AS MATERIALIZED (
           SELECT ${projection}
           FROM literal_versions l
@@ -256,6 +259,7 @@ search.get('/hybrid',
             FROM dataset.record_versions v
             WHERE NOT EXISTS (SELECT 1 FROM lexical_hits)
               AND v.is_current AND v.deleted_at IS NULL
+              ${procedureCandidates}
               AND ${recordDocument} LIKE ${'%' + identifierSuffix + '%'}
               AND (${typoMatches})
           ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`}

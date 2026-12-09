@@ -125,6 +125,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 1万・10万件で12出典を同時に訂正し、旧版除外・Job待ち・新版索引の追従分位値を計測。両規模で旧版返却0件、実Workerが12/12件のRelationを候補に戻した。 [三言語の実測](g3-correction-burst-2026-12-04.md)
 - 🟢 [Done] 1万・10万件で、検索20並行と12出典の訂正を重ねた負荷試験。訂正後の監視で旧版返却0件。Job滞留・待ち時間・新版検索を計測。 [三言語の実測](g3-search-correction-overlap-2026-12-05.md)
 - 🟢 [Done] 厳密ベクトル補完でしきい値未満を集約前に除外。10万件・20並行の合成試験でp95が3,512→553 ms。再検証の時刻をDBに統一し、Relationを12/12件候補に戻した。 [三言語の実測](hybrid-search.md#exact-vector-fallback--厳密ベクトル補完--精确向量补充)
+- 🟢 [Done] 手順ID・版系列に部分索引を追加。10万件・20並行の手順指定ベクトル補完でp95 341→28〜29 ms、各経路の命中100/100、訂正後の旧版返却0件。 [三言語の実測](hybrid-search.md#indexed-procedure-and-series-scope--手順版系列の索引--规程与版本系列索引)
 - 🟠 [Next] 汎用ベクトル補完の遅延と命中率を改善する。実運用に近い照会分布で反復し、検索p95と訂正追従の再現性を確認する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装

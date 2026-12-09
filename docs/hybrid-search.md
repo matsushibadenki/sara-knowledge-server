@@ -106,3 +106,31 @@ With `as_of=YYYY-MM-DD`, confirmed hybrid search returns independently registere
 **日本語。** 版ごとの最大コサイン類似度を集計する前に、しきい値未満のチャンクを除く。現行Record・承認・Source・適用日の条件を満たす版から上位件数を選ぶ。前後各1回のローカル試験では、合成の2語照会で基準を満たすチャンクが少ない場合を測った。変更前は検索計測後、再検証Workerが検証済みRelationを12件中11件しか候補に戻さず、試験が失敗した。検証時刻はAPI、Job登録時刻はPostgreSQLで記録していたため、両方をDBの時計にそろえた。修正後は12件すべてが候補に戻り、旧版返却は0件だった。時刻修正は新規の検証操作に適用し、過去のJobは再処理していない。統合試験では最大コサイン、しきい値未満の除外、訂正・撤回、適用日検索も確認した。
 
 **简体中文。** 按版本聚合最大余弦相似度前，先排除低于阈值的分块。应用结果数上限之前，检查当前记录、审批状态、来源及生效日条件。修改前后各运行一次本地试验，使用相同的合成双词查询，符合阈值的分块较少。修改前的搜索阶段完成，但 Worker 只将 12 个已验证关系中的 11 个恢复为候选，导致后续断言失败。验证时间原由 API 记录，入队时间由 PostgreSQL 记录，现统一使用数据库时钟。修正后 12 个关系均恢复为候选，旧版返回数为零。时钟修正适用于新的验证操作，历史任务未补跑。集成测试验证了最大余弦值、阈值过滤、来源更正和撤回，以及生效日查询。
+
+## Indexed procedure and series scope / 手順・版系列の索引 / 规程与版本系列索引
+
+2026-12-09 · 100,000 Records · 20 concurrent clients
+
+| Search p95 / 検索p95 / 检索 p95 | Before / 変更前 / 修改前 | After 1 / 変更後1回目 / 修改后第1轮 | After 2 / 変更後2回目 / 修改后第2轮 |
+| --- | ---: | ---: | ---: |
+| Exact procedure / 手順の完全一致 / 规程精确匹配 | 340.8 ms | 33.7 ms | 31.4 ms |
+| Exact edition series / 版系列の完全一致 / 版本系列精确匹配 | 179.4 ms | 152.1 ms | 14.3 ms |
+| Procedure-scoped vector fallback / 手順指定のベクトル補完 / 规程内向量补充 | 341.2 ms | 29.3 ms | 28.4 ms |
+
+**English.** Migration `0038` adds partial hash indexes on procedure ID and edition series for current versions with a pinned Source. Hybrid search applies the known procedure to literal and typo candidates before ranking. It retains exact cosine scoring, approval and Source revision checks, and the effective-date window. The migration builds the indexes inside the normal migration transaction and can block writes during the build.
+
+**日本語。** マイグレーション `0038` は、Sourceを固定した現行版の手順IDと版系列に部分ハッシュ索引を追加する。併用検索では既知の手順を字句・入力ミスの候補にも先に適用する。厳密なコサイン採点、承認・Source版の確認、適用期間の条件は維持する。通常の移行トランザクションで索引を作成するため、作成中は書き込みが待たされる場合がある。
+
+**简体中文。** 迁移 `0038` 为固定了来源的当前版本添加规程 ID 与版本系列的部分哈希索引。混合检索在排序前将已知规程约束应用于字面命中及输入纠错候选。保留精确余弦评分、审核状态和来源版本检查及生效时段条件。索引在常规迁移事务中构建，构建期间写入可能等待。
+
+**English.** The local PostgreSQL 16.16 fixture used 20,000 scopes with five Records each and one vector chunk per Record. Four editions per scope were effective, and the fifth had expired. English, Japanese and Simplified Chinese query templates routed to vector fallback without literal or typo matches. In all three runs each path returned the full expected edition set on 100/100 requests. After the Source correction, each path returned zero obsolete editions while all 100,000 old chunks remained. The measurements use a sparse synthetic scope with three text templates. Series p95 varied between repeats. Workloads without a known scope and Worker or index catch-up time were outside this measurement.
+
+**日本語。** ローカルのPostgreSQL 16.16で、2万の範囲に各5件、各Recordに1チャンクを用意した。各範囲で4版が指定日に有効、1版が期間外となる。英語・日本語・簡体字中国語のベクトル照会は字句・入力ミス補完に一致しない条件とした。全3回、各経路100/100照会で期待する有効版の集合を取得した。Source訂正後、旧チャンク10万件が残る間も各経路で旧版返却は0件だった。合成データは3種類の本文と少数件ずつの範囲に限られ、版系列のp95は反復間でばらついた。範囲指定のない検索とWorker・索引の追従時間は今回の計測対象外。
+
+**简体中文。** 在本地 PostgreSQL 16.16 中构建 20,000 个范围，每组 5 条记录，每条有一个向量块。每组 4 版在查询日有效，另 1 版已过期。英语、日语和简体中文模板触发向量补充，避开字面及输入纠错命中。三轮测试中，各路径 100/100 次请求均返回完整的预期有效版本集合。来源更正后，旧向量块仍有 100,000 个，各路径返回旧版均为零。语料是三种文本模板构成的小范围合成数据，版本系列 p95 在两次复测间有波动。本次未测无范围搜索、Worker 或索引的追赶时间。
+
+Run on an isolated, migrated database with the integration administrator and Redis available. / 移行済みで試験用管理者とRedisを用意した隔離DBで実行する。 / 在已迁移、且具备测试管理员和 Redis 的隔离数据库上运行。
+
+```sh
+RUN_G3_SCOPED_SEARCH_LOAD=1 G3_LOAD_SCALE=100000 bun test apps/api/tests/g3-scoped-search-load.integration.test.js
+```

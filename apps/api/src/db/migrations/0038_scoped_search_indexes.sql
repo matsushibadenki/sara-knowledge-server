@@ -1,0 +1,4 @@
+CREATE INDEX "record_versions_pinned_procedure_idx" ON "dataset"."record_versions" USING hash (("context_snapshot"->'metadata'->'procedure_id')) WHERE "dataset"."record_versions"."is_current" AND "dataset"."record_versions"."deleted_at" IS NULL AND "dataset"."record_versions"."source_pin_state"='pinned'
+      AND ("dataset"."record_versions"."context_snapshot"->'metadata'->'procedure_id') IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "record_versions_pinned_series_idx" ON "dataset"."record_versions" USING hash (("context_snapshot"->'metadata'->>'edition_series')) WHERE "dataset"."record_versions"."is_current" AND "dataset"."record_versions"."deleted_at" IS NULL AND "dataset"."record_versions"."source_pin_state"='pinned'
+      AND ("dataset"."record_versions"."context_snapshot"->'metadata'->>'edition_series') IS NOT NULL;
