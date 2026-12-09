@@ -1,0 +1,72 @@
+collections.deque.appendleft|Insert an item at the head of a deque|両端キューの左端に要素を追加する|在双端队列的左端添加元素
+collections.deque.append|Place an item at the right-hand end of a deque|両端キューの右端に要素を追加する|在双端队列的右端添加元素
+collections.deque.popleft|Take out the item at the left of a deque and return it|両端キューの左端の要素を取り出して返す|移除并返回双端队列左端的元素
+collections.deque.pop|Take out the item at the right of a deque and return it|両端キューの右端の要素を取り出して返す|移除并返回双端队列右端的元素
+collections.deque.reverse|Reverse the existing deque in place|現在の両端キューの順序をその場で反転する|就地反转现有双端队列的顺序
+collections.deque.rotate|Shift a deque's items cyclically to the right by a specified positive count|両端キューを指定した正の個数だけ右に循環移動する|将双端队列按指定的正数步数向右循环移动
+collections.Counter.total|Add up the counts stored in a Counter|カウンターに記録されたカウントの合計を求める|求计数器中所存计数的总和
+collections.Counter.elements|Iterate over an item once per positive occurrence stored in a Counter|カウンターの正のカウントに従い各要素を出現回数ぶん列挙する|按计数器中的正计数逐个迭代元素
+collections.ChainMap.new_child|Create a chain with a new front mapping while keeping the existing mappings|既存のマッピングを後ろに残し先頭に新しいマッピングを追加したチェーンを作る|在保留原有映射的基础上构建一个带新首层映射的链
+datetime.date.fromisoformat|Build a date object from a year-month-day string such as 2025-06-01|2025-06-01のような年月日の文字列から日付オブジェクトを作る|从 2025-06-01 这样的年月日字符串构造日期对象
+datetime.date.fromordinal|Recover a date from its Gregorian day number with January 1 of year 1 as day one|西暦1年1月1日を1とするグレゴリオ暦の通算日番号から日付を得る|用公元 1 年 1 月 1 日为第一天的公历序号还原日期
+datetime.datetime.isoformat|Render a datetime as an ISO-style string using a selectable separator between date and time|日時をISO形式の文字列にし、日付と時刻の区切り文字を指定する|将日期时间转为 ISO 格式字符串并可指定日期与时间之间的分隔符
+datetime.datetime.strftime|Render a datetime using format directives supplied by the caller|指定した書式指示子に従って日時を文字列に整形する|按调用方提供的格式指令将日期时间转换为字符串
+datetime.datetime.strptime|Parse a datetime string according to a caller-supplied format|指定した書式に従い日時の文字列を解析する|按调用方提供的格式解析日期时间字符串
+datetime.datetime.astimezone|Express an aware datetime in another time zone without changing the instant it represents|タイムゾーン付きの日時を、同じ瞬間を指す別タイムゾーンの日時に変換する|将带时区的日期时间转换到另一时区，同时保持所表示的时刻
+datetime.timedelta.total_seconds|Convert a duration including its day component to a total number of seconds|日数部分を含む時間差全体を秒数に換算する|将包含天数部分的时间差换算为总秒数
+datetime.date.isocalendar|Obtain a date's ISO week-based year, week number, and weekday together|日付をISO週番号体系の年・週番号・曜日の組として得る|同时取得某日期的 ISO 周历年、周数和星期
+datetime.date.weekday|Report a date's weekday as an integer with Monday zero|月曜日を0とする整数で日付の曜日を求める|以星期一为 0 的整数返回某日期的星期
+hashlib.sha256|Construct a hash object that produces a SHA-256 digest|SHA-256のダイジェストを計算するハッシュオブジェクトを作る|构造计算 SHA-256 摘要的哈希对象
+hashlib.sha512|Construct a hash object that produces a SHA-512 digest|SHA-512のダイジェストを計算するハッシュオブジェクトを作る|构造计算 SHA-512 摘要的哈希对象
+hashlib.hash.digest|Retrieve the current hash result as raw bytes|現在のハッシュ値を生のバイト列で取り出す|以原始字节取得当前哈希结果
+hashlib.hash.hexdigest|Retrieve the current hash result as a hexadecimal string|現在のハッシュ値を16進文字列で取り出す|以十六进制字符串取得当前哈希结果
+hashlib.hash.update|Feed an additional bytes-like block to an existing hash computation|進行中のハッシュ計算に追加のバイト列を渡す|向正在进行的哈希计算追加类字节数据块
+hashlib.hash.copy|Clone a hash object so that two computations can start from its current state|現在のハッシュの状態を複製し、同じ状態から二つの計算を続けられるようにする|复制当前哈希状态，以便从该状态分别继续两次计算
+hashlib.file_digest|Calculate a digest directly from a readable file opened for binary input|バイナリ読み取り用に開いたファイルから直接ダイジェストを計算する|直接从以二进制方式打开的可读文件计算摘要
+hashlib.pbkdf2_hmac|Derive key bytes using the PBKDF2 method with a selected HMAC digest algorithm|指定のHMAC用ハッシュアルゴリズムを使うPBKDF2で鍵のバイト列を導出する|使用指定 HMAC 哈希算法的 PBKDF2 推导密钥字节
+hashlib.algorithms_guaranteed|Read the set of hash algorithm names that the module promises on all supported platforms|モジュールが全対応プラットフォームで提供を保証するハッシュ方式名の集合を取得する|取得模块在所有受支持平台上保证提供的哈希算法名称集合
+sqlite3.Connection.execute|Run one SQL statement through a connection and obtain the cursor used for it|接続を通してSQL文を1つ実行し、その実行に使われたカーソルを得る|通过连接执行一条 SQL 语句并取得使用的游标
+sqlite3.Connection.executemany|Apply one data modification statement to a series of parameter sets through a connection|接続を通して同じ更新文を複数のパラメータ組に適用する|通过连接对多组参数重复执行同一条数据修改语句
+sqlite3.Connection.commit|Make the pending transaction's changes permanent through the SQLite connection|SQLiteの接続で、未確定のトランザクションに含まれる変更を確定する|通过 SQLite 连接提交尚未提交的事务修改
+sqlite3.Connection.rollback|Discard pending changes in the current SQLite transaction|SQLiteの現在のトランザクションで未確定の変更を取り消す|撤销当前 SQLite 事务中未提交的修改
+sqlite3.Connection.close|Explicitly shut down a SQLite connection when its use is finished|SQLite接続の利用が終わった時点で明示的に接続を閉じる|用完 SQLite 连接后显式关闭它
+sqlite3.Cursor.fetchone|Fetch one more result row, using None to indicate exhaustion|結果の次の1行を取得し、残りがなければNoneを受け取る|读取下一条结果行，耗尽时返回 None
+sqlite3.Cursor.fetchall|Collect all unread result rows from a cursor into a list|カーソルから未取得の結果行をすべてリストで取得する|将游标中尚未读取的所有结果行收集为列表
+sqlite3.Connection.backup|Copy the database to another SQLite connection using the backup interface|バックアップ機能を使い、別のSQLite接続へデータベースをコピーする|使用备份接口将数据库复制到另一个 SQLite 连接
+sqlite3.Connection.iterdump|Iterate over SQL text that can recreate the database contents|データベースの内容を再構築できるSQLをテキストとして順次取得する|逐条取得可用于重建数据库内容的 SQL 文本
+queue.Queue.put_nowait|Submit an item to a synchronized queue immediately and raise Full if no slot is available|同期キューに待たずに要素を入れ、空きがなければFull例外を発生させる|立即尝试将元素放入同步队列，无空位时抛出 Full
+queue.Queue.put|Submit an item to a synchronized queue, waiting for capacity when blocking is enabled|ブロック指定時に空きができるまで待って同期キューへ要素を入れる|在启用阻塞时等待空位，然后将元素放入同步队列
+queue.Queue.get_nowait|Take an item from a synchronized queue immediately and raise Empty when none is available|同期キューから待たずに要素を取り出し、空ならEmpty例外を発生させる|立即尝试从同步队列取出元素，队列为空时抛出 Empty
+queue.Queue.get|Retrieve an item from a synchronized queue, waiting for arrival when blocking is enabled|ブロック指定時に要素が到着するまで待って同期キューから取り出す|在启用阻塞时等待元素到达，然后从同步队列取出
+queue.Queue.task_done|Tell a task-tracking queue that work on one retrieved item is complete|タスク追跡を行うキューに、取り出した要素1件の処理が終わったことを通知する|通知跟踪任务的队列已处理完一个取出的元素
+queue.Queue.join|Wait until the queue's unfinished-task count reaches zero|キューの未完了タスク数が0になるまで待つ|等待队列中的未完成任务计数归零
+queue.Queue.full|Check whether a bounded queue reports being full at the instant of the check|容量付きキューが照会時点で満杯と報告するか確認する|检查有界队列在查询时是否报告已满
+queue.SimpleQueue.qsize|Obtain the approximate number of items in a simple FIFO queue|単純なFIFOキューに入っている要素のおおよその数を取得する|取得简单 FIFO 队列中的近似元素数量
+queue.PriorityQueue|Create a synchronized queue that retrieves the lowest-valued entry first|値が最小の項目を先に取り出す同期付き優先キューを作る|创建一个先取出最小值条目的同步优先队列
+statistics.fmean|Compute an arithmetic average and produce a floating-point result|算術平均を計算し、浮動小数点数として返す|计算算术平均值并返回浮点数
+statistics.mean|Compute the arithmetic average of rational values while retaining a Fraction result for Fraction inputs|Fraction入力の算術平均を求め、結果もFractionとして受け取る|计算 Fraction 输入的算术平均值并返回 Fraction
+statistics.median_low|Select the lower of the two middle observations when the data count is even|データ数が偶数の場合に中央の2観測値のうち小さい方を選ぶ|数据量为偶数时选取中间两个观测值中较小的一个
+statistics.median_high|Select the higher of the two middle observations when the data count is even|データ数が偶数の場合に中央の2観測値のうち大きい方を選ぶ|数据量为偶数时选取中间两个观测值中较大的一个
+statistics.multimode|List all values tied for the highest frequency in a dataset|データ集合で出現回数が最多の値を、同率のものも含めて列挙する|列出数据中所有并列出现最频繁的值
+statistics.pstdev|Compute the standard deviation when the data represents the full population|データが母集団全体である場合の標準偏差を計算する|在数据代表整个总体时计算标准差
+statistics.stdev|Estimate standard deviation from sample data|標本データから標準偏差を求める|根据样本数据计算标准差
+statistics.covariance|Compute sample covariance for two paired sets of observations|対応する2系列の観測値について標本共分散を求める|计算两组配对观测值的样本协方差
+statistics.linear_regression|Fit a simple linear model and obtain its slope and intercept|単回帰直線を当てはめ、その傾きと切片を求める|拟合一元线性模型并取得斜率与截距
+ipaddress.ip_network|Construct an IPv4 or IPv6 network object from an address and prefix specification|アドレスとプレフィックスの指定からIPv4またはIPv6ネットワークオブジェクトを作る|从地址和前缀说明构造 IPv4 或 IPv6 网络对象
+ipaddress.ip_address|Turn a single IPv4 or IPv6 address into a Python address object|単一のIPv4またはIPv6アドレスをPythonのアドレスオブジェクトに変換する|将单个 IPv4 或 IPv6 地址转换为 Python 地址对象
+ipaddress.IPv4Network.subnets|Split an IPv4 network into child networks using a longer prefix|IPv4ネットワークを、より長いプレフィックスを持つ子ネットワークに分割する|使用更长的前缀将 IPv4 网络拆分成子网络
+ipaddress.IPv4Network.supernet|Find the IPv4 parent network described by a shorter prefix|より短いプレフィックスで表されるIPv4の親ネットワークを求める|查找由较短前缀表示的 IPv4 父网络
+ipaddress.IPv4Network.hosts|Iterate over the usable host addresses of an IPv4 network|IPv4ネットワーク内の使用可能なホストアドレスを順次取得する|依次获取 IPv4 网络中的可用主机地址
+ipaddress.IPv4Address.reverse_pointer|Get the reverse-DNS lookup name associated with an IPv4 address|IPv4アドレスに対応する逆引きDNSの検索名を取得する|取得 IPv4 地址对应的反向 DNS 查询名称
+ipaddress.IPv4Network.address_exclude|List the IPv4 ranges left after removing a contained network|包含されるネットワークを差し引いた後に残るIPv4のネットワーク群を得る|移除所包含的网络后，列出剩余的 IPv4 网段
+ipaddress.collapse_addresses|Combine a collection of IP networks into an equivalent set of aggregated networks|IPネットワークの集合を、同じ範囲を表す集約済みネットワーク群にまとめる|将 IP 网络集合合并成覆盖范围相同的聚合网段
+ipaddress.summarize_address_range|Express a contiguous interval of addresses as a sequence of IP networks|連続するアドレスの範囲をIPネットワークの列で表す|将连续地址区间表示为一组 IP 网段
+decimal.getcontext|Inspect the active Decimal arithmetic context to read its current settings|現在有効なDecimalの算術コンテキストを取得し、設定を確認する|取得当前生效的 Decimal 运算上下文并查看其设置
+decimal.setcontext|Replace the active Decimal arithmetic context with a supplied context|現在のDecimalの算術コンテキストを指定したコンテキストに切り替える|将当前生效的 Decimal 运算上下文替换为指定上下文
+decimal.Decimal.quantize|Round a decimal value to the exponent of a supplied decimal template|指定したDecimalと同じ指数になるように、数値を丸める|对十进制值舍入，使其指数与给定的 Decimal 模板相同
+decimal.Decimal.normalize|Reduce a finite Decimal to its simplest equivalent representation by stripping trailing zeros after rounding|有限のDecimalを丸めた後、末尾のゼロを除いて同値の最簡表現を求める|将有限 Decimal 舍入后去掉末尾零，得到等值的最简表示
+decimal.Decimal.to_integral_exact|Round to an integral Decimal and signal rounding or inexact conversion where applicable|整数値のDecimalに丸め、該当する場合にRoundedやInexactを通知する|舍入为值为整数的 Decimal，并在适用时发出 Rounded 或 Inexact 信号
+decimal.Decimal.as_tuple|Inspect a Decimal as its sign, coefficient digits and exponent|Decimalの符号・係数の各桁・指数を取り出す|将 Decimal 拆解为符号、系数数字和指数
+decimal.Decimal.is_finite|Check whether a Decimal is finite, including zero as a finite value|ゼロも有限値に含め、Decimalが有限かを判定する|判断 Decimal 是否有限，其中零也属于有限值
+decimal.Decimal.next_plus|Find the smallest context-representable Decimal strictly greater than a value|指定値より大きく、コンテキストで表現できる最小のDecimalを求める|求上下文能够表示且严格大于给定值的最小 Decimal
+decimal.Decimal.compare_total|Compare Decimal representations in a total order that distinguishes equal numeric values with different representations|数値として同じでも表現が異なる場合に区別する全順序でDecimalを比較する|按能够区分数值相等但表示不同的全序比较 Decimal

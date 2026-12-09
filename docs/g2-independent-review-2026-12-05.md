@@ -48,6 +48,8 @@ The subsequent diagnostic runs exposed eight source pages from this packet. Sour
 
 **简体中文。** 仍可入选的来源为 `tarfile`、`gzip`、`logging`、`tempfile` 四个页面。提交记录保留原有 25 条批准和累计 1,500 秒工时。剩余 108 题覆盖五类必测场景及普通检索。新分配使用 `--eligible-only`。省略该选项可逐字节重现历史审核表。
 
+The capacity table describes the original packet. The supplemental packet restores 108 eligible candidates per language. / 上表は元パケットの集計。補充パケットとの統合後は各言語108問をレビューできる。 / 上表统计原始评估包。纳入补充包后，每语种有 108 道合格候选题。 [Supplement / 補充 / 补充](g2-independent-review-supplement-2026-12-09.md)
+
 ## Human review / 人手レビュー / 人工审核
 
 **English.** Compare `question` and `expected` (decision and answer) with the anchored links, paraphrases and simulated record states in the two evidence columns. For decisions, fill `reviewer`, `reviewed_on`, `decision` (`approve`, `revise`, or `reject`), `rationale`, and actual `active_seconds`. The review queue starts with 0 approvals. See the existing review workflow for resuming or freezing decisions.

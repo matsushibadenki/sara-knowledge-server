@@ -158,6 +158,21 @@ class HeldoutReadinessTest(unittest.TestCase):
         del self.packet["development_source_families"]
         self.assertFalse(self.check()["ready"])
 
+    def test_supplement_keeps_review_fingerprint_and_rejects_source_changes(self):
+        schema = "sara.g2-manual-review-candidates/1"
+        original = dict(self.cases[0], question="Existing question", candidate_answer="original")
+        base = {**self.packet, "schema": schema, "cases": [original]}
+        new_case = dict(original, id="en-new", source_family="new", question="New question")
+        supplement = {"schema": schema, "cases": [new_case], "sources": {
+            "new": {"url": "https://example.org/new"}, "pilot": base["sources"]["pilot"],
+        }, "development_source_families": ["pilot"]}
+        merged = review.combine_candidates(base, [supplement])
+        self.assertEqual(merged["cases"], [original, new_case])
+        self.assertEqual(review.row_for(original, base), review.row_for(original, merged))
+        supplement["sources"]["manual"] = {"url": "https://example.org/changed"}
+        with self.assertRaisesRegex(ValueError, "Conflicting source metadata"):
+            review.combine_candidates(base, [supplement])
+
 
 if __name__ == "__main__":
     unittest.main()

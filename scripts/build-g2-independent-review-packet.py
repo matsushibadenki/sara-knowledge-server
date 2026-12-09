@@ -1,11 +1,12 @@
 """Build the independent Python 3.12 manual evaluation from captured HTML."""
+import argparse
 import collections
 import hashlib
 from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-import sys
+from g2_source_isolation import case_source_identities, diagnostic_sources, source_identities
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("en", "ja", "zh-CN")
@@ -181,15 +182,21 @@ def development_catalog():
     return {f"development:{i:02}": by_url[url] for i, url in enumerate(sorted(by_url), 1)}
 
 
-def build(directory):
+def build(directory, facts_text=FACTS, *, excluded_sources=()):
     sources = development_catalog()
     development = sorted(sources)
     groups = collections.defaultdict(list)
-    for line in FACTS.splitlines():
+    for line in facts_text.splitlines():
         anchor, *descriptions = line.split("|")
         module = "gzip" if anchor.startswith("cmdoption-gzip-") else anchor.split(".")[0]
         symbol = "python -m gzip -d" if anchor == "cmdoption-gzip-d" else anchor
+        if anchor.startswith("hashlib.hash."):
+            symbol = anchor.removeprefix("hashlib.")
+        if len(descriptions) != len(LANGUAGES) or not all(description.strip() for description in descriptions):
+            raise ValueError(f"Expected three task descriptions for {anchor}")
         groups[module].append((anchor, symbol, descriptions))
+    if not groups:
+        raise ValueError("No source facts provided")
     cases = []
     for module_number, (module, facts) in enumerate(groups.items()):
         day = AS_OF_DATES[module_number % len(AS_OF_DATES)]
@@ -200,10 +207,15 @@ def build(directory):
         edition = re.search(r"Python (3\.12\.\d+) documentation", page)
         if not edition:
             raise ValueError(f"Missing edition in {url}")
-        sources[family] = {"url": url, "sha256": hashlib.sha256(raw).hexdigest(), "edition": edition[1]}
+        source = {"url": url, "sha256": hashlib.sha256(raw).hexdigest(), "edition": edition[1]}
+        if source_identities(source) & excluded_sources:
+            raise ValueError(f"Source already occurs in the existing packet or diagnostics: {url}")
+        sources[family] = source
         anchors = Anchors()
         anchors.feed(page)
-        if len(facts) != len(SCENARIOS) or any(anchor not in anchors.ids for anchor, _, _ in facts):
+        if len({anchor for anchor, _, _ in facts}) != len(SCENARIOS) or len(facts) != len(SCENARIOS) or any(
+            anchor not in anchors.ids for anchor, _, _ in facts
+        ):
             raise ValueError(f"Unexpected fact count or missing source anchor in {url}")
         for index, ((anchor, symbol, descriptions), scenario) in enumerate(zip(facts, SCENARIOS)):
             intent = f"python312:{anchor}"
@@ -258,4 +270,20 @@ def build(directory):
 
 
 if __name__ == "__main__":
-    print(json.dumps(build(Path(sys.argv[1])), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--facts", type=Path, help="Load a supplemental three-language fact list")
+    parser.add_argument("--against", type=Path, help="Require new sources to be disjoint from this packet and diagnostics")
+    args = parser.parse_args()
+    if bool(args.facts) != bool(args.against):
+        parser.error("--facts and --against must be supplied together")
+    exclusions = set()
+    if args.against:
+        previous = json.loads(args.against.read_text(encoding="utf-8"))
+        exclusions = diagnostic_sources()
+        for source in previous["sources"].values():
+            exclusions.update(source_identities(source))
+        for case in previous["cases"]:
+            exclusions.update(case_source_identities(case, previous["sources"]))
+    facts = args.facts.read_text(encoding="utf-8") if args.facts else FACTS
+    print(json.dumps(build(args.directory, facts, excluded_sources=exclusions), ensure_ascii=False, indent=2))

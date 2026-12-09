@@ -124,6 +124,25 @@ def heldout_readiness(packet, approvals, completed=(), used_sources=()):
     }
 
 
+def combine_candidates(packet, supplements):
+    if not supplements:
+        return packet
+    schema = "sara.g2-manual-review-candidates/1"
+    sources = {}
+    cases = []
+    development = set()
+    for item in (packet, *supplements):
+        if item.get("schema") != schema:
+            raise ValueError("Supplements require manual review candidate packets")
+        for key, source in item["sources"].items():
+            if key in sources and sources[key] != source:
+                raise ValueError(f"Conflicting source metadata in supplement: {key}")
+            sources[key] = source
+        cases.extend(item["cases"])
+        development.update(item.get("development_source_families", []))
+    return {**packet, "sources": sources, "cases": cases, "development_source_families": sorted(development)}
+
+
 def main():
     queue_modes = {"queue", "lifecycle-queue", "heldout-queue"}
     pending_modes = {"pending", "lifecycle-pending", "heldout-pending"}
@@ -137,6 +156,8 @@ def main():
     parser.add_argument("--eligible-only", action="store_true", help="Exclude exposed or invalid held-out candidates")
     parser.add_argument("--development-run", action="append", default=[], type=Path,
                         help="Include an additional diagnostic JSONL or JSONL.gz")
+    parser.add_argument("--supplement", action="append", default=[], type=Path,
+                        help="Include a supplemental candidate packet without changing existing review rows")
     options = parser.parse_intermixed_args()
     mode = options.mode
     if bool(options.submissions) == (mode in queue_modes):
@@ -147,7 +168,9 @@ def main():
         parser.error("--eligible-only filters only heldout-queue and heldout-pending")
     if options.development_run and not (options.eligible_only or mode in {"check", "freeze-heldout"}):
         parser.error("--development-run requires an independence check")
-    packet = json.loads(options.packet.read_text(encoding="utf-8"))
+    packet, *supplements = (json.loads(path.read_text(encoding="utf-8"))
+                            for path in (options.packet, *options.supplement))
+    packet = combine_candidates(packet, supplements)
     rows = {case["id"]: row_for(case, packet) for case in packet["cases"]}
     if len(rows) != len(packet["cases"]):
         raise ValueError("Duplicate case IDs in packet")
