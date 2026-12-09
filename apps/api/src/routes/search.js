@@ -222,8 +222,15 @@ search.get('/hybrid',
       : [];
     const typoMatches = sql.join(typoPatterns.map((pattern) => sql`${recordDocument} LIKE ${pattern}`), sql` OR `);
     const queryVector = JSON.stringify(embedding);
+    const distance = sql`c.embedding <=> ${queryVector}::vector`;
+    const anchors = terms.length > 1 ? terms.filter((term) =>
+      /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term)) : [];
     const data = await db.transaction(async (tx) => {
-      await tx.execute(sql`SET LOCAL statement_timeout = '3s'`);
+      await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
+        SELECT set_config('statement_timeout', '3s', true),
+               set_config('hnsw.ef_search', '96', true),
+               set_config('hnsw.iterative_scan', 'strict_order', true),
+               set_config('hnsw.max_scan_tuples', '2000', true)`);
       const eligibility = sql`${recordEligibility(mode === 'confirmed')}
         ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
         ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}
@@ -235,11 +242,70 @@ search.get('/hybrid',
           left(v.plain_text, 2000) AS excerpt` : sql``}
         ${editionScope ? sql`, ${editionSeries} AS edition_series` : sql``}
         ${asOf ? sql`, CASE WHEN jsonb_typeof(${procedureIdentifier}) = 'string' THEN ${procedureIdentifier} END AS procedure_id` : sql``}`;
+      const eligibleVector = sql`
+        FROM dataset.record_versions v
+        JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
+        LEFT JOIN dataset.sources s ON s.id=v.source_id
+        WHERE ${eligibility}`;
+      const vectorRoom = sql`(SELECT count(*) FROM lexical_hits) + (SELECT count(*) FROM typo_hits) < ${limit}`;
+      const newVersion = sql`
+        NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=c.record_version_id)
+        AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=c.record_version_id)`;
+      const eligibleChunk = sql`EXISTS (SELECT 1 ${eligibleVector} AND v.id=c.record_version_id OFFSET 0)`;
+      const vectorChunks = sql`
+        FROM dataset.record_search_chunks c
+        WHERE ${vectorRoom} AND c.encoder=${ENCODER} AND ${newVersion}`;
+      const anchorCandidates = sql.join(anchors.map((term) => literalMatches(recordDocument, [term])), sql` OR `);
+      const anchorMatches = sql.join(anchors.map((term) =>
+        sql`strpos(lower(normalize(content, NFKC)), lower(${term})) > 0`), sql` OR `);
+      const vectorScores = asOf ? sql`
+        SELECT c.record_version_id, max(1 - (${distance})) AS similarity
+        ${vectorChunks}
+        ${scopedEvidence ? sql`AND c.record_version_id IN (SELECT v.id ${eligibleVector})`
+          : sql`AND 1 - (${distance}) >= 0`}
+        GROUP BY c.record_version_id
+      ` : sql`
+        WITH sample_chunks AS MATERIALIZED (
+          SELECT c.record_version_id, c.content, c.embedding
+          FROM dataset.record_search_chunks c
+          WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
+        ), nearest AS MATERIALIZED (
+          SELECT c.record_version_id, c.content, ${distance} AS distance
+          ${vectorChunks}
+          AND (SELECT count(*) FROM sample_chunks) > 128
+          AND ${eligibleChunk}
+          ORDER BY distance LIMIT ${Math.max(64, limit * 8)}
+        ), scored AS (
+          SELECT record_version_id, content, distance FROM nearest
+          UNION ALL
+          SELECT c.record_version_id, c.content, ${distance} AS distance
+          FROM sample_chunks c
+          WHERE (SELECT count(*) FROM sample_chunks) <= 128 AND ${newVersion} AND ${eligibleChunk}
+          ${anchors.length ? sql`
+            UNION ALL
+            SELECT c.record_version_id, c.content, ${distance} AS distance
+            FROM (
+              SELECT v.id ${eligibleVector}
+              AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
+              AND (${anchorCandidates})
+              AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
+              AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)
+              LIMIT 128
+            ) anchored
+            JOIN dataset.record_search_chunks c ON c.record_version_id=anchored.id AND c.encoder=${ENCODER}
+          ` : sql``}
+        )
+        SELECT record_version_id, max(1 - distance) AS similarity
+        FROM scored
+        WHERE 1 - distance >= 0.5
+        ${anchors.length ? sql`OR (1 - distance >= 0.3 AND (${anchorMatches}))` : sql``}
+        GROUP BY record_version_id
+      `;
 
       // Keep literal matching independent of result ID order so it can use the
       // trigram index. Try word-level typo matches only after a literal miss.
-      // For MAX similarity, below-cutoff chunks cannot change a qualifying
-      // version's score. Filter before grouping and apply eligibility before LIMIT.
+      // Date-aware lookups use exact scoring. Bound the current search with
+      // eligible nearest chunks and apply the score cutoff outside the HNSW scan.
       return tx.execute(sql`
         WITH literal_versions AS MATERIALIZED (
           SELECT v.id
@@ -284,20 +350,7 @@ search.get('/hybrid',
             WHERE c.record_version_id=h.version_id AND c.encoder=${ENCODER}
           ) score ON true
         ), vector_scores AS MATERIALIZED (
-          SELECT c.record_version_id, max(1 - (c.embedding <=> ${queryVector}::vector)) AS similarity
-          FROM dataset.record_search_chunks c
-          WHERE (SELECT count(*) FROM lexical_hits) + (SELECT count(*) FROM typo_hits) < ${limit}
-            AND c.encoder=${ENCODER}
-            ${scopedEvidence ? sql`AND c.record_version_id IN (
-              SELECT v.id
-              FROM dataset.record_versions v
-              JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
-              LEFT JOIN dataset.sources s ON s.id=v.source_id
-              WHERE ${eligibility}
-            )` : sql`AND 1 - (c.embedding <=> ${queryVector}::vector) >= ${asOf ? 0 : 0.5}`}
-            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=c.record_version_id)
-            AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=c.record_version_id)
-          GROUP BY c.record_version_id
+          ${vectorScores}
         ), vector_ranked AS (
           SELECT ${projection}, false AS lexical_match, false AS typo_match, score.similarity
           FROM vector_scores score

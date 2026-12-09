@@ -2,13 +2,13 @@
 
 🟢 [Done] `PUT /api/v1/search/records/:id/versions/:versionId/index` でRecord Versionを明示して索引登録する。Recordの読取・書込権限が必要。チャンクはRecord Version ID、Encoder名、チャンク番号で固定し、再登録で重複しない。入力は題名・プレーンテキスト・JSON本文で、最大32,768文字。現行方式 `char-ngram-hash/1` はNFKC正規化後の文字n-gramを256次元へ変換する。外部モデルは不要。
 
-`GET /api/v1/search/hybrid?q=…&mode=candidate|confirmed&limit=…` はRecordに対して、字句一致を優先し、空き枠にpgvectorの最大コサイン類似度で候補を追加する。通常のベクトル補完は類似度0.5以上が対象。字句一致や入力ミス補完は、ベクトル未登録のRecordにも適用する。現行Record Versionだけを利用し、確定モードでは出典の版と撤回状態を照会時に判定する。ベクトルは厳密比較を使用し、SQLは3秒で打ち切る。
+`GET /api/v1/search/hybrid?q=…&mode=candidate|confirmed&limit=…` はRecordの字句一致を優先し、空き枠を最大コサイン類似度で補う。時点指定のある照会は厳密比較、通常の大規模検索はHNSWと検索語を使った候補抽出を行う。字句一致や入力ミス補完は、ベクトル未登録のRecordにも適用する。現行Record Versionだけを利用し、確定モードでは出典の版と撤回状態を照会時に判定する。SQLは3秒で打ち切る。
 
 隔離DBで全migration、重複登録、類似度を含む結果、出典訂正直後の除外を確認した。実コーパスでの品質・遅延の比較、索引の自動生成、学習済みEncoderは今後の評価対象。
 
-English. The index binds chunks to a Record Version and encoder. Hybrid Record search reports the literal match and exact pgvector cosine similarity. Confirmed search rechecks provenance at query time. Indexing is explicit and the hash encoder is a comparison baseline.
+English. The index binds chunks to a Record Version and encoder. Hybrid search prioritizes literal matches and fills remaining slots with cosine-ranked results. Date-aware lookups use exact retrieval. Large, current lookups use HNSW and query terms to select candidates and report exact cosine scores for those chunks. Confirmed search rechecks provenance at query time.
 
-简体中文。分块绑定记录版本及编码器。混合检索返回字面匹配及 pgvector 精确余弦相似度，已确认模式在查询时复核来源。索引需显式生成，哈希编码器用于基线比较。
+简体中文。分块绑定记录版本及编码器。混合检索优先返回字面命中，再按余弦相似度补充结果。带日期的查询使用精确检索；大规模当前查询通过 HNSW 和查询词筛选候选，并返回候选分块的精确余弦分值。已确认模式在查询时复核来源。
 
 ## Typo recovery / 入力ミス補完 / 拼写补全
 
@@ -134,3 +134,39 @@ Run on an isolated, migrated database with the integration administrator and Red
 ```sh
 RUN_G3_SCOPED_SEARCH_LOAD=1 G3_LOAD_SCALE=100000 bun test apps/api/tests/g3-scoped-search-load.integration.test.js
 ```
+
+## Unscoped vector fallback / 範囲指定なしのベクトル補完 / 无范围向量补充
+
+2026-12-09 · 100,000 Records · 20 concurrent clients
+
+| Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After 1 / 変更後1回目 / 修改后第1轮 | After 2 / 変更後2回目 / 修改后第2轮 |
+| --- | ---: | ---: | ---: |
+| p50 | 273.6 ms | 28.4 ms | 25.3 ms |
+| p95 | 438.0 ms | 58.9 ms | 50.4 ms |
+| Top-10 hit / 上位10件の命中 / 前十命中 | 50/84 | 79/84 | 79/84 |
+| English / 英語 / 英语 | 28/28 | 28/28 | 28/28 |
+| Japanese / 日本語 / 日语 | 11/28 | 23/28 | 23/28 |
+| Simplified Chinese / 簡体字中国語 / 简体中文 | 11/28 | 28/28 | 28/28 |
+| Negative queries with hits / 正解なしで結果あり / 无答案但返回结果 | 6/16 | 6/16 | 6/16 |
+| HTTP 503 | 0/100 | 0/100 | 0/100 |
+| Obsolete versions after correction / 訂正後の旧版返却 / 更正后返回旧版 | 0/20 | 0/20 | 0/20 |
+
+**English.** For current queries with room after literal and typo matches, extract an approximate nearest-chunk pool through HNSW, plus candidates from up to 128 eligible versions that contain an intact query term. Score those candidates with exact cosine similarity, aggregate the best score per version and keep the existing eligibility checks. The normal similarity cutoff is 0.5. For multi-term queries the cutoff is 0.3 if the chunk contains an intact qualifying term, consisting of at least five ASCII identifier characters starting with a letter or at least three Han or kana characters. The candidate pool from HNSW is capped at `max(64, 8 × limit)`. Searches with at most 128 chunks for the active encoder or an explicit date keep exact retrieval. Migration `0039` builds the HNSW index in a transaction and can delay writes to the chunk table during the build.
+
+**日本語。** 現在の検索で字句・入力ミス候補の後に空きがあれば、HNSWで近傍チャンクを取り、完全に一致する検索語を含む有効版を最大128件追加する。候補チャンクを厳密なコサイン類似度で採点し、版ごとの最高点を使う。有効性の判定は従来どおり。しきい値は原則0.5で、複数語のうち英字で始まる5文字以上のASCII識別子、または漢字・かな3文字以上の完全一致語がチャンクにある場合は0.3とする。HNSWの取得候補数は `max(64, 8 × limit)` が上限。使用中のエンコーダのチャンクが128件以下の場合と、適用日を指定した場合は厳密検索を使う。マイグレーション `0039` はトランザクション内でHNSWを構築するため、構築中はチャンクへの書き込みが待たされる場合がある。
+
+**简体中文。** 当前查询在字面及纠错命中后仍有空位时，用 HNSW 取得近邻分块，再补充最多 128 个含完整查询词的有效版本。按精确余弦相似度为候选分块评分，按版本取最高分，并沿用资格校验。通常阈值为 0.5；多词查询中，分块若含一个完整匹配的有效词项，阈值降为 0.3。有效词项为字母开头、至少 5 字符的 ASCII 标识符，或至少 3 个汉字或假名。HNSW 候选上限为 `max(64, 8 × limit)`。当前编码器的分块不超过 128 个或显式指定日期时，使用精确检索。迁移 `0039` 在事务中构建 HNSW，构建期间分块表写入可能等待。
+
+**English.** The fixture uses 12 synthetic target Records and 768 distractor templates for the other 99,988 Records, with one chunk per Record. It repeats 24 positive query variants with spelling or wording changes and three no-answer variants. Each positive variant keeps an intact term. The HNSW-only prototype had zero target hits on this skewed fixture, which is why the final query includes the term-matched candidates. The combined method still missed one Japanese variant five times, and the six no-answer responses with hits persisted. These measurements do not establish recall for questions with no intact term. After correcting the shared Source, all 12 old target chunks were still present during 20 successful concurrent probes, and none of those versions returned. The exact cosine controls for G2 used the same persisted embeddings, and the G2 retrieval lifecycle and manual-corpus tests passed.
+
+**日本語。** 合成対象12件と、768種類のテンプレートから作った紛らわしいRecord 99,988件を各1チャンクで用意した。表記揺れ・誤記のある24通りの正解あり照会と、正解のない3通りの照会を反復した。正解あり照会には完全一致する検索語が少なくとも一つある。この偏りのあるデータではHNSWだけの試作は命中0件だったため、検索語で選んだ候補を併用した。改善後も日本語1通りの5照会が未命中で、正解なしの6照会に結果が返った。完全一致語がない照会の命中率は未測定。共通Sourceの訂正後、旧チャンク12件が残ったまま20並行の照会がすべて成功し、旧版は返らなかった。G2の厳密コサイン対照は同じ保存ベクトルを使い、訂正・撤回と実文書の検索試験が通過した。
+
+**简体中文。** 语料含 12 条合成目标记录，其余 99,988 条使用 768 种干扰模板，每条记录一个分块。重复执行 24 种含拼写或措辞变化的有答案查询，以及 3 种无答案查询。有答案查询至少保留一个完整词项。在这种偏斜分布下，仅使用 HNSW 的原型没有命中目标，因此最终查询也纳入匹配词项的候选。改进后仍有一种日语查询的 5 次执行未命中，有 6 次无答案查询返回了结果。无完整词项的查询命中率尚未测量。更正共享来源后，12 个旧分块仍在，20 次并发查询均成功，旧版返回为零。G2 的精确余弦对照沿用相同的已存向量，生命周期和实际手册检索测试通过。
+
+Use the benchmark on the pre-change and migrated versions in isolated databases with an integration administrator and Redis. / 変更前と移行済みの版それぞれで、試験用管理者とRedisを用意した隔離DBを使う。 / 使用具备测试管理员和 Redis 的隔离数据库，分别运行修改前及迁移后的版本。
+
+```sh
+RUN_G3_UNSCOPED_VECTOR_LOAD=1 bun test apps/api/tests/g3-unscoped-vector-load.integration.test.js
+```
+
+[pgvector index ordering and scan limits](https://github.com/pgvector/pgvector/tree/v0.8.7#hnsw)

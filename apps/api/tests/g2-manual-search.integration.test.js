@@ -190,7 +190,7 @@ benchmark('G2 manuals compare whole-corpus historical search with exact cosine R
             const vector = JSON.stringify(encodeSearchText(q));
             rows = await sql`
               SELECT r.id, v.source_revision, s.id AS source_id, left(v.plain_text, 2000) AS excerpt,
-                     (chunk.embedding <=> ${vector}::vector) AS distance
+                     cosine_distance(chunk.embedding, ${vector}::vector) AS distance
               FROM dataset.record_search_chunks chunk
               JOIN dataset.record_versions v ON v.id=chunk.record_version_id
               JOIN dataset.records r ON r.current_version_id=v.id

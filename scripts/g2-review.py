@@ -191,6 +191,9 @@ def main():
     parser.add_argument("--language", choices=LANGUAGES)
     parser.add_argument("--scenario", choices=sorted(LIFECYCLE | {"lookup"}))
     parser.add_argument("--eligible-only", action="store_true", help="Exclude exposed or invalid held-out candidates")
+    parser.add_argument("--limit", type=int, help="Maximum candidates in a held-out review batch")
+    parser.add_argument("--prioritize-missing", action="store_true",
+                        help="Start an eligible pending batch with one case per missing language and lifecycle scenario")
     parser.add_argument("--development-run", action="append", default=[], type=Path,
                         help="Include an additional diagnostic JSONL or JSONL.gz")
     parser.add_argument("--supplement", action="append", default=[], type=Path,
@@ -201,6 +204,10 @@ def main():
         parser.error("queue modes take no review CSVs; other modes require at least one")
     if (options.language or options.scenario) and mode not in {"heldout-queue", "heldout-pending"}:
         parser.error("--language and --scenario filter only heldout-queue and heldout-pending")
+    if options.limit is not None and (options.limit < 1 or mode not in {"heldout-queue", "heldout-pending"}):
+        parser.error("--limit requires a positive count and a held-out queue or pending mode")
+    if options.prioritize_missing and not (mode == "heldout-pending" and options.eligible_only):
+        parser.error("--prioritize-missing requires heldout-pending and --eligible-only")
     if options.eligible_only and mode not in {"heldout-queue", "heldout-pending"}:
         parser.error("--eligible-only filters only heldout-queue and heldout-pending")
     if options.development_run and not (options.eligible_only or mode in {"check", "freeze-heldout"}):
@@ -266,6 +273,7 @@ def main():
         fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources") if with_evidence else (*FIELDS, TIME)
         writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
         writer.writeheader()
+        selected = []
         for key, row in rows.items():
             if key in completed or key in excluded_rows or (lifecycle and row["scenario"] not in LIFECYCLE):
                 continue
@@ -275,6 +283,18 @@ def main():
                 continue
             if options.scenario and row["scenario"] != options.scenario:
                 continue
+            selected.append(row)
+        if options.prioritize_missing:
+            gaps = {(lang, scenario) for lang, state in readiness["by_language"].items()
+                    for scenario in state["missing_lifecycle_scenarios"]}
+            first_by_gap = {}
+            for row in selected:
+                group = (row["language"], row["scenario"])
+                if group in gaps:
+                    first_by_gap.setdefault(group, row)
+            priority_ids = {row["id"] for row in first_by_gap.values()}
+            selected = [*first_by_gap.values(), *(row for row in selected if row["id"] not in priority_ids)]
+        for row in selected[:options.limit]:
             if with_evidence:
                 refs = json.loads(row["sources"])
                 row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[side]) for side in ("allowed", "forbidden"))))}

@@ -321,6 +321,7 @@ export const recordSearchChunks = datasetSchema.table('record_search_chunks', {
   embedding: vector('embedding', { dimensions: 256 }).notNull(),
 }, (table) => ({
   pk: primaryKey({ columns: [table.recordVersionId, table.encoder, table.ordinal] }),
+  cosineIndex: index('record_search_chunks_cosine_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
 }));
 
 export const tags = datasetSchema.table('tags', {

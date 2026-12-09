@@ -1,0 +1,1 @@
+CREATE INDEX "record_search_chunks_cosine_idx" ON "dataset"."record_search_chunks" USING hnsw ("embedding" vector_cosine_ops);

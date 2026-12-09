@@ -72,3 +72,18 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
 **日本語。** 集計・再開・確定には前の版を含む受領済みの提出票をすべて渡す。修正版パケットは元のパケットより後に指定する。`check` は `heldout_readiness.replaced_case_ids` に元IDと新IDを出力し、両方のレビュー時間を集計する。正式評価に算入できるのは承認された現行版。合成300問の試験で、差し戻し後は修正版の個別承認まで確定できず、元の作業時間が監査記録に残ることを確認した。
 
 **简体中文。** 汇总、续审和定稿时须传入所有已收到的审核表，包括之前版本。修订包应在其前序包之后传入。`check` 在 `heldout_readiness.replaced_case_ids` 中输出原 ID 与新 ID，并汇总两轮审核工时。只有获批的当前版本可计入正式评估。300 道合成题的测试确认，退回后须单独批准修订版才能定稿，原审核工时仍保留在审计记录中。
+
+## Batches by missing scenario / 未承認シナリオを優先するレビュー票 / 优先补齐未批准场景
+
+**English.** Add `--prioritize-missing` to an eligible pending queue to put one candidate from each language and lifecycle scenario with no eligible approval first. `--limit` caps the number of rows. The current Japanese packet yields conflict, effective-date and access cases before regular lookups. Eligibility filters still exclude source overlap and completed decisions. The original queue regenerates byte for byte.
+
+**日本語。** `heldout-pending --eligible-only` に `--prioritize-missing` を加えると、独立評価に算入できる承認がまだない言語・ライフサイクル分類から、各1問を先に提示する。`--limit` で件数を制限できる。現行の日本語票では矛盾・時点・権限が通常検索より先に並ぶ。出典重複や判定済みの行は従来どおり除外し、元のレビュー票は同じ内容で再生成できる。
+
+**简体中文。** 在合格待审队列上添加 `--prioritize-missing`，将每种语言和生命周期场景中尚无合格批准的首道候选题提前。`--limit` 可限制行数。当前日语队列会先安排冲突、生效时间及权限题，再安排普通查询。来源重叠和已审核的行仍会被排除，原审核表可以逐字节重现。
+
+```sh
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+  --eligible-only --language ja --prioritize-missing --limit 5 \
+  docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
+  docs/g2-independent-review-ja-conflict.csv > ja-next.csv
+```

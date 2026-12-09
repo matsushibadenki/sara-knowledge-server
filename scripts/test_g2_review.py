@@ -122,6 +122,33 @@ class HeldoutReadinessTest(unittest.TestCase):
                 [*cmd, "heldout-pending", str(packet), *filters, str(submitted)], text=True)
             self.assertEqual(list(csv.DictReader(pending.splitlines())), rows[1:])
 
+    def test_pending_batch_prioritizes_uncovered_eligible_scenarios(self):
+        for case in self.cases:
+            case.update(question=f"Question {case['id']}", candidate_answer="Fixture", intent=case["id"])
+        excluded = dict(self.cases[1], id="exposed", question="Used elsewhere", intent="exposed", source_family="pilot")
+        self.cases.insert(0, excluded)
+        with tempfile.TemporaryDirectory() as tmp:
+            packet = Path(tmp, "packet.json")
+            packet.write_text(json.dumps(self.packet), encoding="utf-8")
+            cmd = [sys.executable, str(review.__file__)]
+            args = [str(packet), "--eligible-only", "--language", "en"]
+            queue = csv.DictReader(subprocess.check_output([*cmd, "heldout-queue", *args], text=True).splitlines())
+            first = next(queue)
+            self.assertNotEqual(first["id"], excluded["id"])
+            submitted = Path(tmp, "submitted.csv")
+            with submitted.open("w", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, queue.fieldnames)
+                writer.writeheader()
+                writer.writerow(dict(first, decision="approve", reviewer="Fixture", reviewed_on="2020-01-01",
+                                     rationale="Fixture approval", active_seconds="30"))
+            batch = subprocess.check_output([*cmd, "heldout-pending", *args, str(submitted),
+                                             "--prioritize-missing", "--limit", "4"], text=True)
+            rows = list(csv.DictReader(batch.splitlines()))
+            self.assertEqual(len(rows), 4)
+            self.assertEqual({row["scenario"] for row in rows}, review.LIFECYCLE - {first["scenario"]})
+            self.assertTrue(all(row["language"] == "en" for row in rows))
+            self.assertTrue({first["id"], excluded["id"]}.isdisjoint(row["id"] for row in rows))
+
     def test_flags_candidate_and_scenario_shortages_after_review_decisions(self):
         withdrawn = [case for case in self.cases
                      if case["language"] == "ja" and case["scenario"] == "withdrawal"]

@@ -51,7 +51,7 @@ benchmark('G2 live lifecycle: confirmed search and exact cosine over shared edit
           AND (v.context_snapshot->'metadata'->>'effective_from')::date <= ${day}::date
           AND (v.context_snapshot->'metadata'->>'effective_until' IS NULL OR
                ${day}::date < (v.context_snapshot->'metadata'->>'effective_until')::date)
-        ORDER BY c.embedding <=> ${vector}::vector LIMIT 10`;
+        ORDER BY cosine_distance(c.embedding, ${vector}::vector) LIMIT 10`;
     }
     const events = [];
     async function verify(phase, expected, since) {
