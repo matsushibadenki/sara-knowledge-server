@@ -87,59 +87,56 @@ export function cjkCandidateCtes(localized, eligible, available, literalVersions
   const cues = localized.cues.map((cue) => ({ ...cue,
     embedding: JSON.stringify(encodeSearchText(cue.term)),
   }));
+  // Reuse each bounded ID list for saturation, specificity, and ranking.
   return sql`
-    cjk_cues AS MATERIALIZED (
-      SELECT * FROM jsonb_to_recordset(${JSON.stringify(cues)}::jsonb)
-        AS cue(term text, grams text[], searchable boolean, embedding vector)
-    ), cjk_pairs AS MATERIALIZED (
-      SELECT * FROM jsonb_to_recordset(${JSON.stringify(localized.contextPairs)}::jsonb)
-        AS pair(first_term text, second_term text, grams text[], pattern text)
-    ), cjk_cue_hits AS MATERIALIZED (
-      SELECT cue.term, hit.id
-      FROM cjk_cues cue
-      CROSS JOIN LATERAL (
+    cjk_cue_hits AS MATERIALIZED (
+      SELECT cue.term, cue.searchable, cue.embedding, ARRAY(
         SELECT v.id ${eligible}
         AND ${vectorRoom} AND cue.searchable AND v.cjk_search_bigrams @> cue.grams
         LIMIT 17
-      ) hit
-    ), cjk_cue_counts AS MATERIALIZED (
-      SELECT term, count(*) AS hits FROM cjk_cue_hits GROUP BY term
+      ) AS ids
+      FROM jsonb_to_recordset(${JSON.stringify(cues)}::jsonb)
+        AS cue(term text, grams text[], searchable boolean, embedding vector)
+    ), cjk_pairs AS MATERIALIZED (
+      SELECT pair.*, a.embedding AS first_embedding, b.embedding AS second_embedding,
+        cardinality(a.ids) AS first_count, cardinality(b.ids) AS second_count
+      FROM jsonb_to_recordset(${JSON.stringify(localized.contextPairs)}::jsonb)
+        AS pair(first_term text, second_term text, grams text[], pattern text)
+      JOIN cjk_cue_hits a ON a.term=pair.first_term
+      JOIN cjk_cue_hits b ON b.term=pair.second_term
+      WHERE (NOT a.searchable OR cardinality(a.ids)>0)
+        AND (NOT b.searchable OR cardinality(b.ids)>0)
     ), cjk_pair_hits AS MATERIALIZED (
-      SELECT pair.first_term, pair.second_term, hit.id
-      FROM (
-        SELECT pair.* FROM cjk_pairs pair
-        JOIN cjk_cue_counts a ON a.term=pair.first_term AND a.hits=17
-        JOIN cjk_cue_counts b ON b.term=pair.second_term AND b.hits=17
-        ORDER BY cardinality(pair.grams) DESC, pair.first_term, pair.second_term LIMIT 4
-      ) pair
-      CROSS JOIN LATERAL (
+      SELECT pair.*, ARRAY(
         SELECT v.id ${available}
         AND v.cjk_search_bigrams @> pair.grams
         LIMIT 17
-      ) hit
+      ) AS ids
+      FROM (
+        SELECT * FROM cjk_pairs
+        WHERE first_count=17 AND second_count=17
+        ORDER BY cardinality(grams) DESC, first_term, second_term LIMIT 4
+      ) pair
     ), cjk_specific_pairs AS MATERIALIZED (
-      SELECT pair.pattern, a.embedding AS first_embedding, b.embedding AS second_embedding
-      FROM cjk_pairs pair
-      JOIN cjk_cues a ON a.term=pair.first_term
-      JOIN cjk_cues b ON b.term=pair.second_term
-      LEFT JOIN cjk_cue_counts ac ON ac.term=a.term
-      LEFT JOIN cjk_cue_counts bc ON bc.term=b.term
-      LEFT JOIN (
-        SELECT first_term, second_term, count(*) AS hits
-        FROM cjk_pair_hits GROUP BY first_term, second_term
-      ) pair_count USING (first_term, second_term)
-      WHERE (NOT a.searchable OR ac.hits IS NOT NULL)
-        AND (NOT b.searchable OR bc.hits IS NOT NULL)
-        AND (ac.hits < 17 OR bc.hits < 17 OR pair_count.hits < 17)
+      SELECT first_term, second_term, pattern, first_embedding, second_embedding
+      FROM cjk_pairs
+      WHERE first_count BETWEEN 1 AND 16 OR second_count BETWEEN 1 AND 16
+      UNION ALL
+      SELECT first_term, second_term, pattern, first_embedding, second_embedding
+      FROM cjk_pair_hits
+      WHERE cardinality(ids) BETWEEN 1 AND 16
     ), matching_versions AS MATERIALIZED (
       SELECT id FROM (
         SELECT id, 3 AS weight FROM (${literalVersions}) literal
         UNION ALL
-        SELECT hit.id, CASE WHEN count.hits < 17 THEN 2 ELSE 1 END
-        FROM cjk_cue_hits hit JOIN cjk_cue_counts count USING (term)
+        SELECT hit.id, CASE WHEN cardinality(cue.ids) < 17 THEN 2 ELSE 1 END
+        FROM cjk_cue_hits cue
+        CROSS JOIN LATERAL unnest(cue.ids) AS hit(id)
         WHERE (SELECT count(*) FROM sample_chunks) > 128
         UNION ALL
-        SELECT id, 4 FROM cjk_pair_hits
+        SELECT hit.id, 4
+        FROM cjk_pair_hits pair
+        CROSS JOIN LATERAL unnest(pair.ids) AS hit(id)
       ) matches GROUP BY id ORDER BY sum(weight) DESC, id LIMIT 129
     )`;
 }

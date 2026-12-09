@@ -369,7 +369,9 @@ search.get('/hybrid',
           SELECT record_version_id, similarity, normalized_text,
             EXISTS (
               SELECT 1 FROM cjk_specific_pairs pair
-              WHERE normalized_text ~ pair.pattern
+              WHERE CASE WHEN strpos(normalized_text, pair.first_term) > 0
+                            AND strpos(normalized_text, pair.second_term) > 0
+                         THEN normalized_text ~ pair.pattern ELSE false END
                 AND ((1 - (embedding <=> pair.first_embedding))
                   + (1 - (embedding <=> pair.second_embedding))) / 2 >= 0.10
             ) AS specific_match

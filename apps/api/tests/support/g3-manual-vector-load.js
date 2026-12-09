@@ -4,6 +4,7 @@ import { encodeSearchText, ENCODER } from '../../src/services/search-encoder.js'
 import { withWorkspaceFixture } from './workspace-fixture.js';
 
 const clients = 20;
+const languages = ['en-US', 'ja', 'zh-CN'];
 
 const describe = (values) => {
   const ordered = values.toSorted((a, b) => a - b);
@@ -106,8 +107,10 @@ export async function runManualVectorLoad({
       first_hits: positives.filter(firstHit).length,
       false_hits: negatives.filter(({ rows }) => rows.length).length,
       load_ms: loadMs,
-      by_language: Object.fromEntries(['en-US', 'ja', 'zh-CN'].map((language) => [language,
+      by_language: Object.fromEntries(languages.map((language) => [language,
         positives.filter(({ doc }) => doc.language === language).filter(hit).length])),
+      latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(positives
+        .filter(({ doc, status }) => doc.language === language && status === 200).map(({ elapsed }) => elapsed))])),
     };
     if (noIntactTerms) {
       expect(observed.flatMap(({ rows }) => rows).some((row) => row.lexical_match || row.typo_match)).toBe(false);
@@ -196,6 +199,8 @@ export async function runManualVectorLoad({
       ...describe(concurrent.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
       clients, waves: waves.length, wall_ms: performance.now() - loadStarted, queries: concurrent.length, errors: concurrent.filter(({ status }) => status !== 200).length,
       discovery: discovery.length, discovery_hits: discovery.filter(({ target: doc, rows }) => hit({ doc, rows })).length,
+      discovery_latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(discovery
+        .filter(({ target, status }) => target.language === language && status === 200).map(({ elapsed }) => elapsed))])),
       negative_queries: noAnswer.length, false_hits: noAnswer.filter(({ rows }) => rows.length > 0).length,
       guarded: guarded.length, stale: leaks.length, corrections: updates.map(({ value }) => value),
       index_to_visible: describe(updates.flatMap(({ value }) => value.index_to_visible_ms ?? [])),
