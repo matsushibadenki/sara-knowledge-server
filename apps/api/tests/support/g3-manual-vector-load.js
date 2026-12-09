@@ -106,6 +106,11 @@ export async function runManualVectorLoad({
       expect(observed.flatMap(({ rows }) => rows).some((row) => row.lexical_match || row.typo_match)).toBe(false);
     }
     console.log(JSON.stringify({ g3_manual_steady: steady }));
+    for (const q of new Set(positives.filter((row) => !hit(row)).map((row) => row.q))) {
+      const missed = positives.filter((row) => row.q === q && !hit(row));
+      console.log(JSON.stringify({ g3_manual_missed_query: { q, language: missed[0].doc.language,
+        operation: missed[0].doc.operation, misses: missed.length } }));
+    }
     for (const q of new Set(negatives.filter(({ rows }) => rows.length).map((row) => row.q))) {
       const sample = negatives.find((row) => row.q === q && row.rows.length > 0);
       console.log(JSON.stringify({ g3_manual_negative_hit: { q,
@@ -178,10 +183,12 @@ export async function runManualVectorLoad({
     const leaks = guarded.filter(({ leaked }) => leaked);
     expect(leaks).toHaveLength(0);
     const discovery = concurrent.filter(({ target, probe }) => target && !probe);
+    const noAnswer = concurrent.filter(({ target, probe }) => !target && !probe);
     console.log(JSON.stringify({ g3_manual_overlap: {
       ...describe(concurrent.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
       clients, waves: waves.length, wall_ms: performance.now() - loadStarted, queries: concurrent.length, errors: concurrent.filter(({ status }) => status !== 200).length,
       discovery: discovery.length, discovery_hits: discovery.filter(({ target: doc, rows }) => hit({ doc, rows })).length,
+      negative_queries: noAnswer.length, false_hits: noAnswer.filter(({ rows }) => rows.length > 0).length,
       guarded: guarded.length, stale: leaks.length, corrections: updates.map(({ value }) => value),
       index_to_visible: describe(updates.flatMap(({ value }) => value.index_to_visible_ms ?? [])),
       index_request: describe(updates.map(({ value }) => value.index_ms)),

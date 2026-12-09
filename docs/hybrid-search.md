@@ -255,3 +255,54 @@ The Kubernetes source texts are attributed to The Kubernetes Authors under CC BY
 ```sh
 RUN_G3_KUBERNETES_VECTOR_LOAD=1 bun test apps/api/tests/g3-kubernetes-vector-overlap.integration.test.js
 ```
+
+## Japanese and Chinese question segmentation / 日本語・中国語の自然な照会の語分割 / 日语和中文自然查询分词
+
+2026-12-09 · 100,000 Records · 20 concurrent clients
+
+| Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After / 変更後 / 修改后 |
+| --- | ---: | ---: |
+| English top-ten hits / 英語の上位10件命中 / 英语前十命中 | 96/96 | 96/96 |
+| Japanese top-ten hits / 日本語の上位10件命中 / 日语前十命中 | 64/96 | 96/96 |
+| Simplified Chinese top-ten hits / 簡体字中国語の上位10件命中 / 简体中文前十命中 | 48/96 | 96/96 |
+| No-answer queries with results / 正解なしの誤ヒット / 无答案误命中 | 0/72 | 0/72 |
+| Steady search p95 / 平常時の検索p95 / 稳态检索 p95 | 102.1 ms | 283.5 ms |
+| Sustained correction test / 継続訂正試験の測定時間 / 持续更正测量时间 | 61.7 s | 65.9 s |
+| Search p95 during corrections / 訂正中の検索p95 / 更正期间检索 p95 | 96.0 ms | 237.6 ms |
+| Requests during corrections / 訂正中の照会総数 / 更正期间查询总数 | 23,468 | 8,857 |
+| Top-ten hits during corrections / 訂正中の正解あり照会の命中 / 更正期间的有答案命中 | 6,507/9,393 | 3,511/3,545 |
+| No-answer queries with hits during corrections / 訂正中の正解なし誤ヒット / 更正期间无答案误命中 | — | 0/884 |
+| Index request to visibility p95 / 索引登録から新版取得までのp95 / 索引请求至新版可检索 p95 | 128.9 ms | 206.3 ms |
+| Replacements retrieved / 新版取得 / 检索到新版 | 18/18 | 18/18 |
+| Obsolete versions in guarded probes / コミット後の旧版返却 / 提交更正后返回旧版 | 0/23,448 | 0/8,832 |
+
+**English.** The previous space-based split treated much of a Japanese or Chinese sentence as one search term. For example, the Japanese namespace question had only one usable full term and its original cosine was about 0.28, below the 0.3 cutoff for that path. The Chinese readiness question had a cosine of about 0.14 and no usable full term. The replacement uses ICU word segmentation for current sentence-like queries. Kana selects Japanese, and Han-only queries use Chinese segmentation. It removes common conversational words and embeds the remaining terms with the existing encoder.
+
+**日本語。** 従来は空白で区切っていたため、日本語や中国語の長い文の多くが一つの検索語として扱われた。名前空間の日本語照会では使える完全一致語が一つで、元のコサイン類似度は約0.28としきい値0.3を下回った。中国語の就緒探針の照会は約0.14で、使える完全一致語がなかった。現在時点の文形式の照会をICUで語に分け、かながあれば日本語、漢字のみなら中国語の分割を使う。会話で一般的な語を除き、残りを既存エンコーダでベクトル化する。
+
+**简体中文。** 原有空格切分经常将日语或中文长句的大部分当成同一个检索词。日语命名空间问题仅有一个可用的完整词项，原余弦相似度约为 0.28，低于该路径的 0.3 阈值。中文就绪探针问题的相似度约为 0.14，且没有可用的完整词项。对当前时间的句式查询使用 ICU 分词，含假名时按日语分词，仅含汉字时按中文分词。移除常见会话词后，继续使用原编码器。
+
+**English.** The search looks for two distinct topical cues in the same chunk. An explicit mixed-case API identifier can also use the existing exact-name path. A partial GIN index on generated CJK bigrams finds two-character cues without scanning every version. Each informative CJK cue contributes up to 16 eligible candidates, with the text candidate pool ranked by the number of matching cues and capped at 128 versions. The text and cosine checks still run on each chunk. Migration `0040` backfills the stored column and builds its index in a transaction. Adding the stored column rewrites `record_versions`, so writes can wait during migration.
+
+**日本語。** 同じチャンクに異なる主題語が2つあることを照合する。照会に大文字・小文字を含むAPI名があれば、既存の完全一致名の経路も使う。CJKの2文字列を生成列に保持し、部分GIN索引で候補を取得する。主題語ごとに適格な候補を最大16件取り、一致語数で並べて128版まで採点する。採点時にチャンク内の文字列とコサイン類似度を確認する。移行 `0040` は生成列の既存行を埋め、同じトランザクションで索引を作る。生成列追加時に `record_versions` が書き換わるため、移行中は書き込みが待つことがある。
+
+**简体中文。** 在同一分块内验证两个不同的主题词。查询中的大小写混合 API 名称也可通过原有精确名称路径匹配。生成列保存 CJK 双字串，部分 GIN 索引可直接查找双字线索。每个主题词最多贡献 16 个合格候选，按匹配词数排序，最多对 128 个版本评分，仍在分块中验证原词及余弦值。迁移 `0040` 在一个事务中回填生成列并构建索引。添加存储生成列会重写 `record_versions`，迁移期间写入可能等待。
+
+**English.** The expanded workload uses 18 Kubernetes pages, adding the Horizontal Pod Autoscaling and ConfigMap topics in three languages. It repeats 36 answerable and nine no-answer questions eight times each. The other 99,982 Records are synthetic distractors. Twenty clients continue searching through six waves of three corrections, spaced 12 seconds apart. The test uses the same startup configuration in isolated databases before and after the change. Post-commit probes verify old-version exclusion and check that the old chunks still exist. Index follow-up is the elapsed time from the index API request to the first retrieval of the new version.
+
+**日本語。** 水平Pod自動スケーリングとConfigMapの3言語版を加え、実文書を18ページに拡充した。正解あり36種類、正解なし9種類を各8回照会した。残る99,982件は合成の妨害文書。20並行の検索を続けながら、3出典ずつ6波、波の間隔12秒で訂正した。変更前後で同じ設定の隔離DBを使用した。訂正のコミット後、旧チャンクが残ることと旧版が返らないことを確認した。索引追従時間は索引APIの呼び出しから新版を初めて取得するまで。
+
+**简体中文。** 新增 Pod 水平自动扩缩和 ConfigMap 的三语页面，真实文档扩充到 18 页。36 种有答案和九种无答案查询各重复八次，其余 99,982 条为合成干扰记录。20 个并发客户端持续检索，分六波更正来源，每波三个，相隔 12 秒。修改前后使用同样设置的隔离数据库。更正提交后验证旧分块仍在、旧版未返回。索引追赶时间从索引 API 请求计算到首次查到新版。
+
+**English.** A hit means that any language edition of the expected operation appears in the top ten. All searches succeeded. Before reindexing, each corrected Source's old chunk was present. The added language processing increased tail latency and reduced completed requests per second in the closed-loop load test. The baseline measured no-answer false hits in the steady phase. This is a development set with repeated queries and six waves, so an independent corpus and longer pilot workload remain useful. The final migration also backfilled a preexisting Japanese and Chinese Record in an upgrade test.
+
+**日本語。** 期待する操作を扱ういずれかの言語版が上位10件にあれば命中とした。検索は全件成功した。各出典の訂正後、索引更新前に旧チャンクの残存を確認した。語の照合追加によりp95は上がり、照会完了後に次を送る方式の負荷試験では毎秒の完了数も減った。変更前の誤ヒットは平常時に測定した。合成の妨害文書を含み、同じ照会を反復した開発試験のため、独立コーパスとより長いpilotでの検証は残る。最終移行版で、既存の日本語・中国語Recordの2文字列を生成できることも確認した。
+
+**简体中文。** 预期操作的任一语言版本进入前十即记为命中。所有检索请求均成功。每个来源更正后、重建索引前，均确认旧分块仍存在。新增词项匹配提高了尾部时延，也降低了闭环负载测试中每秒完成的请求数。修改前的无答案误命中仅在稳态测量。测试使用合成干扰记录和重复查询，仍需独立语料和更长的试点负载。最终迁移版本也通过了对已有日语和中文记录的双字串回填验证。
+
+[Kubernetes sources / 出典 / 来源](../apps/api/tests/support/g3-kubernetes-development-sources.json) · [Kubernetes website license](https://github.com/kubernetes/website/blob/main/LICENSE)
+
+```sh
+RUN_G3_KUBERNETES_VECTOR_LOAD=1 G3_LOAD_SCALE=100000 G3_WAVE_PAUSE_MS=12000 \
+  bun test apps/api/tests/g3-kubernetes-vector-overlap.integration.test.js
+```

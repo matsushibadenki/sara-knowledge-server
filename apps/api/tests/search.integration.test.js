@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/client.js';
 import { memoryRelationEvidence } from '../src/db/schema/index.js';
+import { cjkQuestion } from '../src/services/cjk-search.js';
 import { ENCODER, encodeSearchText } from '../src/services/search-encoder.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
@@ -187,6 +188,32 @@ integrationTest('unscoped vector scores need independent text fragments for nois
     const natural = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q: question, mode: 'candidate' }), { headers });
     expect(natural.response.status).toBe(200);
     expect(natural.body.data.map(({ id }) => id)).toEqual([ingress]);
+  });
+}, 30_000);
+
+integrationTest('localized prompts recover two-character cues without admitting a one-cue collision', async () => {
+  await withWorkspaceFixture(async ({ request, headers }) => {
+    const q = '就绪探针 失败时服务会把这个容器摘掉吗？';
+    const vector = JSON.stringify(encodeSearchText(cjkQuestion(q.normalize('NFKC')).embeddingText));
+    async function seed(text, count) {
+      const reply = await request('/api/v1/records', { method: 'POST', headers,
+        body: JSON.stringify({ record_type: 'plain_text', title: text, plain_text: text, content: { text } }) });
+      expect(reply.response.status).toBe(201);
+      const record = reply.body.data;
+      await db.execute(sql`INSERT INTO dataset.record_search_chunks
+        (record_version_id, encoder, ordinal, content, embedding)
+        SELECT ${record.current_version.id}, ${ENCODER}, n, ${text}, ${vector}::vector
+        FROM generate_series(0, ${count - 1}::int) n`);
+      return record.id;
+    }
+    const expected = await seed('容器未就绪时不会接收流量。', 1);
+    await seed('容器的每日例行任务。', 129);
+    const params = new URLSearchParams({ q, mode: 'candidate', limit: '10' });
+    const reply = await request('/api/v1/search/hybrid?' + params, { headers });
+    expect(reply.response.status).toBe(200);
+    expect(reply.body.data.map(({ id, lexical_match }) => [id, lexical_match])).toEqual([[expected, false]]);
+    const [result] = await db.execute(sql`SELECT dataset.search_cjk_bigrams('就绪 CPU 容器') AS terms`);
+    expect(result.terms.toSorted()).toEqual(['就绪', '容器'].sort());
   });
 }, 30_000);
 

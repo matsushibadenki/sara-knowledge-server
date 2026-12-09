@@ -132,7 +132,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 範囲指定なしのベクトル補完にHNSWと一致語による候補抽出を導入。10万件・20並行でp95 438→50〜59 ms、上位10件の命中50/84→79/84。訂正後、旧索引が残る間の旧版返却0/20。 [三言語の実測](hybrid-search.md#unscoped-vector-fallback--範囲指定なしのベクトル補完--无范围向量补充)
 - 🟢 [Done] 三言語の実文書抜粋を含む10万件・20並行で、完全一致語なしの命中0/72→72/72、誤ヒット16/48→0/48。訂正中p95は32→49〜112 ms、新版は3/3取得、旧版返却0件。 [三言語の実測](hybrid-search.md#manual-search-with-no-intact-terms--完全一致語のない実文書検索--无完整词项的实文档搜索)
 - 🟢 [Done] Kubernetes三言語版と自然な照会で10万件・20並行・訂正12件を4波で実測。命中117/192→144/192、誤ヒット11/72→0/72。訂正中p95 406→101〜129 ms、索引追従p95 569→110〜194 ms。旧索引残存中の旧版返却0件。 [三言語の実測](hybrid-search.md#natural-queries-during-repeated-corrections--自然な照会と連続訂正--自然查询与连续更正)
-- 🟠 [Next] 日本語・簡体字中国語の自然な照会に残る未命中を分析し、実文書と訂正対象を増やした長時間試験で再検証する。
+- 🟢 [Done] 日本語・簡体字中国語の自然照会を語分割と2文字索引で補完。実文書18ページを含む10万件・20並行・約66秒の訂正負荷で三言語各96/96、誤ヒット0件。訂正中p95 238 ms、索引追従p95 206 ms、旧版返却0/8,832。 [三言語の実測](hybrid-search.md#japanese-and-chinese-question-segmentation--日本語中国語の自然な照会の語分割--日语和中文自然查询分词)
+- 🟠 [Next] 独立した文書と自然な照会で関連性を再検証し、CJK対応で増えた検索・索引追従の遅延とスループットを改善する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない

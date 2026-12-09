@@ -53,6 +53,8 @@ class HeldoutReadinessTest(unittest.TestCase):
         for url in (
             "https://developer.mozilla.org/ja/docs/Web/API/AbortController/abort",
             "https://kubernetes.io/zh-cn/docs/concepts/policy/resource-quotas/",
+            "https://kubernetes.io/ja/docs/concepts/configuration/configmap/",
+            "https://kubernetes.io/zh-cn/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
         ):
             with self.subTest(url=url):
                 case["expected_sources"] = [{"url": url + "#section"}]

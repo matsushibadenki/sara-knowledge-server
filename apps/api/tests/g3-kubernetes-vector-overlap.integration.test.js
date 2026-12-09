@@ -9,18 +9,24 @@ const queries = {
     schedule: ['How can I schedule a backup job to run every night?', 'Does a CronJob start a new job on each scheduled run?'],
     quota: ['How do I cap total resource usage for one namespace?', 'Can a namespace quota limit how many objects our team creates?'],
     disruption: ['How many replicas can go offline during a node drain?', 'Can a disruption budget keep some pods alive during eviction?'],
+    autoscaling: ['How can CPU utilization automatically change the replica count?', 'Can a HorizontalPodAutoscaler add or remove replicas based on metrics?'],
+    configmap: ['How can a Pod read configuration as environment variables?', 'Can I mount ConfigMap settings as files in a volume?'],
   },
   ja: {
     readiness: ['Podは動いているのに Service からトラフィックが届かないのはなぜ？', 'Readiness Probe に失敗した Pod は通信から外れますか？'],
     schedule: ['毎晩 バックアップ を走らせる定期ジョブはどう設定しますか？', 'CronJob は指定した時刻のたびに新しい Job を作りますか？'],
     quota: ['名前空間 ごとにチームのリソース使用量に上限を設けたいです', 'ResourceQuota でオブジェクトの作成数も制限できますか？'],
     disruption: ['ノードをドレインするとき レプリカ を何個止めてよいですか？', 'PodDisruptionBudget で同時に停止する Pod を制限できますか？'],
+    autoscaling: ['CPU使用率が上がったときにレプリカ数を自動で増やせますか？', 'HorizontalPodAutoscaler はどんな指標で Pod の数を変えますか？'],
+    configmap: ['Podに機密ではない設定を環境変数として渡すには？', 'ConfigMap の設定をボリューム内のファイルとして読み込めますか？'],
   },
   'zh-CN': {
     readiness: ['为什么 Pod 还在运行，Service 却没有给它发送流量？', '就绪探针 失败时服务会把这个容器摘掉吗？'],
     schedule: ['怎样安排一个 Job 每晚自动备份？', 'CronJob 到了计划时间会创建新的 Job 吗？'],
     quota: ['怎么限制一个 命名空间 占用的资源总量？', '资源配额 可以限制团队创建的对象数量吗？'],
     disruption: ['腾空节点时如何限制同时不可用的 应用副本？', 'PodDisruptionBudget 能让驱逐期间保留几个 Pod 吗？'],
+    autoscaling: ['CPU利用率升高时怎样自动增加副本数？', 'HorizontalPodAutoscaler 可以根据观测指标调整 Pod 数量吗？'],
+    configmap: ['怎样把非机密配置作为环境变量传给 Pod？', 'ConfigMap 可以挂载成卷中的配置文件吗？'],
   },
 };
 const refreshProbes = {
@@ -28,6 +34,8 @@ const refreshProbes = {
   schedule: 'cronjob schedulng',
   quota: 'resourcequota namespce',
   disruption: 'poddisruptionbudget evicton',
+  autoscaling: 'horizontalpodautoscaler scaleing',
+  configmap: 'configmap environmnt',
 };
 const documents = manifest.sources.map((source) => {
   const [q, alternate] = queries[source.language][source.operation];
@@ -60,6 +68,7 @@ const absent = [
 
 benchmark('G3 Kubernetes natural queries under sequential waves of Source correction', async () => {
   await runManualVectorLoad({ documents, otherSections, absent,
-    correctionWaves: ['readiness', 'schedule', 'quota', 'disruption'], wavePauseMs: 1200,
+    correctionWaves: ['readiness', 'schedule', 'quota', 'disruption', 'autoscaling', 'configmap'],
+    wavePauseMs: Number(process.env.G3_WAVE_PAUSE_MS ?? '12000'),
     scale: Number(process.env.G3_LOAD_SCALE || '100000') });
 }, 600_000);

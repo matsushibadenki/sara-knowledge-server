@@ -97,3 +97,5 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
 **简体中文。** 独立评估的分配审核、定稿与评分会核对 G3 开发测试使用的来源清单。无范围检索测试使用的九个 MDN 页面现已排除，链接到同页其他章节也会被识别。现有 Python 候选仍为每语种 108 道，已记录的日语合格人工批准为 8 道。
 
 The four Kubernetes topics in three language editions add 12 development pages to the same check. The current review counts remain unchanged. / Kubernetesの4項目・3言語版の計12ページも同じ照合に追加した。現行票の候補数と承認数は同じ。 / Kubernetes 四个主题的三语版本共 12 页也纳入同一校验，当前候选及人工批准数保持一致。 [Source inventory / 出典一覧 / 来源清单](../apps/api/tests/support/g3-kubernetes-development-sources.json)
+
+The ConfigMap and Horizontal Pod Autoscaling language editions add six more pages. Review and freeze tests reject their alternate section URLs. The eligible counts remain 108 per language and the Japanese approval count remains eight. / ConfigMapと水平Pod自動スケーリングの三言語版6ページも追加した。レビューと確定の試験では別の節を指すURLも除外した。各言語108候補、日本語の有効な人手承認8件は同じ。 / ConfigMap 和 Pod 水平自动扩缩的三语版本共新增六页。审核与定稿测试确认同页不同章节也会被排除。各语种仍有 108 道合格候选，日语人工批准仍为 8 道。

@@ -9,6 +9,7 @@ import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js'
 import { databasePoolMax, db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
 import { chunkSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
+import { cjkBigrams, cjkQuestion } from '../services/cjk-search.js';
 
 const search = new Hono();
 const questionWords = new Set([
@@ -238,7 +239,8 @@ search.get('/hybrid',
     const procedureCandidates = procedureId
       ? sql`AND v.source_pin_state='pinned' AND ${procedureMatches(procedureId)}` : sql``;
     const terms = q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean);
-    const embedding = encodeSearchText(q);
+    const localized = asOf ? null : cjkQuestion(q.normalize('NFKC'));
+    const embedding = encodeSearchText(localized?.embeddingText ?? q);
     if (!embedding || terms.length > 12) return invalid(c, 'Provide one to twelve search terms containing letters or numbers.');
     const literal = literalMatches(recordDocument, terms);
     const normalizedQuery = terms.length === 1 ? terms[0].toLowerCase() : '';
@@ -258,10 +260,11 @@ search.get('/hybrid',
       ? [...new Set(terms.map((term) => term.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gu, ''))
         .filter((term) => term.length >= 4 && !questionWords.has(term)))].toSorted((a, b) => b.length - a.length)
       : terms;
-    const anchorGroups = englishQuestion || terms.length < 2 ? [] : terms.filter((term) =>
+    const anchorGroups = localized ? localized.identifiers.map((word) => [word]) :
+      englishQuestion || terms.length < 2 ? [] : terms.filter((term) =>
       /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term))
       .map((term) => [term]);
-    const fragments = asOf ? [] : englishQuestion ? questionTermPairs(topicalTerms) : queryFragmentPairs(terms);
+    const fragments = asOf ? [] : localized?.pairs ?? (englishQuestion ? questionTermPairs(topicalTerms) : queryFragmentPairs(terms));
     const lookup = () => db.transaction(async (tx) => {
       await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
         SELECT set_config('statement_timeout', '3s', true),
@@ -293,8 +296,11 @@ search.get('/hybrid',
       const vectorChunks = sql`
         FROM dataset.record_search_chunks c
         WHERE ${vectorRoom} AND c.encoder=${ENCODER} AND ${newVersion}`;
-      const textCandidates = sql.join([...anchorGroups, ...fragments.map(({ parts }) => parts)]
-        .map((words) => literalMatches(recordDocument, words)), sql` OR `);
+      const cjkProbes = localized?.cues.map((grams) => ({ grams })) ?? [];
+      const literalGroups = [...anchorGroups, ...fragments
+        .filter(({ parts }) => !localized || parts.every((part) => !cjkBigrams(part).length))
+        .map(({ parts }) => parts)];
+      const textCandidates = sql.join(literalGroups.map((words) => literalMatches(recordDocument, words)), sql` OR `);
       const needsText = anchorGroups.length > 0 || fragments.length > 0;
       const minSimilarity = fragments.reduce((minimum, { cutoff }) => Math.min(minimum, cutoff), anchorGroups.length ? 0.3 : 0.5);
       const anchorMatches = sql.join(anchorGroups.map((words) => sql`(
@@ -306,6 +312,13 @@ search.get('/hybrid',
           : sql.join(parts.map((part) => sql`strpos(normalized_text, ${part}) > 0`), sql` AND `);
         return sql`(similarity >= ${cutoff} AND ${matched})`;
       }), sql` OR `);
+      const availableVersions = sql`${eligibleVector}
+        AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
+        AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
+        AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)`;
+      const selectedVersions = literalGroups.length ? sql`
+        SELECT v.id ${availableVersions} AND (${textCandidates}) LIMIT 129
+      ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`;
       const vectorScores = asOf ? sql`
         SELECT c.record_version_id, max(1 - (${distance})) AS similarity
         ${vectorChunks}
@@ -318,14 +331,21 @@ search.get('/hybrid',
           FROM dataset.record_search_chunks c
           WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
         ), matching_versions AS MATERIALIZED (
-          ${needsText ? sql`
-            SELECT v.id ${eligibleVector}
-            AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
-            AND (${textCandidates})
-            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
-            AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)
-            LIMIT 129
-          ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`}
+          ${cjkProbes.length ? sql`
+            SELECT id
+            FROM (
+              (${selectedVersions})
+              UNION ALL
+              SELECT hit.id
+              FROM jsonb_to_recordset(${JSON.stringify(cjkProbes)}::jsonb) AS probe(grams text[])
+              CROSS JOIN LATERAL (
+                SELECT v.id ${availableVersions}
+                AND v.cjk_search_bigrams @> probe.grams
+                LIMIT 16
+              ) hit
+            ) matched
+            GROUP BY id ORDER BY count(*) DESC, id LIMIT 129
+          ` : selectedVersions}
         ), nearest AS MATERIALIZED (
           SELECT c.record_version_id, c.content, ${distance} AS distance
           ${vectorChunks}
@@ -352,7 +372,7 @@ search.get('/hybrid',
         )
         SELECT record_version_id, max(similarity) AS similarity
         FROM normalized
-        WHERE ${fragments.length ? sql`(${fragmentMatches})` : sql`similarity >= 0.5`}
+        WHERE ${fragments.length ? sql`(${fragmentMatches})` : localized ? sql`false` : sql`similarity >= 0.5`}
         ${anchorGroups.length ? sql`OR (similarity >= 0.3 AND (${anchorMatches}))` : sql``}
         GROUP BY record_version_id
       `;

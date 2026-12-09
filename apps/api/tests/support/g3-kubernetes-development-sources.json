@@ -6,6 +6,48 @@
   "sources": [
     {
       "language": "en-US",
+      "operation": "autoscaling",
+      "title": "HorizontalPodAutoscaler workload replicas and CPU metrics",
+      "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+      "excerpt": "HorizontalPodAutoscaler adjusts the workload's replica count to match observed metrics, such as average CPU utilization. It can raise or lower the number of Pods."
+    },
+    {
+      "language": "ja",
+      "operation": "autoscaling",
+      "title": "HorizontalPodAutoscaler 水平Pod自動スケーリング",
+      "url": "https://kubernetes.io/ja/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+      "excerpt": "水平Pod自動スケーリングでは、平均CPU使用率などのメトリクスに合わせてワークロードのレプリカ数を増減します。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "autoscaling",
+      "title": "HorizontalPodAutoscaler Pod 水平自动扩缩",
+      "url": "https://kubernetes.io/zh-cn/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+      "excerpt": "水平自动扩缩根据观测到的指标调整工作负载的副本数，例如依据平均 CPU 利用率增加或减少 Pod。"
+    },
+    {
+      "language": "en-US",
+      "operation": "configmap",
+      "title": "ConfigMap environment variables and configuration files",
+      "url": "https://kubernetes.io/docs/concepts/configuration/configmap/",
+      "excerpt": "A ConfigMap stores non-confidential configuration as key-value pairs. A Pod can consume it as environment variables, arguments, or files in a volume."
+    },
+    {
+      "language": "ja",
+      "operation": "configmap",
+      "title": "ConfigMap 環境変数と設定ファイル",
+      "url": "https://kubernetes.io/ja/docs/concepts/configuration/configmap/",
+      "excerpt": "ConfigMapは機密ではない設定をキーと値の組で保存します。Podは環境変数、コマンドライン引数、ボリューム内の設定ファイルとして参照できます。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "configmap",
+      "title": "ConfigMap 环境变量和配置文件",
+      "url": "https://kubernetes.io/zh-cn/docs/concepts/configuration/configmap/",
+      "excerpt": "ConfigMap 以键值对保存非机密配置。Pod 可以通过环境变量、命令行参数或卷中的配置文件使用这些数据。"
+    },
+    {
+      "language": "en-US",
       "operation": "readiness",
       "title": "Readiness probe traffic",
       "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",

@@ -281,6 +281,13 @@
       "when": 1796783121445,
       "tag": "0039_unscoped_vector_index",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796785725012,
+      "tag": "0040_cjk_search_bigrams",
+      "breakpoints": true
     }
   ]
 }
