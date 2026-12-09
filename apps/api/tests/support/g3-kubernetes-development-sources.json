@@ -1,0 +1,92 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "The Kubernetes Authors",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "changes": "Short excerpts and localized summaries based on the linked Kubernetes documentation.",
+  "sources": [
+    {
+      "language": "en-US",
+      "operation": "readiness",
+      "title": "Readiness probe traffic",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",
+      "excerpt": "A pod with containers reporting that they are not ready does not receive traffic through Kubernetes Services."
+    },
+    {
+      "language": "en-US",
+      "operation": "schedule",
+      "title": "CronJob schedule and backups",
+      "url": "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/",
+      "excerpt": "A CronJob starts one-time Jobs on a repeating schedule. Regular tasks include backups and report generation."
+    },
+    {
+      "language": "en-US",
+      "operation": "quota",
+      "title": "ResourceQuota namespace limits",
+      "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/",
+      "excerpt": "A resource quota limits aggregate resource consumption per namespace, and can limit how many objects of an API kind can be created."
+    },
+    {
+      "language": "en-US",
+      "operation": "disruption",
+      "title": "PodDisruptionBudget eviction and drain",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/disruptions/",
+      "excerpt": "A PDB limits the number of Pods of a replicated application that are down simultaneously from voluntary disruptions."
+    },
+    {
+      "language": "ja",
+      "operation": "readiness",
+      "title": "Readiness probeとトラフィック",
+      "url": "https://kubernetes.io/ja/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",
+      "excerpt": "Readiness Probeで準備ができていないと判定されたコンテナを持つPodには、Serviceからトラフィックが届きません。"
+    },
+    {
+      "language": "ja",
+      "operation": "schedule",
+      "title": "CronJobの定期実行",
+      "url": "https://kubernetes.io/ja/docs/concepts/workloads/controllers/cron-jobs/",
+      "excerpt": "CronJob は繰り返しのスケジュールによってJobを作成します。バックアップなどの定期処理に利用できます。"
+    },
+    {
+      "language": "ja",
+      "operation": "quota",
+      "title": "ResourceQuotaと名前空間の上限",
+      "url": "https://kubernetes.io/ja/docs/concepts/policy/resource-quotas/",
+      "excerpt": "ResourceQuotaで名前空間ごとの合計リソース使用量を制限できます。作成できるAPIオブジェクトの個数も制限できます。"
+    },
+    {
+      "language": "ja",
+      "operation": "disruption",
+      "title": "PodDisruptionBudgetと退避",
+      "url": "https://kubernetes.io/ja/docs/concepts/workloads/pods/disruptions/",
+      "excerpt": "PodDisruptionBudgetで、自発的な中断によって同時に停止できるレプリカの数を制限します。ノードのドレインにはEviction APIが使われます。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "readiness",
+      "title": "Readiness probe 与服务流量",
+      "url": "https://kubernetes.io/zh-cn/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/",
+      "excerpt": "Readiness probe 检查容器是否就绪。容器报告未就绪时，Pod 不会通过 Kubernetes Service 接收流量。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "schedule",
+      "title": "CronJob 定时备份",
+      "url": "https://kubernetes.io/zh-cn/docs/concepts/workloads/controllers/cron-jobs/",
+      "excerpt": "CronJob 按重复的时间计划创建 Job，可用于定期备份和生成报告。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "quota",
+      "title": "ResourceQuota 命名空间资源配额",
+      "url": "https://kubernetes.io/zh-cn/docs/concepts/policy/resource-quotas/",
+      "excerpt": "ResourceQuota 限制每个命名空间的资源消耗总量，也可按 API 类型限制能创建的对象数量。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "disruption",
+      "title": "PodDisruptionBudget 节点腾空与驱逐",
+      "url": "https://kubernetes.io/zh-cn/docs/concepts/workloads/pods/disruptions/",
+      "excerpt": "PodDisruptionBudget 限制应用副本在自愿干扰中同时不可用的数量。节点腾空会调用 Eviction API 驱逐 Pod。"
+    }
+  ]
+}

@@ -163,7 +163,7 @@ integrationTest('unscoped vector scores need independent text fragments for nois
   await withWorkspaceFixture(async ({ request, headers }) => {
     const query = 'observign svgElemant';
     const vector = JSON.stringify(encodeSearchText(query));
-    async function add(text) {
+    async function add(text, embedding = vector) {
       const reply = await request('/api/v1/records', { method: 'POST', headers,
         body: JSON.stringify({ record_type: 'plain_text', title: text, content: { text } }) });
       expect(reply.response.status).toBe(201);
@@ -171,7 +171,7 @@ integrationTest('unscoped vector scores need independent text fragments for nois
       // Force both chunks to have the same cosine score so this exercises the text check.
       await db.execute(sql`INSERT INTO dataset.record_search_chunks
         (record_version_id, encoder, ordinal, content, embedding)
-        VALUES (${record.current_version.id}, ${ENCODER}, 0, ${text}, ${vector}::vector)`);
+        VALUES (${record.current_version.id}, ${ENCODER}, 0, ${text}, ${embedding}::vector)`);
       return record.id;
     }
     const matching = await add('Starts observing an SVGElement.');
@@ -179,6 +179,14 @@ integrationTest('unscoped vector scores need independent text fragments for nois
     const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q: query, mode: 'candidate' }), { headers });
     expect(reply.response.status).toBe(200);
     expect(reply.body.data.map(({ id, lexical_match }) => [id, lexical_match])).toEqual([[matching, false]]);
+
+    const question = 'How do I rotate the certificate for my ingress controller?';
+    const naturalVector = JSON.stringify(encodeSearchText(question));
+    const ingress = await add('Rotate the ingress controller certificate.', naturalVector);
+    await add('Containers reporting readiness can receive service traffic.', naturalVector);
+    const natural = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q: question, mode: 'candidate' }), { headers });
+    expect(natural.response.status).toBe(200);
+    expect(natural.body.data.map(({ id }) => id)).toEqual([ingress]);
   });
 }, 30_000);
 

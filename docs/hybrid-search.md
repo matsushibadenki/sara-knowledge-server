@@ -210,3 +210,48 @@ The short reference extracts are by Mozilla Contributors, used under CC BY-SA 2.
 ```sh
 RUN_G3_MANUAL_VECTOR_LOAD=1 bun test apps/api/tests/g3-manual-vector-overlap.integration.test.js
 ```
+
+## Natural queries during repeated corrections / 自然な照会と連続訂正 / 自然查询与连续更正
+
+2026-12-09 · 100,000 Records · 20 concurrent clients
+
+| Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After 1 / 変更後1回目 / 修改后第1轮 | After 2 / 変更後2回目 / 修改后第2轮 |
+| --- | ---: | ---: | ---: |
+| Top-ten hits / 上位10件命中 / 前十命中 | 117/192 | 144/192 | 144/192 |
+| English / 英語 / 英语 | 37/64 | 64/64 | 64/64 |
+| Japanese / 日本語 / 日语 | 48/64 | 48/64 | 48/64 |
+| Simplified Chinese / 簡体字中国語 / 简体中文 | 32/64 | 32/64 | 32/64 |
+| No-answer queries with results / 正解なしの誤ヒット / 无答案误命中 | 11/72 | 0/72 | 0/72 |
+| Steady search p95 / 平常時検索p95 / 稳态检索 p95 | 2,145.5 ms | 385.8 ms | 105.0 ms |
+| Steady HTTP errors / 平常時HTTPエラー / 稳态 HTTP 错误 | 20/264 | 0/264 | 0/264 |
+| Search p95 during corrections / 訂正中の検索p95 / 更正期间检索 p95 | 406.3 ms | 100.8 ms | 128.7 ms |
+| Index request duration p95 / 索引登録APIのp95 / 索引 API p95 | 321.8 ms | 10.6 ms | 13.2 ms |
+| Index request to visibility p95 / 索引登録から新版取得までのp95 / 索引请求至新版可检索 p95 | 569.2 ms | 109.6 ms | 194.3 ms |
+| Replacements retrieved / 新版取得 / 检索到新版 | 12/12 | 12/12 | 12/12 |
+| Obsolete versions in guarded probes / コミット後の旧版返却 / 更正提交后返回旧版 | 0/1,246 | 0/1,281 | 0/1,247 |
+
+**English.** Search latency covers successful responses including connection waits. Errors count in the hit-rate denominators and are reported separately. Timing varied between the repeated runs. During the correction waves all queries succeeded, and each old chunk was still present at the pre-index exclusion check. The observed quality gain came from English. The lower Japanese and Simplified Chinese hit rates remain open. The fixture is a separate set of source pages from earlier work and was used to guide this implementation. It represents seconds of local load and a small number of real sources.
+
+**日本語。** 検索遅延はプールの待ち時間を含む成功応答から集計した。エラーは命中率の分母に含め、件数も別に示した。反復間で速度にばらつきがあった。訂正4波の最中は全照会が成功し、索引更新前の確認では各旧チャンクが残っていた。今回の命中改善は英語で確認でき、日本語・簡体字中国語の未命中が残る。出典は前回の試験と独立し、照会セットは今回の実装改善に使用した。少数の実文書と数秒間のローカル負荷試験の結果である。
+
+**简体中文。** 检索时延根据成功响应计算，包含连接等待。错误计入命中率分母并单独报告次数。复测之间的时延存在波动。更正四波期间所有查询均成功，在更新索引之前仍可确认旧分块存在。此次命中提升来自英语，日语和简体中文仍有未命中。来源与以前的测试独立，本次查询集用于指导实现。数据来自少量真实文档和数秒的本地负载测试。
+
+The earlier MDN fixture still retrieved 72/72 expected results with 0/48 false hits and 0/85 obsolete versions after correction. / 前回のMDN試験を再実行し、命中72/72、誤ヒット0/48、訂正後の旧版返却0/85を確認した。 / 复测原 MDN 语料仍命中 72/72、误命中 0/48，更正后 85 次探测未返回旧版。
+
+**English.** A current search that requires textual corroboration checks whether all matching eligible Record versions fit the 128-version candidate budget. In that case it scores their chunks directly. Larger candidate sets can also use HNSW. Chunks that pass the lowest applicable score cutoff are normalized once before the individual checks. For long ASCII questions, vector candidates must match a topical word and a word-start prefix from a different topical word. Current hybrid lookups use at most half the configured per-process connection budget, with a minimum of one, and disable JIT for their transactions. The date-aware path retains exact retrieval. Index construction reuses a gram's hash within one Record build, including overlapping chunks. The existing encoder and vector values are preserved.
+
+**日本語。** 現在の検索で文字列の裏付けが必要な場合は、適格な版が128件以内にすべて収まるかを調べ、収まればそのチャンクを厳密採点する。候補が上限を超える場合はHNSWも使う。最低しきい値を通過したチャンクは一度だけ正規化する。長いASCIIの疑問文では、主題を表す1語の完全一致と、別の主題語の語頭一致をベクトル候補に求める。現在の併用検索が同時に使う接続はプロセスの接続プール上限の半分、最低1枠とし、検索トランザクションのJITを無効にした。過去時点の照会は引き続き厳密比較を行う。索引登録では同一Record内で文字n-gramのハッシュを再利用する。エンコーダとベクトル値は従来と同じ。
+
+**简体中文。** 当前检索在需要文字佐证时，先判断符合条件的记录版本是否全部落在 128 个版本的预算内。若能全部纳入，则直接进行精确分块评分；候选数较大时也使用 HNSW。先按最低适用阈值筛选分块，再对每个分块统一规范化一次。较长的 ASCII 疑问句要求向量候选匹配一个完整的主题词及另一个主题词的词首。当前混合检索最多使用进程连接池容量的一半，至少并行处理一个请求，并在查询事务中禁用 JIT。指定日期的查询仍采用精确检索。构建索引时在同一条记录内复用字符 n-gram 哈希，编码器及向量值保持一致。
+
+**English.** The fixed workload uses 12 excerpts and localized summaries from Kubernetes documentation, separate from the MDN and G2 sources. It combines 24 natural questions with expected results and 9 no-answer questions. Each is repeated eight times. The other 99,988 Records are synthetic distractors derived from 768 templates. The same 20 readers stay active during four successive waves of three Source corrections, including the 1.2-second intervals between waves. Each correction uses the API to update the Source, repin and approve the Record, and register the new index. The index-to-visible metric starts at the explicit index request. Guarded probes start after the corresponding Source update has committed.
+
+**日本語。** 前回のMDNとG2の出典から分けたKubernetes公式文書12ページの抜粋・要約を使った。正解ありの自然な照会24種類と正解なし9種類を各8回反復した。残る99,988件は768種類のテンプレートによる合成の妨害文書。20並行の読み取りを続け、3出典ずつ4波に分けて訂正した。各波の間の1.2秒も検索を継続した。各訂正でSource更新、出典の再固定、レビュー承認、索引登録をAPIから実行した。索引追従は明示的な索引登録リクエストから新版取得まで。旧版の除外は、対応するSourceの訂正コミット後に開始した照会で確認した。
+
+**简体中文。** 固定工作负载使用 Kubernetes 官方文档 12 页的短摘录和本地化摘要，来源与 MDN 及 G2 语料独立。24 种有答案的自然查询和 9 种无答案查询各重复八次。其余 99,988 条为基于 768 个模板的合成干扰记录。20 个读者持续查询，同时分四波更正来源，每波三个，波次之间的 1.2 秒也继续查询。每次更正通过 API 更新来源、重新绑定、批准记录并建立索引。索引可见时间从显式索引请求开始计算。只用来源提交后开始的探测验证旧版排除。
+
+The Kubernetes source texts are attributed to The Kubernetes Authors under CC BY 4.0. / Kubernetesの出典本文はThe Kubernetes Authorsによるもので、CC BY 4.0に基づく。 / Kubernetes 来源文本由 The Kubernetes Authors 编写，按 CC BY 4.0 使用。 [Source inventory / 出典一覧 / 来源清单](../apps/api/tests/support/g3-kubernetes-development-sources.json) · [Kubernetes website license](https://github.com/kubernetes/website/blob/main/LICENSE)
+
+```sh
+RUN_G3_KUBERNETES_VECTOR_LOAD=1 bun test apps/api/tests/g3-kubernetes-vector-overlap.integration.test.js
+```

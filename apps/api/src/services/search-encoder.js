@@ -43,28 +43,42 @@ export function queryFragmentPairs(terms) {
   return [...pairs.values()];
 }
 
-export function encodeSearchText(text) {
+function encodeWithGramCodes(text, gramCodes) {
   const points = Array.from(text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' '));
   const vector = Array(DIMENSIONS).fill(0);
   for (let i = 0; i < points.length; i++) {
+    let gram = '';
     for (let width = 1; width <= 3 && i + width <= points.length; width++) {
-      const gram = points.slice(i, i + width).join('');
-      if (!/[\p{L}\p{N}\p{M}]/u.test(gram)) continue;
-      const hash = createHash('sha256').update(gram).digest();
-      vector[hash[0]] += hash[1] & 1 ? -1 : 1;
+      gram += points[i + width - 1];
+      let code = gramCodes.get(gram);
+      if (code === undefined) {
+        if (!/[\p{L}\p{N}\p{M}]/u.test(gram)) {
+          code = 0;
+        } else {
+          const hash = createHash('sha256').update(gram).digest();
+          code = (hash[0] + 1) * (hash[1] & 1 ? -1 : 1);
+        }
+        gramCodes.set(gram, code);
+      }
+      if (code) vector[Math.abs(code) - 1] += Math.sign(code);
     }
   }
   const norm = Math.hypot(...vector);
   return norm ? vector.map((value) => value / norm) : null;
 }
 
+export function encodeSearchText(text) {
+  return encodeWithGramCodes(text, new Map());
+}
+
 export function chunkSearchText(text) {
   const points = Array.from(text);
   if (points.length > MAX_RECORD_CHARS) throw new RangeError('Record search text exceeds 32768 characters.');
   const chunks = [];
+  const gramCodes = new Map();
   for (let i = 0; i < points.length; i += 768) {
     const content = points.slice(i, i + 896).join('');
-    const embedding = encodeSearchText(content);
+    const embedding = encodeWithGramCodes(content, gramCodes);
     if (embedding) chunks.push({ ordinal: i / 768, content, embedding });
     if (i + 896 >= points.length) break;
   }

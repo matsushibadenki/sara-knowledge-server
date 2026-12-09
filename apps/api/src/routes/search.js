@@ -6,11 +6,41 @@ import { Hono } from 'hono';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
-import { db, unwrapDatabaseError } from '../db/client.js';
+import { databasePoolMax, db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
 import { chunkSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
 
 const search = new Hono();
+const questionWords = new Set([
+  'about', 'after', 'again', 'before', 'can', 'could', 'does', 'every', 'from', 'have',
+  'how', 'into', 'just', 'many', 'might', 'must', 'should', 'still', 'than', 'that',
+  'their', 'them', 'then', 'there', 'these', 'they', 'this', 'through', 'what', 'when',
+  'where', 'which', 'while', 'will', 'with', 'would', 'your',
+]);
+const currentSearchParallelism = Math.max(1, Math.floor(databasePoolMax / 2));
+const waitingSearches = [];
+let runningCurrentSearches = 0;
+
+async function runCurrentSearch(operation) {
+  if (runningCurrentSearches < currentSearchParallelism) {
+    runningCurrentSearches++;
+  } else {
+    await new Promise((resume) => waitingSearches.push(resume));
+  }
+  try {
+    return await operation();
+  } finally {
+    const next = waitingSearches.shift();
+    if (next) next();
+    else runningCurrentSearches--;
+  }
+}
+
+function questionTermPairs(terms) {
+  const words = terms.filter((term) => /^[a-z]{4,}$/u.test(term)).slice(0, 5);
+  return words.flatMap((word) => words.filter((other) => !word.startsWith(other.slice(0, 4)))
+    .map((other) => ({ parts: [word, other.slice(0, 4)], cutoff: 0.25 })));
+}
 const kind = z.enum(['record', 'relation']);
 const cursorSchema = z.object({ kind, id: z.guid(), query: z.string() });
 const querySchema = z.object({
@@ -223,12 +253,19 @@ search.get('/hybrid',
     const typoMatches = sql.join(typoPatterns.map((pattern) => sql`${recordDocument} LIKE ${pattern}`), sql` OR `);
     const queryVector = JSON.stringify(embedding);
     const distance = sql`c.embedding <=> ${queryVector}::vector`;
-    const anchors = terms.length > 1 ? terms.filter((term) =>
-      /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term)) : [];
-    const fragments = asOf ? [] : queryFragmentPairs(terms);
-    const data = await db.transaction(async (tx) => {
+    const englishQuestion = !asOf && terms.length >= 6 && /^[\x20-\x7e]+$/u.test(q) && q.endsWith('?');
+    const topicalTerms = englishQuestion
+      ? [...new Set(terms.map((term) => term.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gu, ''))
+        .filter((term) => term.length >= 4 && !questionWords.has(term)))].toSorted((a, b) => b.length - a.length)
+      : terms;
+    const anchorGroups = englishQuestion || terms.length < 2 ? [] : terms.filter((term) =>
+      /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term))
+      .map((term) => [term]);
+    const fragments = asOf ? [] : englishQuestion ? questionTermPairs(topicalTerms) : queryFragmentPairs(terms);
+    const lookup = () => db.transaction(async (tx) => {
       await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
         SELECT set_config('statement_timeout', '3s', true),
+               set_config('jit', 'off', true),
                set_config('hnsw.ef_search', '96', true),
                set_config('hnsw.iterative_scan', 'strict_order', true),
                set_config('hnsw.max_scan_tuples', '2000', true)`);
@@ -256,14 +293,19 @@ search.get('/hybrid',
       const vectorChunks = sql`
         FROM dataset.record_search_chunks c
         WHERE ${vectorRoom} AND c.encoder=${ENCODER} AND ${newVersion}`;
-      const textCandidates = sql.join([...anchors.map((term) => [term]), ...fragments.map(({ parts }) => parts)]
+      const textCandidates = sql.join([...anchorGroups, ...fragments.map(({ parts }) => parts)]
         .map((words) => literalMatches(recordDocument, words)), sql` OR `);
-      const anchorMatches = sql.join(anchors.map((term) =>
-        sql`strpos(lower(normalize(content, NFKC)), lower(${term})) > 0`), sql` OR `);
-      const fragmentMatches = sql.join(fragments.map(({ parts, cutoff }) => sql`(
-        1 - distance >= ${cutoff} AND
-        ${sql.join(parts.map((part) => sql`strpos(lower(normalize(content, NFKC)), ${part}) > 0`), sql` AND `)}
+      const needsText = anchorGroups.length > 0 || fragments.length > 0;
+      const minSimilarity = fragments.reduce((minimum, { cutoff }) => Math.min(minimum, cutoff), anchorGroups.length ? 0.3 : 0.5);
+      const anchorMatches = sql.join(anchorGroups.map((words) => sql`(
+        ${sql.join(words.map((term) => sql`strpos(normalized_text, lower(${term})) > 0`), sql` AND `)}
       )`), sql` OR `);
+      const fragmentMatches = sql.join(fragments.map(({ parts, cutoff }) => {
+        const matched = englishQuestion
+          ? sql`normalized_text ~ ${'\\m' + parts[0] + '\\M'} AND normalized_text ~ ${'\\m' + parts[1]}`
+          : sql.join(parts.map((part) => sql`strpos(normalized_text, ${part}) > 0`), sql` AND `);
+        return sql`(similarity >= ${cutoff} AND ${matched})`;
+      }), sql` OR `);
       const vectorScores = asOf ? sql`
         SELECT c.record_version_id, max(1 - (${distance})) AS similarity
         ${vectorChunks}
@@ -275,10 +317,20 @@ search.get('/hybrid',
           SELECT c.record_version_id, c.content, c.embedding
           FROM dataset.record_search_chunks c
           WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
+        ), matching_versions AS MATERIALIZED (
+          ${needsText ? sql`
+            SELECT v.id ${eligibleVector}
+            AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
+            AND (${textCandidates})
+            AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
+            AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)
+            LIMIT 129
+          ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`}
         ), nearest AS MATERIALIZED (
           SELECT c.record_version_id, c.content, ${distance} AS distance
           ${vectorChunks}
           AND (SELECT count(*) FROM sample_chunks) > 128
+          ${fragments.length ? sql`AND (SELECT count(*) FROM matching_versions) > 128` : sql``}
           AND ${eligibleChunk}
           ORDER BY distance LIMIT ${Math.max(64, limit * 8)}
         ), scored AS (
@@ -287,32 +339,28 @@ search.get('/hybrid',
           SELECT c.record_version_id, c.content, ${distance} AS distance
           FROM sample_chunks c
           WHERE (SELECT count(*) FROM sample_chunks) <= 128 AND ${newVersion} AND ${eligibleChunk}
-          ${anchors.length || fragments.length ? sql`
+          ${needsText ? sql`
             UNION ALL
             SELECT c.record_version_id, c.content, ${distance} AS distance
-            FROM (
-              SELECT v.id ${eligibleVector}
-              AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
-              AND (${textCandidates})
-              AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
-              AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)
-              LIMIT 128
-            ) anchored
+            FROM (SELECT id FROM matching_versions LIMIT 128) anchored
             JOIN dataset.record_search_chunks c ON c.record_version_id=anchored.id AND c.encoder=${ENCODER}
           ` : sql``}
+        ), normalized AS MATERIALIZED (
+          SELECT record_version_id, 1 - distance AS similarity
+            ${needsText ? sql`, lower(normalize(content, NFKC)) AS normalized_text` : sql``}
+          FROM scored WHERE 1 - distance >= ${minSimilarity}
         )
-        SELECT record_version_id, max(1 - distance) AS similarity
-        FROM scored
-        WHERE ${fragments.length ? sql`(${fragmentMatches})`
-          : sql`1 - distance >= 0.5`}
-        ${anchors.length ? sql`OR (1 - distance >= 0.3 AND (${anchorMatches}))` : sql``}
+        SELECT record_version_id, max(similarity) AS similarity
+        FROM normalized
+        WHERE ${fragments.length ? sql`(${fragmentMatches})` : sql`similarity >= 0.5`}
+        ${anchorGroups.length ? sql`OR (similarity >= 0.3 AND (${anchorMatches}))` : sql``}
         GROUP BY record_version_id
       `;
 
       // Keep literal matching independent of result ID order so it can use the
       // trigram index. Try word-level typo matches only after a literal miss.
-      // Date-aware lookups use exact scoring. Bound the current search with
-      // eligible nearest chunks and apply the score cutoff outside the HNSW scan.
+      // When a text check is required and the matching versions fit the budget,
+      // score their chunks exactly. Larger sets can also use the HNSW shortlist.
       return tx.execute(sql`
         WITH literal_versions AS MATERIALIZED (
           SELECT v.id
@@ -373,7 +421,8 @@ search.get('/hybrid',
         ORDER BY lexical_match DESC, typo_match DESC,
           CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
         LIMIT ${limit}`);
-    }).catch((error) => {
+    });
+    const data = await (asOf ? lookup() : runCurrentSearch(lookup)).catch((error) => {
       if (unwrapDatabaseError(error)?.code === '57014') return null;
       throw error;
     });

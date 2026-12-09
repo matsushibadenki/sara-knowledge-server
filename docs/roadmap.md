@@ -113,6 +113,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 差し戻したG2独立評価候補を修正して再提出できる。元の判定と作業時間を保持し、現行版の承認だけを正式評価に算入する。 [三言語の再提出手順と検証](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 独立評価の未承認シナリオを優先し、件数を指定してレビュー票を出力。日本語の矛盾・時点・権限を先に提示できる。 [三言語の手順](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] G3開発試験の実文書を独立評価の出典照合に追加。MDN 9ページを除外し、現行候補の各言語108問を維持。 [三言語の検証](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] G3の自然な照会で使用したKubernetes 12ページも独立評価から除外。各言語108問と日本語の有効な人手承認8件を維持。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] 各言語108問の独立候補から各100問以上を人手承認する。独立セットで比較し、本番相当の費用・人手作業時間を測る。
 - ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
 
@@ -130,7 +131,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 手順ID・版系列に部分索引を追加。10万件・20並行の手順指定ベクトル補完でp95 341→28〜29 ms、各経路の命中100/100、訂正後の旧版返却0件。 [三言語の実測](hybrid-search.md#indexed-procedure-and-series-scope--手順版系列の索引--规程与版本系列索引)
 - 🟢 [Done] 範囲指定なしのベクトル補完にHNSWと一致語による候補抽出を導入。10万件・20並行でp95 438→50〜59 ms、上位10件の命中50/84→79/84。訂正後、旧索引が残る間の旧版返却0/20。 [三言語の実測](hybrid-search.md#unscoped-vector-fallback--範囲指定なしのベクトル補完--无范围向量补充)
 - 🟢 [Done] 三言語の実文書抜粋を含む10万件・20並行で、完全一致語なしの命中0/72→72/72、誤ヒット16/48→0/48。訂正中p95は32→49〜112 ms、新版は3/3取得、旧版返却0件。 [三言語の実測](hybrid-search.md#manual-search-with-no-intact-terms--完全一致語のない実文書検索--无完整词项的实文档搜索)
-- 🟠 [Next] 独立した実文書と自然な照会を増やし、訂正負荷を長時間重ねて関連性・p95・索引追従の再現性を検証する。
+- 🟢 [Done] Kubernetes三言語版と自然な照会で10万件・20並行・訂正12件を4波で実測。命中117/192→144/192、誤ヒット11/72→0/72。訂正中p95 406→101〜129 ms、索引追従p95 569→110〜194 ms。旧索引残存中の旧版返却0件。 [三言語の実測](hybrid-search.md#natural-queries-during-repeated-corrections--自然な照会と連続訂正--自然查询与连续更正)
+- 🟠 [Next] 日本語・簡体字中国語の自然な照会に残る未命中を分析し、実文書と訂正対象を増やした長時間試験で再検証する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない

@@ -113,6 +113,7 @@ G1 已实现 Source 修订、来源版本绑定和 Evidence 引用版本固定�
 - 🟢 [Done] 支持修订并重新提交退回的 G2 独立评估候选。保留原审核决定与工时，仅获批的当前版本计入正式评估。 [三语操作与验证](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 审核批次可限制题数，并优先安排尚无合格批准的场景。日语队列先安排冲突、生效时间和权限案例。 [三语操作](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 将 G3 开发测试的来源纳入独立评估校验。排除九个 MDN 页面，当前每语种仍有 108 道合格候选题。 [三语验证](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] 排除 G3 自然查询所用的 12 个 Kubernetes 页面，保留每语种 108 道合格候选及 8 道日语人工批准。 [三语记录](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] 在每语种 108 道合格候选题中人工批准至少 100 道。使用独立评估集进行比较，并测量近生产环境的成本和人工操作时间。
 - ⭕️ [Pending] G2 是否继续仍需独立人工评估和运维工时测量。自动化测量尚未证实 SARA 的优势。
 
@@ -130,7 +131,8 @@ G1 已实现 Source 修订、来源版本绑定和 Evidence 引用版本固定�
 - 🟢 [Done] 为规程 ID 和版本系列增加部分索引。10 万条、20 并发下，规程内向量补充 p95 从 341 ms 降至 28–29 ms，各检索路径完整命中 100/100，更正后返回旧版为零。 [三语实测](hybrid-search.md#indexed-procedure-and-series-scope--手順版系列の索引--规程与版本系列索引)
 - 🟢 [Done] 无范围向量补充采用 HNSW 和查询词匹配候选。10 万条、20 并发下，p95 由 438 ms 降至 50–59 ms，前十命中从 50/84 升至 79/84。旧分块尚存时进行 20 次更正后查询，返回旧版为零。 [三语实测](hybrid-search.md#unscoped-vector-fallback--範囲指定なしのベクトル補完--无范围向量补充)
 - 🟢 [Done] 在含三语实文档摘录的 10 万条、20 并发测试中，无完整词项的前十命中从 0/72 升至 72/72，误命中从 16/48 降至 0/48。更正期间 p95 从 32 ms 升至 49–112 ms，3 个新版均可检索，旧版返回为零。 [三语实测](hybrid-search.md#manual-search-with-no-intact-terms--完全一致語のない実文書検索--无完整词项的实文档搜索)
-- 🟠 [Next] 扩充独立的真实文档和自然查询，在更长的更正负载下复测相关性、p95 和索引追赶时间。
+- 🟢 [Done] 三语 Kubernetes 自然查询在 10 万条、20 并发下与四波共 12 次更正并行。前十命中从 117/192 升至 144/192，误命中从 11/72 降至 0/72。更正期间 p95 从 406 ms 降至 101–129 ms，索引追赶 p95 从 569 ms 降至 110–194 ms。旧分块仍存在时也未返回旧版。 [三语实测](hybrid-search.md#natural-queries-during-repeated-corrections--自然な照会と連続訂正--自然查询与连续更正)
+- 🟠 [Next] 分析日语和简体中文自然查询的剩余未命中，增加真实来源和更正操作并进行更长时间的复测。
 - 🔴 [Later] 数据库最小权限、审计覆盖和保留期、恢复演练、迁移回滚及运行指标。
 - 🔴 [Later] 验证 XServer VPS Cloud 的扩展、连接和备份能力，在 App VPS + Managed PostgreSQL + NFS 与普通 VPS Worker 之间实现 HTTPS 边界。
 - 🔴 [Later] 确定对象存储方案，分别考虑 NFS、备份和 S3 API 的职责。

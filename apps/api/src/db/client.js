@@ -4,9 +4,10 @@ import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { drizzle } from 'drizzle-orm/postgres-js';
 
 const databaseUrl = process.env.DATABASE_URL || 'postgresql://sara:change_me@localhost:5432/sara_knowledge';
+export const databasePoolMax = Number(process.env.DATABASE_POOL_MAX || 10);
 
 export const sql = postgres(databaseUrl, {
-  max: Number(process.env.DATABASE_POOL_MAX || 10),
+  max: databasePoolMax,
   prepare: false,
 });
 
