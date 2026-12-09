@@ -1,0 +1,71 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "Mozilla Contributors",
+  "license": "https://creativecommons.org/licenses/by-sa/2.5/",
+  "changes": "Original localized summaries of the linked documentation, with fixed natural-language queries in the test.",
+  "sources": [
+    {
+      "language": "en-US",
+      "operation": "storage",
+      "title": "localStorage persistence and origin scope",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+      "excerpt": "Browser data saved in localStorage persists after users close and reopen a page or restart a browser session. Storage is scoped to the page origin. The stored keys and values are strings."
+    },
+    {
+      "language": "ja",
+      "operation": "storage",
+      "title": "localStorageの永続化とオリジン",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/Window/localStorage",
+      "excerpt": "localStorageに保存したブラウザーのデータは、ページを閉じて開き直したりセッションを再開したりしても残る。保存領域はオリジンごとに分かれ、キーと値は文字列になる。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "storage",
+      "title": "localStorage 持久保存及源隔离",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/Window/localStorage",
+      "excerpt": "网页关闭后再打开或重启浏览器时，localStorage 保存的数据仍然存在。存储空间按网页的源隔离，键和值都按字符串保存。"
+    },
+    {
+      "language": "en-US",
+      "operation": "intersection",
+      "title": "Intersection Observer viewport and visibility thresholds",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API",
+      "excerpt": "Intersection Observer tracks when an element overlaps the viewport or another root. Its callback runs when visibility crosses one of the configured thresholds. A common use is to load images as they enter the viewport."
+    },
+    {
+      "language": "ja",
+      "operation": "intersection",
+      "title": "交差オブザーバーのビューポートと可視率",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/Intersection_Observer_API",
+      "excerpt": "Intersection Observerは要素がビューポートなどの監視範囲に重なる割合を調べる。可視率が指定したしきい値をまたぐとコールバックが動く。画面に現れる画像を遅延読み込みする用途がある。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "intersection",
+      "title": "交叉观察器的视口与可见阈值",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/Intersection_Observer_API",
+      "excerpt": "交叉观察器跟踪目标元素与视口或其他根元素的重叠比例。可见比例跨过配置的阈值时调用回调，例如可以等图像进入视口时再加载。"
+    },
+    {
+      "language": "en-US",
+      "operation": "broadcast",
+      "title": "BroadcastChannel messages across contexts",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel",
+      "excerpt": "BroadcastChannel lets a page send a message to tabs and windows joined to the same named channel and storage partition. Workers can also receive messages on the channel. A shared origin is required."
+    },
+    {
+      "language": "ja",
+      "operation": "broadcast",
+      "title": "BroadcastChannelでタブとワーカーにメッセージを送る",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/BroadcastChannel",
+      "excerpt": "同じオリジンとストレージ区分で、同じ名前のBroadcastChannelに参加したタブやウィンドウへメッセージを送れる。ワーカーもチャンネルに参加して受信できる。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "broadcast",
+      "title": "BroadcastChannel 在标签页和工作线程间传消息",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/BroadcastChannel",
+      "excerpt": "处于同源且共用存储分区的标签页、窗口或工作线程可以加入同名的 BroadcastChannel，并通过这个频道发送和接收消息。"
+    }
+  ]
+}

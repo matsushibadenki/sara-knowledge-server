@@ -115,6 +115,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] G3開発試験の実文書を独立評価の出典照合に追加。MDN 9ページを除外し、現行候補の各言語108問を維持。 [三言語の検証](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] G3の自然な照会で使用したKubernetes 12ページも独立評価から除外。各言語108問と日本語の有効な人手承認8件を維持。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] G3で使用したPro Gitの9ページを除外し、UnicodeとパーセントエンコードのURL表記違いも照合。各言語108問、日本語の有効な承認8件を再確認。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] ブラウザーAPIの検索比較で使ったMDNの9ページも独立評価から除外。独立候補324問と既存承認を再照合。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] 各言語108問の独立候補から各100問以上を人手承認する。独立セットで比較し、本番相当の費用・人手作業時間を測る。
 - ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
 
@@ -135,7 +136,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] Kubernetes三言語版と自然な照会で10万件・20並行・訂正12件を4波で実測。命中117/192→144/192、誤ヒット11/72→0/72。訂正中p95 406→101〜129 ms、索引追従p95 569→110〜194 ms。旧索引残存中の旧版返却0件。 [三言語の実測](hybrid-search.md#natural-queries-during-repeated-corrections--自然な照会と連続訂正--自然查询与连续更正)
 - 🟢 [Done] 日本語・簡体字中国語の自然照会を語分割と2文字索引で補完。実文書18ページを含む10万件・20並行・約66秒の訂正負荷で三言語各96/96、誤ヒット0件。訂正中p95 238 ms、索引追従p95 206 ms、旧版返却0/8,832。 [三言語の実測](hybrid-search.md#japanese-and-chinese-question-segmentation--日本語中国語の自然な照会の語分割--日语和中文自然查询分词)
 - 🟢 [Done] 字句・CJK索引のGIN保留リストを調整。10万件・20並行の継続訂正で検索p95と索引追従を短縮し、各言語96/96と旧版返却0件を再確認。別のGit文書でも自然な照会を検証し、英語の根拠なし誤ヒットを抑制。 [三言語の実測](g3-search-gin-2026-12-09.md)
-- 🟠 [Next] 別分野の運用文書で残る日本語・簡体字中国語の未命中に取り組む。短語の分割、候補上限、ハッシュ類似度を個別に診断し、未使用の照会で精度と訂正負荷時のp95を再検証する。
+- 🟢 [Done] 日本語・簡体字中国語の隣接語の補完、頻出語の交差候補、局所照合を追加。Git文書の5種類の未命中を検証し、新規MDN文書と10万件・20並行の訂正負荷で再計測。 [三言語の実測](g3-cjk-context-2026-12-09.md)
+- 🟠 [Next] CJK文脈検索の候補抽出と採点の待ち時間を短縮する。頻出語・紛らわしい文書・複数チャンクを含む新規照会で、首位の精度と訂正中の負荷を比較する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない

@@ -9,7 +9,7 @@ import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js'
 import { databasePoolMax, db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
 import { chunkSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
-import { cjkBigrams, cjkQuestion } from '../services/cjk-search.js';
+import { cjkBigrams, cjkCandidateCtes, cjkQuestion } from '../services/cjk-search.js';
 
 const search = new Hono();
 const questionWords = new Set([
@@ -265,6 +265,7 @@ search.get('/hybrid',
       /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term))
       .map((term) => [term]);
     const fragments = asOf ? [] : localized?.pairs ?? (englishQuestion ? questionTermPairs(topicalTerms) : queryFragmentPairs(terms));
+    const contextSearch = Boolean(localized?.contextPairs.length);
     const lookup = () => db.transaction(async (tx) => {
       await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
         SELECT set_config('statement_timeout', '3s', true),
@@ -296,12 +297,11 @@ search.get('/hybrid',
       const vectorChunks = sql`
         FROM dataset.record_search_chunks c
         WHERE ${vectorRoom} AND c.encoder=${ENCODER} AND ${newVersion}`;
-      const cjkProbes = localized?.cues.map((grams) => ({ grams })) ?? [];
       const literalGroups = [...anchorGroups, ...fragments
         .filter(({ parts }) => !localized || parts.every((part) => !cjkBigrams(part).length))
         .map(({ parts }) => parts)];
       const textCandidates = sql.join(literalGroups.map((words) => literalMatches(recordDocument, words)), sql` OR `);
-      const needsText = anchorGroups.length > 0 || fragments.length > 0;
+      const needsText = contextSearch || anchorGroups.length > 0 || fragments.length > 0;
       const minSimilarity = fragments.reduce((minimum, { cutoff }) => Math.min(minimum, cutoff), anchorGroups.length ? 0.3 : 0.5);
       const anchorMatches = sql.join(anchorGroups.map((words) => sql`(
         ${sql.join(words.map((term) => sql`strpos(normalized_text, lower(${term})) > 0`), sql` AND `)}
@@ -312,10 +312,11 @@ search.get('/hybrid',
           : sql.join(parts.map((part) => sql`strpos(normalized_text, ${part}) > 0`), sql` AND `);
         return sql`(similarity >= ${cutoff} AND ${matched})`;
       }), sql` OR `);
-      const availableVersions = sql`${eligibleVector}
-        AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
+      const unrankedVersions = sql`${eligibleVector}
         AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
         AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)`;
+      const availableVersions = sql`${unrankedVersions}
+        AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128`;
       const selectedVersions = literalGroups.length ? sql`
         SELECT v.id ${availableVersions} AND (${textCandidates}) LIMIT 129
       ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`;
@@ -334,50 +335,53 @@ search.get('/hybrid',
           SELECT c.record_version_id, c.content, c.embedding
           FROM dataset.record_search_chunks c
           WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
-        ), matching_versions AS MATERIALIZED (
-          ${cjkProbes.length ? sql`
-            SELECT id
-            FROM (
-              (${selectedVersions})
-              UNION ALL
-              SELECT hit.id
-              FROM jsonb_to_recordset(${JSON.stringify(cjkProbes)}::jsonb) AS probe(grams text[])
-              CROSS JOIN LATERAL (
-                SELECT v.id ${availableVersions}
-                AND v.cjk_search_bigrams @> probe.grams
-                LIMIT 16
-              ) hit
-            ) matched
-            GROUP BY id ORDER BY count(*) DESC, id LIMIT 129
-          ` : selectedVersions}
-        ), nearest AS MATERIALIZED (
+        ), ${localized?.cues.length ? cjkCandidateCtes(localized, unrankedVersions, availableVersions, selectedVersions, vectorRoom)
+          : sql`matching_versions AS MATERIALIZED (${selectedVersions})`},
+        nearest AS MATERIALIZED (
           SELECT c.record_version_id, c.content, ${distance} AS distance
+            ${contextSearch ? sql`, c.embedding` : sql``}
           ${vectorChunks}
           AND (SELECT count(*) FROM sample_chunks) > 128
-          ${fragments.length ? sql`AND (SELECT count(*) FROM matching_versions) > 128` : sql``}
+          ${contextSearch || fragments.length ? sql`AND (SELECT count(*) FROM matching_versions) > 128` : sql``}
           AND ${eligibleChunk}
           ORDER BY distance LIMIT ${Math.max(64, limit * 8)}
         ), scored AS (
-          SELECT record_version_id, content, distance FROM nearest
+          SELECT * FROM nearest
           UNION ALL
           SELECT c.record_version_id, c.content, ${distance} AS distance
+            ${contextSearch ? sql`, c.embedding` : sql``}
           FROM sample_chunks c
           WHERE (SELECT count(*) FROM sample_chunks) <= 128 AND ${newVersion} AND ${eligibleChunk}
           ${needsText ? sql`
             UNION ALL
             SELECT c.record_version_id, c.content, ${distance} AS distance
+              ${contextSearch ? sql`, c.embedding` : sql``}
             FROM (SELECT id FROM matching_versions LIMIT 128) anchored
             JOIN dataset.record_search_chunks c ON c.record_version_id=anchored.id AND c.encoder=${ENCODER}
           ` : sql``}
         ), normalized AS MATERIALIZED (
           SELECT record_version_id, 1 - distance AS similarity
             ${needsText ? sql`, lower(normalize(content, NFKC)) AS normalized_text` : sql``}
-          FROM scored WHERE 1 - distance >= ${minSimilarity}
+            ${contextSearch ? sql`, embedding` : sql``}
+          FROM scored ${contextSearch ? sql`` : sql`WHERE 1 - distance >= ${minSimilarity}`}
+        ${contextSearch ? sql`
+        ), corroborated AS MATERIALIZED (
+          SELECT record_version_id, similarity, normalized_text,
+            EXISTS (
+              SELECT 1 FROM cjk_specific_pairs pair
+              WHERE normalized_text ~ pair.pattern
+                AND ((1 - (embedding <=> pair.first_embedding))
+                  + (1 - (embedding <=> pair.second_embedding))) / 2 >= 0.10
+            ) AS specific_match
+          FROM normalized
+        ` : sql``}
         )
         SELECT record_version_id, max(similarity) AS similarity
-        FROM normalized
+          ${contextSearch ? sql`, bool_or(specific_match) AS specific_match` : sql``}
+        FROM ${contextSearch ? sql`corroborated` : sql`normalized`}
         WHERE ${fragments.length ? sql`(${fragmentMatches})` : localized ? sql`false` : sql`similarity >= 0.5`}
         ${anchorGroups.length ? sql`OR (similarity >= 0.3 AND (${anchorMatches}))` : sql``}
+        ${contextSearch ? sql`OR specific_match` : sql``}
         GROUP BY record_version_id
       `;
 
@@ -417,7 +421,7 @@ search.get('/hybrid',
           WHERE ${eligibility}
           ORDER BY r.id LIMIT ${limit}
         ), text_ranked AS (
-          SELECT h.*, score.similarity
+          SELECT h.*, score.similarity ${contextSearch ? sql`, false AS specific_match` : sql``}
           FROM (
             SELECT h.*, true AS lexical_match, false AS typo_match FROM lexical_hits h
             UNION ALL
@@ -432,17 +436,19 @@ search.get('/hybrid',
           ${vectorScores}
         ), vector_ranked AS (
           SELECT ${projection}, false AS lexical_match, false AS typo_match, score.similarity
+            ${contextSearch ? sql`, score.specific_match` : sql``}
           FROM vector_scores score
           JOIN dataset.record_versions v ON v.id=score.record_version_id
           JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
           WHERE ${eligibility}
-          ORDER BY score.similarity DESC, r.id LIMIT ${limit}
+          ORDER BY ${contextSearch ? sql`score.specific_match DESC,` : sql``} score.similarity DESC, r.id LIMIT ${limit}
         )
         SELECT * FROM (
           SELECT * FROM text_ranked UNION ALL SELECT * FROM vector_ranked
         ) ranked
         ORDER BY lexical_match DESC, typo_match DESC,
+          ${contextSearch ? sql`specific_match DESC,` : sql``}
           CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
         LIMIT ${limit}`);
     });
@@ -451,8 +457,8 @@ search.get('/hybrid',
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
-    return c.json({ data, meta: {
-      mode, encoder: ENCODER, comparison: 'lexical-then-typo-then-cosine',
+    return c.json({ data: contextSearch ? data.map(({ specific_match, ...row }) => row) : data, meta: {
+      mode, encoder: ENCODER, comparison: contextSearch ? 'lexical-then-typo-then-cjk-context-then-cosine' : 'lexical-then-typo-then-cosine',
       ...(asOf ? { as_of: asOf } : {}), ...(boundary ? { edition_boundary: boundary } : {}),
       ...(editionScope ? { edition_scope: editionScope } : {}),
       ...(procedureId ? { procedure_id: procedureId, ...(data.length ? {} : { answer_guard: answerGuard([], false) }) } : {}),

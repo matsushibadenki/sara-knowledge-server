@@ -227,6 +227,48 @@ integrationTest('localized prompts recover two-character cues without admitting 
   });
 }, 30_000);
 
+integrationTest('localized search reserves candidates for an intersection of saturated cues', async () => {
+  await withWorkspaceFixture(async ({ request, headers, scope }) => {
+    const namespace = crypto.randomUUID();
+    const query = '回線の遅延が続くときはどこを調べますか？';
+    const samples = ['回線の定期監視手順。', '遅延の計測手順。', '回線の遅延を計測する手順。'];
+    const vectors = samples.map((sample) => JSON.stringify(encodeSearchText(sample)));
+    scope.defer(() => db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE dataset.records SET current_version_id=NULL WHERE external_system=${namespace}`);
+      await tx.execute(sql`DELETE FROM dataset.record_versions v USING dataset.records r
+        WHERE v.record_id=r.id AND r.external_system=${namespace}`);
+      await tx.execute(sql`DELETE FROM dataset.records WHERE external_system=${namespace}`);
+    }));
+    const [target] = await db.transaction(async (tx) => {
+      // Insert the one-cue records first so a bounded probe for either cue can
+      // fill before reaching the Record that contains both cues.
+      await tx.execute(sql`INSERT INTO dataset.records (id, title, record_type, external_system, external_id)
+        SELECT md5(${namespace} || i)::uuid, CASE WHEN i <= 70 THEN ${samples[0]} ELSE ${samples[1]} END,
+          'plain_text', ${namespace}, i::text
+        FROM generate_series(1, 140) i`);
+      const [row] = await tx.execute(sql`INSERT INTO dataset.records (title, record_type, external_system, external_id)
+        VALUES (${samples[2]}, 'plain_text', ${namespace}, '141') RETURNING id`);
+      await tx.execute(sql`INSERT INTO dataset.record_versions
+          (id, record_id, version_number, content, plain_text, is_current, source_pin_state)
+        SELECT md5(r.id::text)::uuid, r.id, 1, '{}', r.title, true, 'none'
+        FROM dataset.records r WHERE r.external_system=${namespace}
+        ORDER BY r.external_id::int`);
+      await tx.execute(sql`UPDATE dataset.records SET current_version_id=md5(id::text)::uuid WHERE external_system=${namespace}`);
+      await tx.execute(sql`INSERT INTO dataset.record_search_chunks (record_version_id, encoder, ordinal, content, embedding)
+        SELECT current_version_id, ${ENCODER}, 0, title,
+          (CASE WHEN external_id::int<=70 THEN ${vectors[0]} WHEN external_id::int<=140 THEN ${vectors[1]}
+            ELSE ${vectors[2]} END)::vector
+        FROM dataset.records WHERE external_system=${namespace}`);
+      return [row];
+    });
+    const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({
+      q: query, mode: 'candidate', limit: '1',
+    }), { headers });
+    expect(reply.response.status).toBe(200);
+    expect(reply.body.data.map(({ id }) => id)).toEqual([target.id]);
+  });
+}, 30_000);
+
 integrationTest('hybrid typo and vector matches respect approval and current source revisions', async () => {
   await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
     const reviewer = await roleHeaders('reviewer');

@@ -258,6 +258,8 @@ RUN_G3_KUBERNETES_VECTOR_LOAD=1 bun test apps/api/tests/g3-kubernetes-vector-ove
 
 ## Japanese and Chinese question segmentation / 日本語・中国語の自然な照会の語分割 / 日语和中文自然查询分词
 
+For current Japanese and Chinese context scoring, see [the three-language report](g3-cjk-context-2026-12-09.md). / 現行の日本語・簡体字中国語の文脈採点は[三言語の実測](g3-cjk-context-2026-12-09.md)を参照。 / 当前日语及简体中文上下文评分见[三语实测](g3-cjk-context-2026-12-09.md)。
+
 2026-12-09 · 100,000 Records · 20 concurrent clients
 
 | Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After / 変更後 / 修改后 |

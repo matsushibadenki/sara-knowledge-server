@@ -57,6 +57,9 @@ class HeldoutReadinessTest(unittest.TestCase):
             "https://kubernetes.io/zh-cn/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
             "https://git-scm.com/book/ja/v2/Git-のさまざまなツール-サブモジュール",
             "https://git-scm.com/book/zh/v2/Git-工具-子模块",
+            "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+            "https://developer.mozilla.org/ja/docs/Web/API/Intersection_Observer_API",
+            "https://developer.mozilla.org/zh-CN/docs/Web/API/BroadcastChannel",
         ):
             with self.subTest(url=url):
                 case["expected_sources"] = [{"url": url + "#section"}]

@@ -105,3 +105,9 @@ The ConfigMap and Horizontal Pod Autoscaling language editions add six more page
 **日本語。** G3の別コーパスで使ったPro Gitの9ページを開発出典に追加した。生のUnicodeと同じ内容をUTF-8でパーセントエンコードしたURLは同一ページとして照合する。版を表すクエリパラメーターと、エンコードされたパス区切りは区別する。日本語・簡体字中国語のURL表記違いをレビューと確定の試験で確認した。既存のレビュー票を再集計した結果は、各言語108候補、有効な承認は日本語8件、英語・簡体字中国語0件。 [G3の出典一覧](../apps/api/tests/support/g3-git-development-sources.json)
 
 **简体中文。** 将 G3 跨语料检索使用的九个 Pro Git 页面加入开发来源清单。原始 Unicode 和等价的 UTF-8 URL 百分号转义会被识别为同一页面，同时保留版本查询参数和转义路径分隔符的区别。审核及定稿测试覆盖日语和简体中文 URL 的不同写法。重新汇总原有审核表后，各语种仍有 108 道合格候选，日语批准 8 道，英语和简体中文均为 0 道。 [G3 来源清单](../apps/api/tests/support/g3-git-development-sources.json)
+
+**English.** Nine previously unused MDN pages now enter the G3 development inventory through the browser API test. All nine were found by the independent-review source check. The existing G2 ledger still has 324 eligible candidates and eight eligible approvals in Japanese. [Browser API source inventory](../apps/api/tests/support/g3-browser-api-development-sources.json)
+
+**日本語。** ブラウザーAPI試験で使ったMDNの新規9ページをG3の開発出典に追加した。独立評価の出典照合に9ページすべてが含まれることを確認した。G2の既存レビュー票は独立候補324問、有効な人手承認は日本語8件。 [ブラウザーAPIの出典一覧](../apps/api/tests/support/g3-browser-api-development-sources.json)
+
+**简体中文。** 将浏览器 API 测试首次使用的九个 MDN 页面纳入 G3 开发来源。独立评估来源检查已识别全部九页。G2 原审核记录仍有 324 道合格候选和八道日语有效批准。 [浏览器 API 来源清单](../apps/api/tests/support/g3-browser-api-development-sources.json)
