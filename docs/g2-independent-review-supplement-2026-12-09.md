@@ -111,3 +111,9 @@ The ConfigMap and Horizontal Pod Autoscaling language editions add six more page
 **日本語。** ブラウザーAPI試験で使ったMDNの新規9ページをG3の開発出典に追加した。独立評価の出典照合に9ページすべてが含まれることを確認した。G2の既存レビュー票は独立候補324問、有効な人手承認は日本語8件。 [ブラウザーAPIの出典一覧](../apps/api/tests/support/g3-browser-api-development-sources.json)
 
 **简体中文。** 将浏览器 API 测试首次使用的九个 MDN 页面纳入 G3 开发来源。独立评估来源检查已识别全部九页。G2 原审核记录仍有 324 道合格候选和八道日语有效批准。 [浏览器 API 来源清单](../apps/api/tests/support/g3-browser-api-development-sources.json)
+
+**English.** The multi-chunk search comparison adds nine observer API pages to the G3 development inventory. Review and freeze tests cover that inventory. The independent packet still has 108 eligible cases in each language and eight eligible Japanese approvals. [Observer API source inventory](../apps/api/tests/support/g3-observers-development-sources.json)
+
+**日本語。** 複数チャンクの検索比較で使ったオブザーバーAPIの9ページをG3の開発出典に追加した。レビューと確定の出典照合を試験した。独立候補は各言語108問、有効な人手承認は日本語8件。 [オブザーバーAPIの出典一覧](../apps/api/tests/support/g3-observers-development-sources.json)
+
+**简体中文。** 将多分块检索对照中使用的九个观察器 API 页面纳入 G3 开发来源清单。审核及定稿测试覆盖这些来源。每语种仍有 108 道合格候选，日语有八道有效人工批准。 [观察器 API 来源清单](../apps/api/tests/support/g3-observers-development-sources.json)

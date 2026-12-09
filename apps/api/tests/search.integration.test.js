@@ -5,6 +5,7 @@ import { memoryRelationEvidence } from '../src/db/schema/index.js';
 import { cjkQuestion } from '../src/services/cjk-search.js';
 import { ENCODER, encodeSearchText } from '../src/services/search-encoder.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
+import gitManuals from './support/g3-git-development-sources.json';
 
 const integrationTest = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
 
@@ -266,6 +267,35 @@ integrationTest('localized search reserves candidates for an intersection of sat
     }), { headers });
     expect(reply.response.status).toBe(200);
     expect(reply.body.data.map(({ id }) => id)).toEqual([target.id]);
+  });
+}, 30_000);
+
+integrationTest('localized ranking uses the strongest corroboration and cosine from one chunk', async () => {
+  await withWorkspaceFixture(async ({ request, headers }) => {
+    const q = '父仓库如何指定嵌套仓库使用哪个提交？';
+    const queryEmbedding = encodeSearchText(cjkQuestion(q.normalize('NFKC')).embeddingText);
+    const separateTerms = '仓库。' + '常规日志。'.repeat(15) + '提交。';
+    async function seed(operation) {
+      const { title, excerpt } = gitManuals.sources.find((doc) => doc.operation === operation && doc.language === 'zh-CN');
+      const context = [title, excerpt, JSON.stringify({ text: excerpt })].join(' ');
+      const reply = await request('/api/v1/records', { method: 'POST', headers,
+        body: JSON.stringify({ record_type: 'plain_text', title, content: { text: context + separateTerms } }) });
+      expect(reply.response.status).toBe(201);
+      const record = reply.body.data;
+      await db.execute(sql`INSERT INTO dataset.record_search_chunks
+        (record_version_id, encoder, ordinal, content, embedding)
+        VALUES (${record.current_version.id}, ${ENCODER}, 0, ${context}, ${JSON.stringify(encodeSearchText(context))}::vector),
+          (${record.current_version.id}, ${ENCODER}, 1, ${separateTerms}, ${JSON.stringify(queryEmbedding)}::vector)`);
+      return record.id;
+    }
+    const expected = await seed('submodule');
+    const competing = await seed('bisect');
+    const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q, mode: 'candidate' }), { headers });
+    expect(reply.response.status).toBe(200);
+    expect(reply.body.data.map(({ id }) => id)).toEqual([expected, competing]);
+    // The second chunk qualifies for the whole-query fallback but has no nearby pair.
+    // Its forced cosine of one must not be combined with the first chunk's evidence.
+    expect(reply.body.data.every(({ similarity }) => similarity < 0.2)).toBe(true);
   });
 }, 30_000);
 

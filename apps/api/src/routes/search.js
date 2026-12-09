@@ -367,24 +367,25 @@ search.get('/hybrid',
         ${contextSearch ? sql`
         ), corroborated AS MATERIALIZED (
           SELECT record_version_id, similarity, normalized_text,
-            EXISTS (
+            (SELECT count(*) FROM (
               SELECT 1 FROM cjk_specific_pairs pair
               WHERE CASE WHEN strpos(normalized_text, pair.first_term) > 0
                             AND strpos(normalized_text, pair.second_term) > 0
                          THEN normalized_text ~ pair.pattern ELSE false END
                 AND ((1 - (embedding <=> pair.first_embedding))
                   + (1 - (embedding <=> pair.second_embedding))) / 2 >= 0.10
-            ) AS specific_match
+              LIMIT 4
+            ) matched) AS context_pairs
           FROM normalized
         ` : sql``}
         )
-        SELECT record_version_id, max(similarity) AS similarity
-          ${contextSearch ? sql`, bool_or(specific_match) AS specific_match` : sql``}
+        ${contextSearch ? sql`SELECT DISTINCT ON (record_version_id) record_version_id, similarity, context_pairs`
+          : sql`SELECT record_version_id, max(similarity) AS similarity`}
         FROM ${contextSearch ? sql`corroborated` : sql`normalized`}
         WHERE ${fragments.length ? sql`(${fragmentMatches})` : localized ? sql`false` : sql`similarity >= 0.5`}
         ${anchorGroups.length ? sql`OR (similarity >= 0.3 AND (${anchorMatches}))` : sql``}
-        ${contextSearch ? sql`OR specific_match` : sql``}
-        GROUP BY record_version_id
+        ${contextSearch ? sql`OR context_pairs > 0
+          ORDER BY record_version_id, context_pairs DESC, similarity DESC` : sql`GROUP BY record_version_id`}
       `;
 
       // Keep literal matching independent of result ID order so it can use the
@@ -423,7 +424,7 @@ search.get('/hybrid',
           WHERE ${eligibility}
           ORDER BY r.id LIMIT ${limit}
         ), text_ranked AS (
-          SELECT h.*, score.similarity ${contextSearch ? sql`, false AS specific_match` : sql``}
+          SELECT h.*, score.similarity ${contextSearch ? sql`, 0 AS context_pairs` : sql``}
           FROM (
             SELECT h.*, true AS lexical_match, false AS typo_match FROM lexical_hits h
             UNION ALL
@@ -438,19 +439,19 @@ search.get('/hybrid',
           ${vectorScores}
         ), vector_ranked AS (
           SELECT ${projection}, false AS lexical_match, false AS typo_match, score.similarity
-            ${contextSearch ? sql`, score.specific_match` : sql``}
+            ${contextSearch ? sql`, score.context_pairs` : sql``}
           FROM vector_scores score
           JOIN dataset.record_versions v ON v.id=score.record_version_id
           JOIN dataset.records r ON r.current_version_id=v.id AND r.id=v.record_id
           LEFT JOIN dataset.sources s ON s.id=v.source_id
           WHERE ${eligibility}
-          ORDER BY ${contextSearch ? sql`score.specific_match DESC,` : sql``} score.similarity DESC, r.id LIMIT ${limit}
+          ORDER BY ${contextSearch ? sql`score.context_pairs DESC,` : sql``} score.similarity DESC, r.id LIMIT ${limit}
         )
         SELECT * FROM (
           SELECT * FROM text_ranked UNION ALL SELECT * FROM vector_ranked
         ) ranked
         ORDER BY lexical_match DESC, typo_match DESC,
-          ${contextSearch ? sql`specific_match DESC,` : sql``}
+          ${contextSearch ? sql`context_pairs DESC,` : sql``}
           CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
         LIMIT ${limit}`);
     });
@@ -459,7 +460,7 @@ search.get('/hybrid',
       throw error;
     });
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
-    return c.json({ data: contextSearch ? data.map(({ specific_match, ...row }) => row) : data, meta: {
+    return c.json({ data: contextSearch ? data.map(({ context_pairs, ...row }) => row) : data, meta: {
       mode, encoder: ENCODER, comparison: contextSearch ? 'lexical-then-typo-then-cjk-context-then-cosine' : 'lexical-then-typo-then-cosine',
       ...(asOf ? { as_of: asOf } : {}), ...(boundary ? { edition_boundary: boundary } : {}),
       ...(editionScope ? { edition_scope: editionScope } : {}),

@@ -39,7 +39,8 @@ export async function runManualVectorLoad({
       const body = { title: doc.title, plain_text: doc.excerpt, content: { text: doc.excerpt }, source_id: source.id };
       const record = await write('/records', 'POST', 201, { ...body, record_type: 'plain_text' });
       await approve(record);
-      await index(record);
+      const indexed = await index(record);
+      if (doc.minimumChunks) expect(indexed.chunk_count).toBeGreaterThanOrEqual(doc.minimumChunks);
       entries.push({ ...doc, source, record, body, old: record.current_version.id });
     }
     scope.defer(() => sql.begin(async (tx) => {
@@ -116,6 +117,14 @@ export async function runManualVectorLoad({
       expect(observed.flatMap(({ rows }) => rows).some((row) => row.lexical_match || row.typo_match)).toBe(false);
     }
     console.log(JSON.stringify({ g3_manual_steady: steady }));
+    const wrongFirst = positives.filter((row) => row.rows.length && !firstHit(row));
+    for (const q of new Set(wrongFirst.map((row) => row.q))) {
+      const misses = wrongFirst.filter((row) => row.q === q);
+      const [sample] = misses;
+      console.log(JSON.stringify({ g3_manual_wrong_first: { q, language: sample.doc.language,
+        operation: sample.doc.operation, misses: misses.length, first: sample.rows[0].label,
+        similarity: sample.rows[0].similarity } }));
+    }
     for (const q of new Set(positives.filter((row) => !hit(row)).map((row) => row.q))) {
       const missed = positives.filter((row) => row.q === q && !hit(row));
       console.log(JSON.stringify({ g3_manual_missed_query: { q, language: missed[0].doc.language,

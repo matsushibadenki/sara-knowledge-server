@@ -1,0 +1,71 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "Mozilla Contributors",
+  "license": "https://creativecommons.org/licenses/by-sa/2.5/",
+  "changes": "Original localized summaries with synthetic common sections added by the benchmark fixture.",
+  "sources": [
+    {
+      "language": "en-US",
+      "operation": "mutation",
+      "title": "MutationObserver child and descendant notifications",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver/observe",
+      "excerpt": "To observe added or removed child nodes with MutationObserver, use the childList option. Enable subtree when notifications must cover all descendants of the target node. Observing attribute changes is a separate option."
+    },
+    {
+      "language": "ja",
+      "operation": "mutation",
+      "title": "MutationObserverの子ノードと子孫の通知",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/MutationObserver/observe",
+      "excerpt": "子ノードの追加や削除を検知するにはMutationObserverのchildListを有効にする。監視対象の子孫全体に通知を広げる場合はsubtreeを指定する。属性変更には別のオプションを使う。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "mutation",
+      "title": "MutationObserver 子节点及后代通知",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/MutationObserver/observe",
+      "excerpt": "要监视子节点的添加或删除，可启用 MutationObserver 的 childList 选项。将 subtree 设为 true 时，监视也会覆盖目标节点的所有后代。属性变化由另一个选项控制。"
+    },
+    {
+      "language": "en-US",
+      "operation": "performance",
+      "title": "PerformanceObserver entry types and buffered entries",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/PerformanceObserver/observe",
+      "excerpt": "With PerformanceObserver, choose a performance entry type using the type option. Set buffered to true to receive relevant entries recorded before observation began, in addition to new entries. The browser must support the entry type."
+    },
+    {
+      "language": "ja",
+      "operation": "performance",
+      "title": "PerformanceObserverの種類指定と記録済みエントリー",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/PerformanceObserver/observe",
+      "excerpt": "PerformanceObserverではtypeでパフォーマンスエントリーの種類を指定する。bufferedを有効にすると、監視を開始する前に記録済みのエントリーも取得できる。ブラウザーがその種類に対応している必要がある。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "performance",
+      "title": "PerformanceObserver 条目类型和缓冲记录",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/PerformanceObserver/observe",
+      "excerpt": "用 type 为 PerformanceObserver 指定性能条目类型。启用 buffered 后，除了新的条目，也能接收启动观察之前已记录的缓冲条目。浏览器必须支持选定的类型。"
+    },
+    {
+      "language": "en-US",
+      "operation": "resize",
+      "title": "ResizeObserverEntry border box dimensions by fragment",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserverEntry/borderBoxSize",
+      "excerpt": "The borderBoxSize property returns an array of border box dimensions for the observed element. Multiple fragments can have separate entries. Each size has inlineSize and blockSize, whose directions depend on the writing mode."
+    },
+    {
+      "language": "ja",
+      "operation": "resize",
+      "title": "ResizeObserverEntryの境界ボックスと断片の寸法",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/ResizeObserverEntry/borderBoxSize",
+      "excerpt": "監視した要素の境界ボックスの寸法を得るにはborderBoxSizeを参照する。要素が複数の断片に分かれる場合に備えて配列で返す。インライン方向とブロック方向の大きさはそれぞれinlineSizeとblockSizeに入る。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "resize",
+      "title": "ResizeObserverEntry 边框盒与片段尺寸",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/ResizeObserverEntry/borderBoxSize",
+      "excerpt": "使用 borderBoxSize 获取被观察元素的边框盒尺寸。返回值是数组，可分别表示不同的布局片段。inlineSize 和 blockSize 是由书写模式决定的逻辑方向上的尺寸。"
+    }
+  ]
+}

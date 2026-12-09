@@ -60,6 +60,9 @@ class HeldoutReadinessTest(unittest.TestCase):
             "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
             "https://developer.mozilla.org/ja/docs/Web/API/Intersection_Observer_API",
             "https://developer.mozilla.org/zh-CN/docs/Web/API/BroadcastChannel",
+            "https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver/observe",
+            "https://developer.mozilla.org/ja/docs/Web/API/PerformanceObserver/observe",
+            "https://developer.mozilla.org/zh-CN/docs/Web/API/ResizeObserverEntry/borderBoxSize",
         ):
             with self.subTest(url=url):
                 case["expected_sources"] = [{"url": url + "#section"}]
