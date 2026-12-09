@@ -201,6 +201,7 @@ class IndependentScoringTest(unittest.TestCase):
                 case_id = f"{lang}-{i}"
                 cases.append(dict(id=case_id, language=lang, split="held-out",
                                   scenario=sorted(scorer.LIFECYCLE)[i % len(scorer.LIFECYCLE)],
+                                  source_family="manual",
                                   decision="abstain", candidate_answer=None, expected_sources=[],
                                   forbidden_sources=[], human_review={"decision": "approve"}))
                 samples.extend(dict(case_id=case_id, trial=trial,
@@ -209,7 +210,11 @@ class IndependentScoringTest(unittest.TestCase):
                                     rag=prediction("abstain", None, model_called=True,
                                                    retrieval_ms=4, total_ms=8, input_tokens=50, output_tokens=2))
                                for trial in (1, 2))
-        packet = {"schema": "sara.g2-manual-approved/1", "cases": cases}
+        packet = {
+            "schema": scorer.FORMAL_SCHEMA, "cases": cases,
+            "sources": {"manual": {"url": "https://example.org/heldout"}},
+            "development_source_inventory": [["url", "https://example.org/pilot"]],
+        }
         run = [manifest(), *samples]
         summary = scorer.score_run(packet, "digest", run)
         self.assertEqual(summary["pairs"], 600)
@@ -225,6 +230,10 @@ class IndependentScoringTest(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ValueError, error):
                 scorer.score_run(packet, digest, altered)
+        with self.assertRaisesRegex(ValueError, "overlaps a development source"):
+            scorer.score_run(dict(packet, sources={"manual": {"url": "https://example.org/pilot#chapter"}}), "digest", run)
+        with self.assertRaisesRegex(ValueError, "approved held-out"):
+            scorer.score_run(dict(packet, schema="sara.g2-manual-approved/1"), "digest", run)
 
     def test_diagnostic_results_cannot_be_scored_as_formal_approvals(self):
         case = dict(id="ja-withdrawal", language="ja", split="held-out", scenario="withdrawal",

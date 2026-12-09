@@ -9,7 +9,9 @@ import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
-from urllib.parse import urldefrag
+from g2_source_isolation import (
+    FORMAL_SCHEMA, case_source_identities, case_source_keys, diagnostic_sources, source_identities,
+)
 
 REVIEW = ("reviewer", "reviewed_on", "decision", "rationale")
 CONTEXT = ("id", "fingerprint", "language", "split", "scenario", "as_of", "role", "question", "expected")
@@ -46,37 +48,16 @@ def row_for(case, packet):
     }
 
 
-def case_source_keys(case, sources):
-    refs = [case["source_family"]]
-    for field in ("expected_sources", "forbidden_sources"):
-        refs.extend(ref.get("key") for ref in case.get(field, []))
-    return {key for key in refs if key in sources}
-
-
-def source_identities(source):
-    identities = set()
-    if source.get("url"):
-        identities.add(("url", urldefrag(source["url"])[0]))
-    if source.get("sha256"):
-        identities.add(("sha256", source["sha256"].lower()))
-    return identities
-
-
-def heldout_readiness(packet, approvals, completed=()):
+def heldout_readiness(packet, approvals, completed=(), used_sources=()):
     sources = packet["sources"]
     development = packet.get("development_source_families")
     declared = (isinstance(development, list) and bool(development)
                 and all(isinstance(key, str) and key in sources and source_identities(sources[key])
                         for key in development))
     def identities(case):
-        keys = {("family", case["source_family"])}
-        for key in case_source_keys(case, sources):
-            keys.add(("family", key))
-            keys.update(source_identities(sources[key]))
-        for field in ("expected_sources", "forbidden_sources"):
-            for ref in case.get(field, []):
-                keys.update(source_identities(ref))
-        return keys
+        return case_source_identities(case, sources) | {
+            ("family", key) for key in {case["source_family"]} | case_source_keys(case, sources)
+        }
 
     def question_key(case):
         question = unicodedata.normalize("NFKC", case.get("question", "")).casefold()
@@ -84,7 +65,7 @@ def heldout_readiness(packet, approvals, completed=()):
 
     other_questions = set()
     other_intents = set()
-    excluded = set()
+    excluded = set(used_sources)
     if declared:
         for family in development:
             excluded.add(("family", family))
@@ -109,9 +90,11 @@ def heldout_readiness(packet, approvals, completed=()):
         or case.get("intent") in other_intents
         or by_intent[(case["language"], case.get("intent"))] > 1
     ]
+    ineligible = set(overlaps + missing_sources + duplicate_cases)
+    eligible = [case for case in heldout if case["id"] not in ineligible]
     coverage = {}
     for language in LANGUAGES:
-        candidates = [case for case in heldout if case["language"] == language]
+        candidates = [case for case in eligible if case["language"] == language]
         approved = [case for case in candidates if case["id"] in approvals]
         pending = [case for case in candidates
                    if case["id"] not in completed and case["id"] not in approvals]
@@ -119,20 +102,25 @@ def heldout_readiness(packet, approvals, completed=()):
         unavailable = LIFECYCLE - {case.get("scenario") for case in (*approved, *pending)}
         coverage[language] = {
             "approved": len(approved), "shortfall": max(0, 100 - len(approved)),
+            "eligible_candidates": len(candidates),
+            "excluded_approvals": sum(case["language"] == language and case["id"] in approvals
+                                      and case["id"] in ineligible for case in heldout),
             "undecided": len(pending),
             "max_approvals_without_new_candidates": attainable,
             "additional_candidates_needed": max(len(unavailable), 100 - attainable),
             "missing_lifecycle_scenarios": sorted(LIFECYCLE - {case.get("scenario") for case in approved}),
             "unattainable_lifecycle_scenarios": sorted(unavailable),
         }
-    ready = declared and not overlaps and not missing_sources and not duplicate_cases and all(
+    ready = declared and not missing_sources and not duplicate_cases and all(
         not result["shortfall"] and not result["missing_lifecycle_scenarios"]
         for result in coverage.values()
     )
     return {
         "ready": ready, "candidate_count": len(heldout), "development_sources_declared": declared,
+        "eligible_candidate_count": len(eligible),
         "overlap_case_ids": overlaps, "missing_source_case_ids": missing_sources,
         "duplicate_question_or_intent_case_ids": duplicate_cases, "by_language": coverage,
+        "development_source_inventory": sorted(identity for identity in excluded if identity[0] != "family"),
     }
 
 
@@ -146,12 +134,19 @@ def main():
     parser.add_argument("submissions", nargs="*", type=Path)
     parser.add_argument("--language", choices=LANGUAGES)
     parser.add_argument("--scenario", choices=sorted(LIFECYCLE | {"lookup"}))
+    parser.add_argument("--eligible-only", action="store_true", help="Exclude exposed or invalid held-out candidates")
+    parser.add_argument("--development-run", action="append", default=[], type=Path,
+                        help="Include an additional diagnostic JSONL or JSONL.gz")
     options = parser.parse_intermixed_args()
     mode = options.mode
     if bool(options.submissions) == (mode in queue_modes):
         parser.error("queue modes take no review CSVs; other modes require at least one")
     if (options.language or options.scenario) and mode not in {"heldout-queue", "heldout-pending"}:
         parser.error("--language and --scenario filter only heldout-queue and heldout-pending")
+    if options.eligible_only and mode not in {"heldout-queue", "heldout-pending"}:
+        parser.error("--eligible-only filters only heldout-queue and heldout-pending")
+    if options.development_run and not (options.eligible_only or mode in {"check", "freeze-heldout"}):
+        parser.error("--development-run requires an independence check")
     packet = json.loads(options.packet.read_text(encoding="utf-8"))
     rows = {case["id"]: row_for(case, packet) for case in packet["cases"]}
     if len(rows) != len(packet["cases"]):
@@ -195,6 +190,13 @@ def main():
                     work[group].append(int(seconds))
                 if entry["decision"] == "approve":
                     approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
+    readiness = None
+    excluded_rows = set()
+    if mode in {"check", "freeze-heldout"} or options.eligible_only:
+        readiness = heldout_readiness(packet, approvals, completed, diagnostic_sources(options.development_run))
+        excluded_rows.update(readiness["overlap_case_ids"])
+        excluded_rows.update(readiness["missing_source_case_ids"])
+        excluded_rows.update(readiness["duplicate_question_or_intent_case_ids"])
     if mode in export_modes:
         lifecycle = mode.startswith("lifecycle-")
         heldout = mode.startswith("heldout-")
@@ -203,7 +205,7 @@ def main():
         writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
         writer.writeheader()
         for key, row in rows.items():
-            if key in completed or (lifecycle and row["scenario"] not in LIFECYCLE):
+            if key in completed or key in excluded_rows or (lifecycle and row["scenario"] not in LIFECYCLE):
                 continue
             if heldout and row["split"] != HELDOUT:
                 continue
@@ -216,16 +218,17 @@ def main():
                 row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[side]) for side in ("allowed", "forbidden"))))}
             writer.writerow(row)
         return
-    readiness = heldout_readiness(packet, approvals, completed)
     if mode == "freeze-heldout":
         if not readiness["ready"]:
             raise ValueError(f"G2 held-out set is not ready: {json.dumps(readiness, ensure_ascii=False)}")
         cases = [{**case, "human_review": approvals[case["id"]]}
-                 for case in packet["cases"] if case["split"] == HELDOUT and case["id"] in approvals]
+                 for case in packet["cases"] if case["split"] == HELDOUT and case["id"] in approvals
+                 and case["id"] not in excluded_rows]
         sources = packet["sources"]
         source_keys = set().union(*(case_source_keys(case, sources) for case in cases))
         print(json.dumps({
-            "schema": "sara.g2-manual-approved/1",
+            "schema": FORMAL_SCHEMA,
+            "development_source_inventory": readiness["development_source_inventory"],
             "sources": {key: sources[key] for key in sorted(source_keys)}, "cases": cases,
         }, ensure_ascii=False, indent=2))
         return

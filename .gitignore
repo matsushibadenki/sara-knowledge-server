@@ -3,6 +3,7 @@ node_modules/
 .pnp/
 .pnp.js
 bun.lockb
+__pycache__/
 
 # Environment files and secrets
 .env

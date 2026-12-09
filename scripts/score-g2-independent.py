@@ -8,6 +8,7 @@ import math
 import re
 from pathlib import Path
 import statistics
+from g2_source_isolation import FORMAL_SCHEMA, validate_frozen_sources
 
 ARMS = ("sara", "rag")
 LANGUAGES = ("en", "ja", "zh-CN")
@@ -262,17 +263,18 @@ def edition_failures(case, observations, scores, *, shared):
     }
 
 
-def score_run(packet, digest, records, *, diagnostic=False):
+def score_run(packet, digest, records, *, diagnostic=False, development_runs=()):
     cases = {case["id"]: case for case in packet["cases"]}
     if not cases or len(cases) != len(packet["cases"]):
         raise ValueError("The packet is empty or has duplicate case IDs")
     if any(case["split"] != "held-out" or case["language"] not in LANGUAGES for case in cases.values()):
         raise ValueError("Expected held-out cases in a supported language")
     if not diagnostic:
-        if packet.get("schema") != "sara.g2-manual-approved/1" or any(
+        if packet.get("schema") != FORMAL_SCHEMA or any(
             (case.get("human_review") or {}).get("decision") != "approve" for case in cases.values()
         ):
             raise ValueError("Expected an approved held-out packet")
+        validate_frozen_sources(packet, development_runs)
         for language in LANGUAGES:
             group = [case for case in cases.values() if case["language"] == language]
             if len(group) < 100 or not LIFECYCLE <= {case["scenario"] for case in group}:
@@ -372,9 +374,12 @@ if __name__ == "__main__":
     parser.add_argument("packet", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("--diagnostic", action="store_true")
+    parser.add_argument("--development-run", action="append", default=[], type=Path,
+                        help="Include an additional diagnostic log in the source isolation check")
     args = parser.parse_args()
     payload = args.packet.read_bytes()
     with args.run.open(encoding="utf-8") as file:
         records = [json.loads(line) for line in file if line.strip()]
-    result = score_run(json.loads(payload), hashlib.sha256(payload).hexdigest(), records, diagnostic=args.diagnostic)
+    result = score_run(json.loads(payload), hashlib.sha256(payload).hexdigest(), records,
+                       diagnostic=args.diagnostic, development_runs=args.development_run)
     print(json.dumps(result, ensure_ascii=False, indent=2))

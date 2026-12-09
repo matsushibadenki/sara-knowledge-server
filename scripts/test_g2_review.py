@@ -1,4 +1,5 @@
 import csv
+import gzip
 import importlib.util
 import json
 import subprocess
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from g2_source_isolation import validate_frozen_sources
 
 spec = importlib.util.spec_from_file_location("g2_review", Path(__file__).with_name("g2-review.py"))
 review = importlib.util.module_from_spec(spec)
@@ -48,6 +50,8 @@ class HeldoutReadinessTest(unittest.TestCase):
     def test_cli_export_contains_only_confirmed_heldout_cases_and_their_sources(self):
         for case in self.cases:
             case.update(question=f"What does the manual say for {case['id']}?", candidate_answer="Fixture only")
+        self.packet["sources"]["exposed"] = {"url": "https://example.org/exposed"}
+        self.cases.append(dict(self.cases[0], id="exposed", source_family="exposed", question="Previously used?"))
         with tempfile.TemporaryDirectory() as tmp:
             packet = Path(tmp, "packet.json")
             packet.write_text(json.dumps(self.packet), encoding="utf-8")
@@ -62,8 +66,25 @@ class HeldoutReadinessTest(unittest.TestCase):
                 for entry in reader:
                     writer.writerow(dict(entry, reviewer="Synthetic test", reviewed_on="2020-01-01",
                                          decision="approve", rationale="Test fixture", active_seconds="1"))
+            archive = Path(tmp, "diagnostic.jsonl.gz")
+            with gzip.open(archive, "wt", encoding="utf-8") as stream:
+                stream.write(json.dumps({"record": {"packet_sha256": "old", "diagnostic": True,
+                                                    "corpus_source_urls": ["https://example.org/exposed#unretrieved"]}}) + "\n")
+            excluded = ["--development-run", str(archive)]
+            eligible_queue = subprocess.check_output(
+                [*command, "heldout-queue", str(packet), "--eligible-only", *excluded], text=True)
+            self.assertEqual(len(list(csv.DictReader(eligible_queue.splitlines()))), 300)
+            readiness = json.loads(subprocess.check_output(
+                [*command, "check", str(packet), str(submitted), *excluded], text=True))["heldout_readiness"]
+            self.assertEqual(readiness["by_language"]["en"]["excluded_approvals"], 1)
             result = json.loads(subprocess.check_output(
-                [*command, "freeze-heldout", str(packet), str(submitted)], text=True))
+                [*command, "freeze-heldout", str(packet), str(submitted), *excluded], text=True))
+            validate_frozen_sources(result, [archive])
+            with gzip.open(archive, "at", encoding="utf-8") as stream:
+                stream.write(json.dumps({"packet_sha256": "later", "diagnostic": True,
+                                         "corpus_source_urls": ["https://example.org/manual#other"]}) + "\n")
+            with self.assertRaisesRegex(ValueError, "overlaps a development source"):
+                validate_frozen_sources(result, [archive])
         self.assertEqual(len(result["cases"]), 300)
         self.assertEqual(set(result["sources"]), {"manual"})
 

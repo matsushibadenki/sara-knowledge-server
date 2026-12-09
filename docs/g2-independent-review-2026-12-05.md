@@ -26,6 +26,28 @@
 
 **简体中文。** API 行为来自官方手册。更正、撤回、相互冲突的操作建议、权限和切换日期均为模拟运维条件。时点题覆盖切换前、当天和之后。冲突题预期暂缓并展示双方来源，撤回题预期暂缓且无引用，权限不足题预期拒绝且无受限引用。
 
+## Source isolation after diagnostic runs / 診断実行後の出典分離 / 诊断运行后的来源隔离
+
+The subsequent diagnostic runs exposed eight source pages from this packet. Source overlap is checked at the page level, including references to different anchors and references the answer must exclude. The initial 22-source comparison above describes the state when the packet was built.
+
+後続の診断で、この候補票の出典8ページが使われた。異なるアンカーや除外対象の出典も、同じページなら重複として扱う。上記22出典との照合は、候補票作成時点の記録である。
+
+后续诊断使用了该候选包中的八个来源页面。即使锚点不同，或证据应从答案中排除，也按来源页面认定重叠。上文的 22 个来源仅反映候选包创建时的状态。
+
+| Metric / 指標 / 指标 | English | 日本語 | 简体中文 |
+| --- | ---: | ---: | ---: |
+| Candidates available for the independent set / 独立評価に使用できる候補 / 可用于独立评测的候选 | 36 | 36 | 36 |
+| Human approvals usable for the independent set / 独立評価に使える人手承認 / 可用于独立评测的人工批准 | 0 | 8 | 0 |
+| Pending eligible reviews / 対象となる未レビュー候補 / 待审的合格候选 | 36 | 28 | 36 |
+| Existing approvals excluded due to source overlap / 出典重複で対象外となった既存承認 / 因来源重叠而排除的已有批准 | 0 | 17 | 0 |
+| Minimum additional candidates if all eligible cases pass / 現候補が全承認された場合の最低補充数 / 现有合格候选全部获批时最少需补充 | 64 | 64 | 64 |
+
+**English.** The eligible pages cover `tarfile`, `gzip`, `logging`, and `tempfile`. The original 25 approvals and 1,500 seconds of review time remain in the submissions. The remaining 108 eligible questions cover all five required scenarios and normal lookup. Use `--eligible-only` for new assignments. Without this flag the historical queue regenerates byte for byte.
+
+**日本語。** 独立候補に残る出典は `tarfile`、`gzip`、`logging`、`tempfile` の4ページ。元の25件の承認と累計1,500秒は提出票に保存されている。残る108問には必須5シナリオと通常検索がある。新規のレビュー割り当てには `--eligible-only` を使う。フラグを省略すれば当初のレビュー票をバイト単位で再現できる。
+
+**简体中文。** 仍可入选的来源为 `tarfile`、`gzip`、`logging`、`tempfile` 四个页面。提交记录保留原有 25 条批准和累计 1,500 秒工时。剩余 108 题覆盖五类必测场景及普通检索。新分配使用 `--eligible-only`。省略该选项可逐字节重现历史审核表。
+
 ## Human review / 人手レビュー / 人工审核
 
 **English.** Compare `question` and `expected` (decision and answer) with the anchored links, paraphrases and simulated record states in the two evidence columns. For decisions, fill `reviewer`, `reviewed_on`, `decision` (`approve`, `revise`, or `reject`), `rationale`, and actual `active_seconds`. The review queue starts with 0 approvals. See the existing review workflow for resuming or freezing decisions.
@@ -36,9 +58,9 @@
 
 ```sh
 packet=docs/g2-independent-review-candidates-2026-12-05.json
-python3 scripts/g2-review.py heldout-queue "$packet" > review.csv
+python3 scripts/g2-review.py heldout-queue "$packet" --eligible-only > review.csv
 python3 scripts/g2-review.py check "$packet" review.csv
-python3 scripts/g2-review.py heldout-pending "$packet" review.csv > remaining.csv
+python3 scripts/g2-review.py heldout-pending "$packet" review.csv --eligible-only > remaining.csv
 python3 scripts/g2-review.py freeze-heldout "$packet" review.csv > approved-heldout.json
 ```
 
@@ -54,17 +76,17 @@ python3 scripts/g2-review.py freeze-heldout "$packet" review.csv > approved-held
 
 ```sh
 packet=docs/g2-independent-review-candidates-2026-12-05.json
-python3 scripts/g2-review.py heldout-queue "$packet" --language ja --scenario correction > ja-correction.csv
-python3 scripts/g2-review.py heldout-pending "$packet" reviewer-a.csv reviewer-b.csv --language ja --scenario correction > ja-correction-pending.csv
+python3 scripts/g2-review.py heldout-queue "$packet" --eligible-only --language ja --scenario correction > ja-correction.csv
+python3 scripts/g2-review.py heldout-pending "$packet" reviewer-a.csv reviewer-b.csv --eligible-only --language ja --scenario correction > ja-correction-pending.csv
 ```
 
 ## Candidate capacity / 候補の充足見込み / 候选容量
 
-**English.** `check` reports undecided counts, the maximum approvals possible from the existing packet and lifecycle scenarios that have run out of approvable candidates. The minimum additional-candidate count covers both the 100 approvals per language and the five required scenarios, assuming every remaining candidate passes. A completed return for revision or rejection does not contribute to that maximum. The current packet has 108 undecided cases per language and room for eight non-approvals per language on the count criterion, subject to scenario coverage.
+**English.** `check` reports undecided counts, the maximum approvals possible from the existing packet and lifecycle scenarios that have run out of approvable candidates. The minimum additional-candidate count covers both the 100 approvals per language and the five required scenarios, assuming every remaining candidate passes. A completed return for revision or rejection does not contribute to that maximum. The capacity table above uses the recorded reviews and the diagnostic source inventory.
 
-**日本語。** `check` は言語別に、未判定数、現在の候補票から得られる最大承認数、承認済み・未判定の候補が尽きた必須シナリオを報告する。追加候補の最低件数は、残りがすべて承認されると仮定し、各言語100承認と5シナリオの両条件から求める。差し戻し・却下で完了した候補は最大承認数に算入しない。現在は各言語108問が未判定で、件数条件上の余裕は8問ずつ。必須シナリオの充足は別途必要となる。
+**日本語。** `check` は言語別に、未判定数、現在の候補票から得られる最大承認数、承認済み・未判定の候補が尽きた必須シナリオを報告する。追加候補の最低件数は、残りがすべて承認されると仮定し、各言語100承認と5シナリオの両条件から求める。差し戻し・却下で完了した候補は最大承認数に算入しない。承認の現況と出典重複を反映した充足見込みは上表に示した。
 
-**简体中文。** `check` 按语言报告尚未判定的数量、现有候选最多可获得的批准数，以及已无批准或未判定候选的必测场景。假定剩余候选全部通过，按每语种 100 条批准及五种必测场景计算最少补充数量。已退回或拒绝的候选不计入最大批准数。目前每种语言均有 108 题未判定，数量方面可容纳 8 题未通过，同时仍须覆盖必测场景。
+**简体中文。** `check` 按语言报告尚未判定的数量、现有候选最多可获得的批准数，以及已无批准或未判定候选的必测场景。假定剩余候选全部通过，按每语种 100 条批准及五种必测场景计算最少补充数量。已退回或拒绝的候选不计入最大批准数。上表已纳入现有审核及诊断来源重叠。
 
 ## Duplicate checks / 設問の重複検査 / 题目重复检查
 

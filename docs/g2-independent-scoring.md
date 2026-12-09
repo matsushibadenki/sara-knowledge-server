@@ -33,6 +33,14 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_score_g2_independent.py
 ```
 
 
+## Development source inventory / 開発利用の出典照合 / 开发来源校验
+
+**English.** `freeze-heldout` emits the independent approval schema and the development source inventory. The runner and scorer recheck the packet against that inventory and archived diagnostic logs, so a page exposed after approval cannot enter a formal comparison. New diagnostic manifests record the full fixture corpus, including sources that never rank. Older logs contribute references seen in any recorded retrieval stage. For local diagnostics outside the committed archives, supply each path as `--development-run` to the review and scoring commands and as an array of paths in `G2_EVAL_DEVELOPMENT_RUNS` for the runner. Source aliasing without a matching URL or content hash still requires review.
+
+**日本語。** `freeze-heldout` は独立承認用スキーマと開発用出典一覧を保存する。比較ランナーと採点器は保存された一覧と診断ログを再照合するため、承認後に診断利用したページも正式比較から外れる。新規の診断ログには順位に現れなかった資料を含む全コーパスの出典を保存する。旧ログでは各段階に記録された出典を使う。保存先がリポジトリ外の診断は、レビュー・採点コマンドでは `--development-run`、比較ランナーではパスの配列を `G2_EVAL_DEVELOPMENT_RUNS` で指定する。URLや本文ハッシュが異なる同系統の資料は引き続き人手で確認する。
+
+**简体中文。** `freeze-heldout` 写入独立批准版本的模式和开发来源清单。运行器与评分器会依据清单及已存档诊断重新核对，因此批准后被用于诊断的页面也无法纳入正式比较。新诊断的清单覆盖完整语料，包括未进入排名的来源。旧日志提供各个已记录阶段的引用。如果诊断日志位于仓库之外，请在审核和评分命令中通过 `--development-run` 指定，并为运行器在 `G2_EVAL_DEVELOPMENT_RUNS` 写入路径数组。URL 或正文哈希不同的同源资料仍需人工确认。
+
 ## Runtime results / 計測結果 / 运行指标
 
 **English.** Results report retrieval and total p50/p95, the number of queries with model dispatch, and input/output tokens per 1,000 queries for each arm and group. The p95 uses nearest rank. Missing measurements, mismatched declared conditions, and retrieval or token budget overruns stop scoring. Token rates describe model usage. Monetary costs, indexing, and human operations require separate measurements.

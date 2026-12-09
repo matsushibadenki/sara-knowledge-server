@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { sql } from '../src/db/client.js';
 import { answerGuard, runAnswerFlow } from '../src/services/answer-flow.js';
 import { extractEditionProseAssertion, proseAssertionKeys } from '../src/services/edition-prose.js';
@@ -23,17 +24,24 @@ const schema = {
   properties: { value: { type: 'string' }, citation: { type: 'integer' } },
 };
 
-function validatePacket(packet, diagnostic) {
+function validatePacket(packet, diagnostic, bytes) {
   assert(packet.cases.length && new Set(packet.cases.map(({ id }) => id)).size === packet.cases.length);
   assert(packet.cases.every((row) => row.split === 'held-out' && languages.includes(row.language)));
   if (diagnostic) return;
-  assert.equal(packet.schema, 'sara.g2-manual-approved/1');
+  assert.equal(packet.schema, 'sara.g2-independent-approved/1');
   assert(packet.cases.every((row) => row.human_review?.decision === 'approve'));
   for (const language of languages) {
     const cases = packet.cases.filter((row) => row.language === language);
     assert(cases.length >= 100 && formalScenarios.every((scenario) => cases.some((row) => row.scenario === scenario)),
       `Insufficient approved cases or scenarios for ${language}`);
   }
+  const guard = fileURLToPath(new URL('../../../scripts/g2_source_isolation.py', import.meta.url));
+  const additionalRuns = JSON.parse(process.env.G2_EVAL_DEVELOPMENT_RUNS ?? '[]');
+  assert(Array.isArray(additionalRuns) && additionalRuns.every((path) => typeof path === 'string' && path.length),
+    'G2_EVAL_DEVELOPMENT_RUNS must be an array of diagnostic artifact paths');
+  const result = Bun.spawnSync(['python3', guard, '-', ...additionalRuns.flatMap((path) => ['--development-run', path])],
+    { stdin: bytes });
+  assert.equal(result.exitCode, 0, result.stderr.toString());
 }
 
 function questionTask(question) {
@@ -150,7 +158,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   assert(Number.isSafeInteger(trials) && trials >= 1 && trials <= 10);
   const bytes = await Bun.file(packetPath).bytes();
   const packet = JSON.parse(new TextDecoder().decode(bytes));
-  validatePacket(packet, diagnostic);
+  validatePacket(packet, diagnostic, bytes);
   const corpus = packet.cases.map(corpusFor);
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
   const contextPolicy = process.env.G2_EVAL_CONTEXT_POLICY ?? 'all-ranked';
@@ -183,7 +191,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const distractorPath = process.env.G2_EVAL_DISTRACTOR_PACKET;
   let distractors = [];
   if (distractorPath) {
-    assert(shared, 'Distractors require the shared corpus');
+    assert(shared && diagnostic, 'Supplemental distractors require a shared diagnostic');
     const extra = await Bun.file(distractorPath).json();
     validatePacket(extra, true);
     const intents = new Set(fixtures.map((item) => item.intent));
@@ -208,6 +216,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   };
   const rows = [{ packet_sha256: digest(bytes), diagnostic, trials, shared_corpus: shared,
     corpus_records: recordCount, context_policy: contextPolicy, edition_boundary_scope: scopeEditionBoundary,
+    ...(diagnostic ? { corpus_source_urls: [...new Set(batches.flatMap(({ groups }) =>
+      groups.flatMap(({ sources }) => sources.map(({ ref }) => ref.url))))].sort() } : {}),
     ...(scopeEditionSeries || packet.fixture_cases ? { edition_series_scope: scopeEditionSeries } : {}),
     ...(checkSelectedSeries ? { edition_overlap_guard: overlapPolicy === '1' } : {}),
     ...(procedurePolicy !== undefined ? {
@@ -215,6 +225,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     } : {}),
     ...(procedureGuard !== undefined ? { procedure_conflict_guard: procedureGuard === '1' } : {}),
     conditions: { sara: conditions, rag: conditions } }];
+  if (diagnostic) await Bun.write(outputPath, JSON.stringify(rows[0]) + '\n');
 
   let caseIndex = 0;
   for (const batch of batches) {

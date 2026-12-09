@@ -25,6 +25,9 @@ jobs:
       - name: Run unit and shared contract tests
         run: bun test
 
+      - name: Check G2 review and scoring contracts
+        run: python3 -m unittest discover -s scripts -p 'test_*g2*.py'
+
       - name: Build API, Worker, and pinned object store images
         run: docker compose build api worker minio
 
