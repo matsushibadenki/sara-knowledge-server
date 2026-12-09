@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
 import { db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
-import { chunkSearchText, encodeSearchText, ENCODER } from '../services/search-encoder.js';
+import { chunkSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
 
 const search = new Hono();
 const kind = z.enum(['record', 'relation']);
@@ -225,6 +225,7 @@ search.get('/hybrid',
     const distance = sql`c.embedding <=> ${queryVector}::vector`;
     const anchors = terms.length > 1 ? terms.filter((term) =>
       /^(?:[a-z][a-z0-9_.:-]{4,}|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]{3,})$/iu.test(term)) : [];
+    const fragments = asOf ? [] : queryFragmentPairs(terms);
     const data = await db.transaction(async (tx) => {
       await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
         SELECT set_config('statement_timeout', '3s', true),
@@ -255,9 +256,14 @@ search.get('/hybrid',
       const vectorChunks = sql`
         FROM dataset.record_search_chunks c
         WHERE ${vectorRoom} AND c.encoder=${ENCODER} AND ${newVersion}`;
-      const anchorCandidates = sql.join(anchors.map((term) => literalMatches(recordDocument, [term])), sql` OR `);
+      const textCandidates = sql.join([...anchors.map((term) => [term]), ...fragments.map(({ parts }) => parts)]
+        .map((words) => literalMatches(recordDocument, words)), sql` OR `);
       const anchorMatches = sql.join(anchors.map((term) =>
         sql`strpos(lower(normalize(content, NFKC)), lower(${term})) > 0`), sql` OR `);
+      const fragmentMatches = sql.join(fragments.map(({ parts, cutoff }) => sql`(
+        1 - distance >= ${cutoff} AND
+        ${sql.join(parts.map((part) => sql`strpos(lower(normalize(content, NFKC)), ${part}) > 0`), sql` AND `)}
+      )`), sql` OR `);
       const vectorScores = asOf ? sql`
         SELECT c.record_version_id, max(1 - (${distance})) AS similarity
         ${vectorChunks}
@@ -281,13 +287,13 @@ search.get('/hybrid',
           SELECT c.record_version_id, c.content, ${distance} AS distance
           FROM sample_chunks c
           WHERE (SELECT count(*) FROM sample_chunks) <= 128 AND ${newVersion} AND ${eligibleChunk}
-          ${anchors.length ? sql`
+          ${anchors.length || fragments.length ? sql`
             UNION ALL
             SELECT c.record_version_id, c.content, ${distance} AS distance
             FROM (
               SELECT v.id ${eligibleVector}
               AND ${vectorRoom} AND (SELECT count(*) FROM sample_chunks) > 128
-              AND (${anchorCandidates})
+              AND (${textCandidates})
               AND NOT EXISTS (SELECT 1 FROM lexical_hits h WHERE h.version_id=v.id)
               AND NOT EXISTS (SELECT 1 FROM typo_hits h WHERE h.version_id=v.id)
               LIMIT 128
@@ -297,7 +303,8 @@ search.get('/hybrid',
         )
         SELECT record_version_id, max(1 - distance) AS similarity
         FROM scored
-        WHERE 1 - distance >= 0.5
+        WHERE ${fragments.length ? sql`(${fragmentMatches})`
+          : sql`1 - distance >= 0.5`}
         ${anchors.length ? sql`OR (1 - distance >= 0.3 AND (${anchorMatches}))` : sql``}
         GROUP BY record_version_id
       `;

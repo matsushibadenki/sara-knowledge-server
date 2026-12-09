@@ -47,6 +47,17 @@ class HeldoutReadinessTest(unittest.TestCase):
         case["forbidden_sources"] = [{"url": "https://example.org/pilot#older-edition"}]
         self.assertIn(case["id"], self.check()["overlap_case_ids"])
 
+    def test_g3_manual_development_source_is_excluded_from_review_and_freeze(self):
+        case = self.cases[0]
+        url = "https://developer.mozilla.org/ja/docs/Web/API/AbortController/abort"
+        case["expected_sources"] = [{"url": url + "#構文"}]
+        result = review.heldout_readiness(self.packet, self.approvals, used_sources=review.diagnostic_sources())
+        self.assertIn(case["id"], result["overlap_case_ids"])
+        self.assertFalse(result["ready"])
+        packet = {**self.packet, "development_source_inventory": [["url", "https://example.org/pilot"]]}
+        with self.assertRaisesRegex(ValueError, "overlaps a development source"):
+            validate_frozen_sources(packet)
+
     def test_cli_export_contains_only_confirmed_heldout_cases_and_their_sources(self):
         for case in self.cases:
             case.update(question=f"What does the manual say for {case['id']}?", candidate_answer="Fixture only")

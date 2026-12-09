@@ -4,6 +4,45 @@ export const ENCODER = 'char-ngram-hash/1';
 export const DIMENSIONS = 256;
 export const MAX_RECORD_CHARS = 32_768;
 
+const cjkTerm = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{4,}$/u;
+
+export function queryFragmentPairs(terms) {
+  // Require corroboration from separate words when the query has more than one.
+  // Skip identifiers with digits or separators, which have their own matching rules.
+  const words = [...new Set(terms.map((term) => term.toLowerCase()).filter((term) =>
+    /^[a-z]{4,}$/u.test(term) || cjkTerm.test(term)))].slice(0, 3);
+  const groups = words.map((word) => {
+    const points = Array.from(word);
+    const cjk = cjkTerm.test(word);
+    const width = !cjk && points.length >= 8 ? 4 : 3;
+    const offsets = points.length >= 3 * width ? [0, width, points.length - width] : [0, points.length - width];
+    return {
+      parts: offsets.map((offset) => points.slice(offset, offset + width).join('')),
+      shortCjk: cjk && points.length <= 6,
+    };
+  });
+  if (terms.length === 1 && words[0] && Array.from(words[0]).length >= 6) {
+    const { parts } = groups[0];
+    return parts.flatMap((first, index) => parts.slice(index + 1)
+      .filter((second) => first !== second).map((second) => ({ parts: [first, second], cutoff: 0.25 })));
+  }
+  const pairs = new Map();
+  for (const [index, group] of groups.entries()) {
+    for (const other of groups.slice(index + 1)) {
+      for (const first of group.parts) {
+        for (const second of other.parts) {
+          if (first === second) continue;
+          const parts = [first, second].sort();
+          const key = parts.join(' ');
+          const cutoff = group.shortCjk && other.shortCjk ? 0.15 : 0.25;
+          pairs.set(key, { parts, cutoff: Math.min(cutoff, pairs.get(key)?.cutoff ?? cutoff) });
+        }
+      }
+    }
+  }
+  return [...pairs.values()];
+}
+
 export function encodeSearchText(text) {
   const points = Array.from(text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' '));
   const vector = Array(DIMENSIONS).fill(0);

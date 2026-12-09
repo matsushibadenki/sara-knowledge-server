@@ -38,11 +38,20 @@ def case_source_identities(case, sources):
 
 
 def diagnostic_sources(additional_runs=()):
-    """Include archived diagnostics and explicitly supplied local runs."""
+    """Include archived diagnostics, development fixtures and supplied local runs."""
     archives = {path.resolve() for path in (ROOT / "docs").glob("g2-*.jsonl*")
                 if path.name.endswith((".jsonl", ".jsonl.gz"))}
     required = {path.resolve() for path in additional_runs}
     identities = set()
+    for path in sorted((ROOT / "apps/api/tests/support").glob("*-development-sources.json")):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        sources = manifest.get("sources")
+        if (manifest.get("schema") != "sara.development-sources/1" or not isinstance(sources, list)
+                or not sources or any(not isinstance(source, dict) or not isinstance(source.get("url"), str)
+                                      or not source["url"].startswith("https://") for source in sources)):
+            raise ValueError(f"Invalid development source manifest: {path}")
+        for source in sources:
+            identities.update(source_identities(source))
     for path in sorted(archives | required):
         diagnostic = found = False
         opener = gzip.open if path.suffix == ".gz" else open

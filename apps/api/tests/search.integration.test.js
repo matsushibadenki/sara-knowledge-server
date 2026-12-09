@@ -159,6 +159,29 @@ integrationTest('hybrid ranking fills literal results first and then scores each
   });
 }, 30_000);
 
+integrationTest('unscoped vector scores need independent text fragments for noisy queries', async () => {
+  await withWorkspaceFixture(async ({ request, headers }) => {
+    const query = 'observign svgElemant';
+    const vector = JSON.stringify(encodeSearchText(query));
+    async function add(text) {
+      const reply = await request('/api/v1/records', { method: 'POST', headers,
+        body: JSON.stringify({ record_type: 'plain_text', title: text, content: { text } }) });
+      expect(reply.response.status).toBe(201);
+      const record = reply.body.data;
+      // Force both chunks to have the same cosine score so this exercises the text check.
+      await db.execute(sql`INSERT INTO dataset.record_search_chunks
+        (record_version_id, encoder, ordinal, content, embedding)
+        VALUES (${record.current_version.id}, ${ENCODER}, 0, ${text}, ${vector}::vector)`);
+      return record.id;
+    }
+    const matching = await add('Starts observing an SVGElement.');
+    await add('Starts observing pressure changes.');
+    const reply = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q: query, mode: 'candidate' }), { headers });
+    expect(reply.response.status).toBe(200);
+    expect(reply.body.data.map(({ id, lexical_match }) => [id, lexical_match])).toEqual([[matching, false]]);
+  });
+}, 30_000);
+
 integrationTest('hybrid typo and vector matches respect approval and current source revisions', async () => {
   await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
     const reviewer = await roleHeaders('reviewer');

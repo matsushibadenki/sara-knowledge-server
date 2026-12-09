@@ -87,3 +87,11 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
   docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
   docs/g2-independent-review-ja-conflict.csv > ja-next.csv
 ```
+
+## G3 development sources / G3開発で使った出典 / G3 开发使用的来源
+
+**English.** Independent review, freeze and scoring include source manifests from G3 development tests. The nine MDN pages used for unscoped search are now excluded even when a candidate links to another section of the same page. The current Python packet retains 108 eligible cases per language and 8 eligible human approvals in Japanese.
+
+**日本語。** 独立評価のレビュー割り当て・確定・採点では、G3の開発試験に使った出典一覧も照合する。範囲指定なし検索で使ったMDNの9ページは、同じページの別の節を参照する場合も対象外になる。現行のPython候補は各言語108問、日本語の有効な人手承認は8件。
+
+**简体中文。** 独立评估的分配审核、定稿与评分会核对 G3 开发测试使用的来源清单。无范围检索测试使用的九个 MDN 页面现已排除，链接到同页其他章节也会被识别。现有 Python 候选仍为每语种 108 道，已记录的日语合格人工批准为 8 道。

@@ -170,3 +170,43 @@ RUN_G3_UNSCOPED_VECTOR_LOAD=1 bun test apps/api/tests/g3-unscoped-vector-load.in
 ```
 
 [pgvector index ordering and scan limits](https://github.com/pgvector/pgvector/tree/v0.8.7#hnsw)
+
+## Manual search with no intact terms / 完全一致語のない実文書検索 / 无完整词项的实文档搜索
+
+2026-12-09 · 100,000 Records · 20 concurrent clients
+
+| Metric / 指標 / 指标 | Before / 変更前 / 修改前 | After 1 / 変更後1回目 / 修改后第1轮 | After 2 / 変更後2回目 / 修改后第2轮 |
+| --- | ---: | ---: | ---: |
+| Top-ten hits with no intact term / 完全一致語なしの上位10件命中 / 无完整词项的前十命中 | 0/72 | 72/72 | 72/72 |
+| No-answer queries with hits / 正解なしの誤ヒット / 无答案误命中 | 16/48 | 0/48 | 0/48 |
+| Steady search p95 / 平常時検索p95 / 稳态检索 p95 | 47.2 ms | 61.1 ms | 82.6 ms |
+| Search p95 during correction / 訂正中の検索p95 / 更正期间检索 p95 | 32.1 ms | 49.4 ms | 112.0 ms |
+| Positive discovery hits during correction / 訂正中の正解あり照会の命中 / 更正期间的有答案命中 | 0/115 | 46/64 | 55/75 |
+| Obsolete versions in guarded probes / 訂正後の旧版返却 / 提交更正后返回旧版 | 0/324 | 0/188 | 0/219 |
+| Indexed replacements retrieved / 新版の検索確認 / 检索到的新版本 | 2/3 | 3/3 | 3/3 |
+| Index request to visibility / 索引登録から検索可能まで / 建索引请求至可检索 | 28.9–57.6 ms | 54.1–87.5 ms | 86.3–162.9 ms |
+| Correction commit to visibility / 訂正コミットから新版取得まで / 提交更正至新版可检索 | 192.9–215.8 ms | 298.5–341.3 ms | 470.2–649.1 ms |
+
+**English.** Current search adds candidates that contain two exact fragments of a noisy query. For multiple words, the fragments must come from different words. For one sufficiently long word, they must come from different, nonoverlapping parts. The trigram index finds possible Record versions, and exact cosine scoring checks the same pair again within a chunk. With such fragment pairs available, a hash-vector score alone cannot qualify a result. The full-word path remains available. Fragment pairs usually require cosine ≥ 0.25. Two three-character fragments from separate Han or kana terms of at most six characters qualify at ≥ 0.15. The historical path retains exact retrieval.
+
+**日本語。** 通常検索で入力に完全一致しない語がある場合、検索語から切り出した2つの断片が一致する版を候補に加える。複数語なら異なる語から、十分に長い1語なら互いに重ならない位置から取る。トライグラム索引で候補を絞り、同じチャンク内で2断片の一致を再確認して厳密コサインで採点する。断片を抽出できる照会は、ハッシュベクトルの値だけでは採用しない。完全一致語を使う既存の経路も利用できる。断片経路の類似度は原則0.25以上で、漢字・かなが6文字以内の別々の2語から3文字ずつ一致する場合は0.15以上。適用日を指定した検索は厳密比較を維持する。
+
+**简体中文。** 当前搜索将同时匹配两个精确字符片段的版本加入候选。多词查询中的两个片段必须来自不同词项；单个足够长的词项则要求片段在该词项中互不重叠。先用三元组索引筛选候选，再在同一个分块中验证两个片段并计算精确余弦分数。查询可生成片段对时，仅凭哈希向量分数无法入选。完整词项匹配路径仍可用。片段匹配通常要求余弦值至少 0.25；来自两个各不超过六字的汉字或假名词项、各匹配三个字时，阈值为 0.15。指定生效日的查询继续使用精确检索。
+
+**English.** The benchmark uses nine short MDN reference excerpts for three browser operations across English, Japanese and Simplified Chinese. The other 99,991 Records are synthetic distractors generated from 768 templates. Each of nine positive and six no-answer variants is used eight times in the steady phase. No complete term of any positive query occurs in the corpus. A hit means the expected operation appears in the top ten. A false hit means a no-answer query returns any result. The same 20 readers remain active while three Sources are corrected, repinned, approved and indexed via the API. Correction probes start after the Source update has committed and verify that the old chunks still exist. Index-to-visible time runs from the explicit index request to the first successful retrieval of the new version.
+
+**日本語。** 英語・日本語・簡体字中国語のMDN公式リファレンスから、3つのブラウザー操作について計9箇所を抜粋した。残る99,991件は768種類のテンプレートから生成した合成の妨害文書。平常時は正解あり9種類・正解なし6種類を各8回照会した。正解あり照会の完全な語は一つもコーパスに現れない。期待する操作が上位10件にあれば命中、正解なしの照会に何か返れば誤ヒットと数えた。20並行の照会を続けながら、3つのSourceを訂正し、Recordの出典を固定し直して承認した後、APIで索引を登録した。訂正のコミット後に旧チャンクの残存と旧版の除外を確認した。索引追従時間は、明示的な索引登録リクエストから新版を検索できるまで。
+
+**简体中文。** 从英语、日语和简体中文的 MDN 参考手册中，抽取三种浏览器操作的九段真实摘录。其余 99,991 条为根据 768 个模板生成的合成干扰记录。在稳态阶段，九种有答案查询和六种无答案查询各执行八次。任何有答案查询的完整词项均未出现在语料中。预期操作出现在前十即记为命中，无答案查询返回任何结果即记为误命中。20 个并发读者持续查询，同时通过 API 更正三个来源、重新绑定来源、批准并建立索引。来源更新提交后，验证旧分块仍存在且旧版已被排除。索引可见延迟从显式索引请求发出算至新版首次被检索到。
+
+**English.** Each improved run hit 24/24 per language. The baseline failed to retrieve the Chinese replacement within ten probes, so its visibility ranges cover two observed replacements. The correction workload has a variable request count and includes the window in which a corrected operation can have no eligible replacement. All search requests succeeded. The p95 rose with the extra matching work. These results measure a small set of manual excerpts with repeated workload and three corrections per run. Independent relevance evaluation and a longer operational workload remain open.
+
+**日本語。** 改善後は両試行とも各言語24/24で命中した。変更前は簡体字中国語の新版を10回の照会で取得できず、追従時間の範囲は観測できた2件分。訂正中の照会数は訂正の所要時間に応じて変わり、有効な新版がまだない期間を含む。検索リクエストは全件成功し、照合を追加した結果、p95は上昇した。少数の実文書抜粋を反復し、各試行で3件を訂正した結果であり、独立した関連性評価と長時間の運用負荷試験は残る。
+
+**简体中文。** 改进后的两轮测试中，每种语言均命中 24/24。修改前，简体中文新版在十次探测中未被检索到，因此修改前的延迟范围仅涵盖已观测的两个新版。更正期间的请求数随更正用时而变化，包含尚无合格新版的时间段。所有检索请求均成功。新增匹配计算后，p95 有所上升。本结果基于少量真实摘录的重复查询，每轮三次更正，独立相关性评估及更长的运行负载测试仍待完成。
+
+The short reference extracts are by Mozilla Contributors, used under CC BY-SA 2.5 with inline formatting removed and some material omitted. / 参考文書の抜粋はMozilla Contributorsによるもので、書式と一部の記述を省略し、CC BY-SA 2.5に基づき利用する。 / 参考摘录由 Mozilla Contributors 编写，移除了行内格式及部分文字，按 CC BY-SA 2.5 使用。 [Sources / 出典 / 来源](../apps/api/tests/support/g3-manual-vector-development-sources.json) · [MDN attribution and license](https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Attrib_copyright_license)
+
+```sh
+RUN_G3_MANUAL_VECTOR_LOAD=1 bun test apps/api/tests/g3-manual-vector-overlap.integration.test.js
+```

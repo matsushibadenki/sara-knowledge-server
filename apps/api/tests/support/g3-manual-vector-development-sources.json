@@ -1,0 +1,71 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "Mozilla Contributors",
+  "license": "https://creativecommons.org/licenses/by-sa/2.5/",
+  "changes": "Shortened extracts with inline markup removed. The Japanese abort excerpt omits some covered operations.",
+  "sources": [
+    {
+      "language": "en-US",
+      "operation": "AbortController.abort",
+      "title": "AbortController: abort()",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/AbortController/abort",
+      "excerpt": "aborts an asynchronous operation before it has completed"
+    },
+    {
+      "language": "en-US",
+      "operation": "URLSearchParams.getAll",
+      "title": "URLSearchParams: getAll()",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams/getAll",
+      "excerpt": "returns all the values associated with a given search parameter as an array"
+    },
+    {
+      "language": "en-US",
+      "operation": "ResizeObserver.observe",
+      "title": "ResizeObserver: observe()",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver/observe",
+      "excerpt": "starts observing the specified Element or SVGElement"
+    },
+    {
+      "language": "ja",
+      "operation": "AbortController.abort",
+      "title": "AbortController: abort()",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/AbortController/abort",
+      "excerpt": "非同期操作を完了前に中止します。フェッチリクエストを中止することができます。"
+    },
+    {
+      "language": "ja",
+      "operation": "URLSearchParams.getAll",
+      "title": "URLSearchParams: getAll()",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/URLSearchParams/getAll",
+      "excerpt": "指定された検索パラメーターに関連付けられたすべての値を配列として返します。"
+    },
+    {
+      "language": "ja",
+      "operation": "ResizeObserver.observe",
+      "title": "ResizeObserver: observe()",
+      "url": "https://developer.mozilla.org/ja/docs/Web/API/ResizeObserver/observe",
+      "excerpt": "指定された Element または SVGElement の監視を開始します。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "AbortController.abort",
+      "title": "AbortController: abort()",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/AbortController/abort",
+      "excerpt": "在一个异步操作完成之前中止它。它能够中止 fetch 请求、各种响应主体或者流的消耗。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "URLSearchParams.getAll",
+      "title": "URLSearchParams: getAll()",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/URLSearchParams/getAll",
+      "excerpt": "以数组的形式返回与指定查询参数对应的所有值。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "ResizeObserver.observe",
+      "title": "ResizeObserver: observe()",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Web/API/ResizeObserver/observe",
+      "excerpt": "用于监听指定的 Element 或 SVGElement。"
+    }
+  ]
+}
