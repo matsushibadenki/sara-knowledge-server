@@ -48,7 +48,7 @@ def row_for(case, packet):
     }
 
 
-def heldout_readiness(packet, approvals, completed=(), used_sources=()):
+def heldout_readiness(packet, approvals, completed=(), used_sources=(), replacements=None):
     sources = packet["sources"]
     development = packet.get("development_source_families")
     declared = (isinstance(development, list) and bool(development)
@@ -77,7 +77,8 @@ def heldout_readiness(packet, approvals, completed=(), used_sources=()):
                 other_questions.add(key)
             if intent := case.get("intent"):
                 other_intents.add(intent)
-    heldout = [case for case in packet["cases"] if case["split"] == HELDOUT]
+    retired = replacements or {}
+    heldout = [case for case in packet["cases"] if case["split"] == HELDOUT and case["id"] not in retired]
     overlaps = [case["id"] for case in heldout if identities(case) & excluded]
     missing_sources = [case["id"] for case in heldout
                        if not source_identities(sources.get(case["source_family"], {}))]
@@ -118,6 +119,7 @@ def heldout_readiness(packet, approvals, completed=(), used_sources=()):
     return {
         "ready": ready, "candidate_count": len(heldout), "development_sources_declared": declared,
         "eligible_candidate_count": len(eligible),
+        "replaced_case_ids": retired,
         "overlap_case_ids": overlaps, "missing_source_case_ids": missing_sources,
         "duplicate_question_or_intent_case_ids": duplicate_cases, "by_language": coverage,
         "development_source_inventory": sorted(identity for identity in excluded if identity[0] != "family"),
@@ -141,6 +143,41 @@ def combine_candidates(packet, supplements):
         cases.extend(item["cases"])
         development.update(item.get("development_source_families", []))
     return {**packet, "sources": sources, "cases": cases, "development_source_families": sorted(development)}
+
+
+def reviewed_replacements(packet, rows, decisions):
+    """Keep review rows immutable and retire a returned case after a valid replacement."""
+    earlier = {}
+    replacements = {}
+    identity_fields = ("language", "split", "scenario", "intent", "source_family")
+    bookkeeping_fields = {"id", "revises", "human_review"}
+    for case in packet["cases"]:
+        key = case["id"]
+        if "revises" in case:
+            link = case["revises"]
+            if (not isinstance(link, dict) or set(link) != {"id", "fingerprint"}
+                    or not isinstance(link["id"], str)):
+                raise ValueError(f"Invalid revision link: {key}")
+            previous_id = link["id"]
+            previous = earlier.get(previous_id)
+            if previous is None or link["fingerprint"] != rows[previous_id]["fingerprint"]:
+                raise ValueError(f"Revision must point to an earlier candidate and its fingerprint: {key}")
+            if previous_id in replacements:
+                raise ValueError(f"Multiple replacements for {previous_id}")
+            if decisions.get(previous_id) != "revise":
+                raise ValueError(f"Include the completed revise submission for {previous_id} before reviewing {key}")
+            if (case["split"] != HELDOUT or not case.get("intent")
+                    or any(case.get(field) != previous.get(field) for field in identity_fields)):
+                raise ValueError(f"Revision changed its held-out case identity: {key}")
+            sources = packet["sources"]
+            if case_source_identities(case, sources) != case_source_identities(previous, sources):
+                raise ValueError(f"Revision changed its source inventory: {key}")
+            if ({k: v for k, v in previous.items() if k not in bookkeeping_fields}
+                    == {k: v for k, v in case.items() if k not in bookkeeping_fields}):
+                raise ValueError(f"Revision has no changes to review: {key}")
+            replacements[previous_id] = key
+        earlier[key] = case
+    return replacements
 
 
 def main():
@@ -175,7 +212,7 @@ def main():
     if len(rows) != len(packet["cases"]):
         raise ValueError("Duplicate case IDs in packet")
     seen = set()
-    completed = set()
+    completed = {}
     counts = collections.Counter()
     approvals = {}
     work = collections.defaultdict(list)
@@ -196,7 +233,6 @@ def main():
                     continue
                 if key in completed:
                     raise ValueError(f"Multiple completed decisions for {key}")
-                completed.add(key)
                 if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
                     raise ValueError(f"Invalid or incomplete decision: {key}")
                 if date.fromisoformat(entry["reviewed_on"]) > date.today():
@@ -206,6 +242,7 @@ def main():
                     raise ValueError(f"Missing active review time: {key}")
                 if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
                     raise ValueError(f"Review time must be a positive integer in seconds: {key}")
+                completed[key] = entry["decision"]
                 group = (entry["split"], entry["language"], entry["scenario"], entry["decision"])
                 counts[group] += 1
                 timing = {TIME: int(seconds)} if seconds else {}
@@ -213,10 +250,12 @@ def main():
                     work[group].append(int(seconds))
                 if entry["decision"] == "approve":
                     approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
+    replacements = reviewed_replacements(packet, rows, completed)
     readiness = None
     excluded_rows = set()
     if mode in {"check", "freeze-heldout"} or options.eligible_only:
-        readiness = heldout_readiness(packet, approvals, completed, diagnostic_sources(options.development_run))
+        readiness = heldout_readiness(packet, approvals, completed,
+                                      diagnostic_sources(options.development_run), replacements)
         excluded_rows.update(readiness["overlap_case_ids"])
         excluded_rows.update(readiness["missing_source_case_ids"])
         excluded_rows.update(readiness["duplicate_question_or_intent_case_ids"])

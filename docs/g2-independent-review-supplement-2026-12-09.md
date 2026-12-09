@@ -44,3 +44,31 @@ To regenerate the supplemental packet, provide the eight captured HTML files nam
 python3 scripts/build-g2-independent-review-packet.py "$capture_directory" \
   --facts scripts/g2-independent-supplement-facts.txt --against "$base" > supplement.json
 ```
+
+## Resubmit a returned question / 差し戻した設問の再提出 / 退回题目重新提交
+
+**English.** Keep the original candidate and its completed `revise` review CSV. Copy the full case into a supplemental packet with schema `sara.g2-manual-review-candidates/1`. Give the new case a unique ID, edit the question or its supporting details, and add the `revises` object below using the ID and fingerprint from the submitted review row. Use `"sources": {}` in the revision packet when reusing sources from the original and preceding packets. The revision keeps the language, split, intent, scenario and source inventory. Each returned case has one successor.
+
+**日本語。** 元の候補と `revise` を記録した提出済みCSVを残す。修正対象の設問全体を `sara.g2-manual-review-candidates/1` 形式の補充パケットにコピーし、新しいIDを付けて設問や根拠の記載を修正する。提出済みの行から元IDと指紋を取り、下記の `revises` に入れる。既存パケットの出典を使うときは修正版パケットに `"sources": {}` を指定する。修正版は言語、split、評価意図、シナリオ、出典一覧を引き継ぐ。差し戻し1件につき後継は1件。
+
+**简体中文。** 保留原候选及记录了 `revise` 的已提交 CSV。将完整题目复制到使用 `sara.g2-manual-review-candidates/1` 格式的补充包，分配新 ID 并修正题面或证据描述。从已提交的审核行取原 ID 和指纹，填入下方的 `revises`。若沿用已有来源，可在修订包中设置 `"sources": {}`。修订保留语言、分组、评估意图、场景及来源清单。每次退回只能关联一个后续版本。
+
+```json
+{
+  "revises": {
+    "id": "ORIGINAL_CASE_ID",
+    "fingerprint": "FINGERPRINT_FROM_SUBMITTED_REVIEW"
+  }
+}
+```
+
+```sh
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+  --supplement revisions.json --eligible-only returned.csv > pending.csv
+```
+
+**English.** Include all submissions, including those for earlier revisions, when checking, resuming or freezing. Pass revision packets after their predecessors. `check` reports the original and new IDs under `heldout_readiness.replaced_case_ids` and includes the time spent on both rounds. Only the approved current version can count toward the formal gate. A synthetic 300-case test confirmed that a returned case blocks freezing until its revision is independently approved, and that the original review time stays in the audit.
+
+**日本語。** 集計・再開・確定には前の版を含む受領済みの提出票をすべて渡す。修正版パケットは元のパケットより後に指定する。`check` は `heldout_readiness.replaced_case_ids` に元IDと新IDを出力し、両方のレビュー時間を集計する。正式評価に算入できるのは承認された現行版。合成300問の試験で、差し戻し後は修正版の個別承認まで確定できず、元の作業時間が監査記録に残ることを確認した。
+
+**简体中文。** 汇总、续审和定稿时须传入所有已收到的审核表，包括之前版本。修订包应在其前序包之后传入。`check` 在 `heldout_readiness.replaced_case_ids` 中输出原 ID 与新 ID，并汇总两轮审核工时。只有获批的当前版本可计入正式评估。300 道合成题的测试确认，退回后须单独批准修订版才能定稿，原审核工时仍保留在审计记录中。

@@ -173,6 +173,95 @@ class HeldoutReadinessTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting source metadata"):
             review.combine_candidates(base, [supplement])
 
+    def test_resubmit_a_returned_case_and_freeze_only_the_approved_revision(self):
+        for case in self.cases:
+            case.update(question=f"Original question {case['id']}", candidate_answer="Fixture only",
+                        intent=case["id"])
+        original = self.cases[0]
+        original_row = review.row_for(original, self.packet)
+        corrected = dict(original, id="en-0-revision-2", question="Corrected question",
+                         revises={"id": original["id"], "fingerprint": original_row["fingerprint"]})
+        schema = "sara.g2-manual-review-candidates/1"
+        self.packet["schema"] = schema
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp, "base.json")
+            supplement = Path(tmp, "supplement.json")
+            base.write_text(json.dumps(self.packet), encoding="utf-8")
+            supplement.write_text(json.dumps({"schema": schema, "cases": [corrected], "sources": {}}),
+                                  encoding="utf-8")
+            command = [sys.executable, str(review.__file__)]
+
+            def decision(row, value="approve"):
+                return dict(row, reviewer="Fixture reviewer", reviewed_on="2020-01-01",
+                            decision=value, rationale="Fixture reason", active_seconds="30")
+
+            def submission(filename, fields, rows):
+                path = Path(tmp, filename)
+                with path.open("w", newline="", encoding="utf-8") as stream:
+                    writer = csv.DictWriter(stream, fields)
+                    writer.writeheader()
+                    writer.writerows(rows)
+                return str(path)
+
+            queue = subprocess.check_output([*command, "heldout-queue", str(base)], text=True)
+            initial = csv.DictReader(queue.splitlines())
+            returned = submission("initial.csv", initial.fieldnames, [
+                decision(row, "revise" if row["id"] == original["id"] else "approve") for row in initial])
+            inputs = [str(base), "--supplement", str(supplement), returned]
+            state = json.loads(subprocess.check_output([*command, "check", *inputs], text=True))
+            readiness = state["heldout_readiness"]
+            self.assertFalse(readiness["ready"])
+            self.assertEqual(readiness["candidate_count"], 300)
+            self.assertEqual(readiness["replaced_case_ids"], {original["id"]: corrected["id"]})
+            self.assertEqual(readiness["by_language"]["en"]["undecided"], 1)
+            self.assertEqual(readiness["duplicate_question_or_intent_case_ids"], [])
+            self.assertEqual(state["total_active_seconds"], 9000)
+            blocked = subprocess.run([*command, "freeze-heldout", *inputs], capture_output=True, text=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertEqual(blocked.stdout, "")
+            self.assertIn("G2 held-out set is not ready", blocked.stderr)
+
+            queue = subprocess.check_output([*command, "heldout-pending", *inputs, "--eligible-only"], text=True)
+            pending = csv.DictReader(queue.splitlines())
+            row, = list(pending)
+            self.assertEqual(row["id"], corrected["id"])
+            self.assertNotEqual(row["fingerprint"], original_row["fingerprint"])
+            approved = submission("approved.csv", pending.fieldnames, [decision(row)])
+            result = json.loads(subprocess.check_output([*command, "freeze-heldout", *inputs, approved], text=True))
+            validate_frozen_sources(result)
+            cases = {case["id"]: case for case in result["cases"]}
+            self.assertEqual(len(cases), 300)
+            self.assertNotIn(original["id"], cases)
+            self.assertEqual(cases[corrected["id"]]["human_review"]["fingerprint"], row["fingerprint"])
+            state = json.loads(subprocess.check_output([*command, "check", *inputs, approved], text=True))
+            self.assertEqual(state["declared_reviews"], 301)
+            self.assertEqual(state["total_active_seconds"], 9030)
+
+    def test_replacements_require_returned_review_unchanged_identity_and_single_successor(self):
+        root = self.cases[0]
+        root.update(question="Original wording", intent="manual-0", candidate_answer="Fixture only")
+        case = dict(root, id="new", question="Corrected wording",
+                    revises={"id": root["id"], "fingerprint": review.row_for(root, self.packet)["fingerprint"]})
+
+        def validate(cases, decision):
+            packet = {**self.packet, "cases": cases}
+            rows = {item["id"]: review.row_for(item, packet) for item in cases}
+            return review.reviewed_replacements(packet, rows, {root["id"]: decision})
+
+        for decision in (None, "approve", "reject"):
+            with self.subTest(decision=decision), self.assertRaisesRegex(ValueError, "completed revise submission"):
+                validate([root, case], decision)
+        with self.assertRaisesRegex(ValueError, "earlier candidate and its fingerprint"):
+            validate([root, dict(case, revises={**case["revises"], "fingerprint": "stale"})], "revise")
+        with self.assertRaisesRegex(ValueError, "changed its held-out case identity"):
+            validate([root, dict(case, language="ja")], "revise")
+        with self.assertRaisesRegex(ValueError, "changed its source inventory"):
+            validate([root, dict(case, expected_sources=[{"url": "https://example.org/other"}])], "revise")
+        with self.assertRaisesRegex(ValueError, "no changes to review"):
+            validate([root, dict(case, question=root["question"])], "revise")
+        with self.assertRaisesRegex(ValueError, "Multiple replacements"):
+            validate([root, case, dict(case, id="fork")], "revise")
+
 
 if __name__ == "__main__":
     unittest.main()

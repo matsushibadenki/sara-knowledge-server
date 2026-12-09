@@ -110,6 +110,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Recheck diagnostic source exposure during review, freeze, execution and scoring. Excluded 216 of 324 cases from formal evaluation and retained the original approval records. [Audit and review workflow](g2-independent-review-2026-12-05.md#source-isolation-after-diagnostic-runs--診断実行後の出典分離--诊断运行后的来源隔离)
 - 🟢 [Done] Added 72 candidates per language from eight official pages unused in diagnostics, restoring 108 eligible candidates per language. Existing submissions carry over. [Trilingual verification](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] The retrieval CLI accepts a known procedure or edition series and effective date. It verifies the answer decision, returns both sources on conflict, and holds when evidence is missing or incomplete. [Trilingual details](retrieval-clients.md)
+- 🟢 [Done] Returned G2 evaluation candidates can be revised and resubmitted. The prior decision and work time are retained, and only an approved current version counts toward formal evaluation. [Trilingual workflow and verification](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] Obtain at least 100 human approvals per language from the 108 eligible candidates. Compare on the independent set and measure production-like costs and hands-on work time.
 - ⭕️ [Pending] Independent human evaluation and operational labor measurement remain pending for the G2 decision. Automated measurements have yet to establish a SARA advantage.
 
