@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 4, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 9, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -140,7 +140,8 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Added adjacent-term recovery, intersections for saturated cues and local corroboration for Japanese and Simplified Chinese. Verified the five missed Git questions and retested fresh MDN pages and corrections at 100K Records with 20 readers. [Trilingual measurements](g3-cjk-context-2026-12-09.md)
 - 🟢 [Done] Reused CJK candidate ID lists and checked for literal cues before proximity scoring. At 100K Records and 20 readers during corrections, search p95 fell from 76.4 to 71.3 ms and index catch-up p95 from 108.0 to 92.5 ms. Git and MDN held 48/48 per language, with zero false hits and obsolete returns. [Trilingual measurements](g3-cjk-performance-2026-12-09.md)
 - 🟢 [Done] Ranked CJK results using nearby terms and cosine from the same chunk. Pro Git top-one hits improved from 136/144 to 144/144. Measured fresh multi-chunk manuals and sustained corrections at 100K Records with 20 readers. Zero obsolete versions returned. [Trilingual measurements](g3-context-ranking-2026-12-09.md)
-- 🟠 [Next] Improve chunking and candidate recall so answer-bearing passages survive in long documents with shared text. Remeasure search p95 and index catch-up under sustained corrections with fixed resource allocation and verify headroom against the 500 ms G3 search target.
+- 🟢 [Done] Added deduplicated paragraph indexing for long prose and retrieved English candidates by topical term. At 100K Records and 20 readers, observer first hits rose from 112/144 to 144/144. Git and MDN also hit 144/144 each, with zero false hits across the three. Retested obsolete-revision exclusion during corrections with fixed resources. [Trilingual measurements](g3-long-passages-2026-12-09.md)
+- 🟠 [Next] Repeat storage, search p95 and index catch-up measurements on a previously unused corpus dominated by long documents.
 - 🔴 [Later] Database least privilege, audit coverage and retention, restore drills, migration rollback, and operational metrics.
 - 🔴 [Later] Verify XServer VPS Cloud extensions, connectivity, and backup capabilities. Implement the HTTPS boundary between App VPS + Managed PostgreSQL + NFS and standard VPS Workers.
 - 🔴 [Later] Select an object storage approach. NFS, backups, and S3 APIs have separate roles.

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { requireAuth, requireRoles, requireScopes } from '../auth/middleware.js';
 import { databasePoolMax, db, unwrapDatabaseError } from '../db/client.js';
 import { recordSearchChunks, recordVersions, records } from '../db/schema/index.js';
-import { chunkSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
+import { chunkRecordSearchText, encodeSearchText, ENCODER, queryFragmentPairs } from '../services/search-encoder.js';
 import { cjkBigrams, cjkCandidateCtes, cjkQuestion } from '../services/cjk-search.js';
 
 const search = new Hono();
@@ -132,7 +132,7 @@ search.put('/records/:id/versions/:versionId/index',
     if (!version) return c.json({ data: null, meta: {}, error: { code: 'RESOURCE_NOT_FOUND', message: 'Record version was not found.', details: [] } }, 404);
     let chunks;
     try {
-      chunks = chunkSearchText([version.title?.title, version.text, JSON.stringify(version.content)].filter(Boolean).join(' '));
+      chunks = chunkRecordSearchText({ ...version, title: version.title?.title });
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TEXT_TOO_LARGE', message: error.message, details: [] } }, 413);
@@ -320,6 +320,28 @@ search.get('/hybrid',
       const selectedVersions = literalGroups.length ? sql`
         SELECT v.id ${availableVersions} AND (${textCandidates}) LIMIT 129
       ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`;
+      // Keep common terms from filling the shortlist before rarer topics are seen.
+      // Each standalone probe lets PostgreSQL plan against its own trigram pattern.
+      const englishProbes = englishQuestion ? [...new Set(fragments.map(({ parts }) => parts[0]))] : [];
+      const textCandidateCtes = localized?.cues.length
+        ? cjkCandidateCtes(localized, unrankedVersions, availableVersions, selectedVersions, vectorRoom)
+        : englishProbes.length ? sql`
+          english_cue_hits AS MATERIALIZED (
+            ${sql.join(englishProbes.map((word) => sql`SELECT ARRAY(
+              SELECT v.id ${availableVersions}
+              AND ${literalMatches(recordDocument, [word])}
+              LIMIT 33
+            ) AS ids`), sql` UNION ALL `)}
+          ), matching_versions AS MATERIALIZED (
+            SELECT hit.id FROM english_cue_hits cue CROSS JOIN LATERAL unnest(cue.ids[1:32]) AS hit(id)
+            GROUP BY hit.id
+            ORDER BY count(*) FILTER (WHERE cardinality(cue.ids) < 33) DESC, count(*) DESC, hit.id
+            LIMIT 128
+          )
+        ` : sql`matching_versions AS MATERIALIZED (${selectedVersions})`;
+      const candidatesSaturated = englishProbes.length
+        ? sql`EXISTS (SELECT 1 FROM english_cue_hits WHERE cardinality(ids) = 33)`
+        : sql`(SELECT count(*) FROM matching_versions) > 128`;
       // A natural English question without an independent term pair has no
       // text corroboration for vector-only matches. Literal results still apply.
       const vectorScores = englishQuestion && !fragments.length
@@ -335,14 +357,13 @@ search.get('/hybrid',
           SELECT c.record_version_id, c.content, c.embedding
           FROM dataset.record_search_chunks c
           WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
-        ), ${localized?.cues.length ? cjkCandidateCtes(localized, unrankedVersions, availableVersions, selectedVersions, vectorRoom)
-          : sql`matching_versions AS MATERIALIZED (${selectedVersions})`},
+        ), ${textCandidateCtes},
         nearest AS MATERIALIZED (
           SELECT c.record_version_id, c.content, ${distance} AS distance
             ${contextSearch ? sql`, c.embedding` : sql``}
           ${vectorChunks}
           AND (SELECT count(*) FROM sample_chunks) > 128
-          ${contextSearch || fragments.length ? sql`AND (SELECT count(*) FROM matching_versions) > 128` : sql``}
+          ${contextSearch || fragments.length ? sql`AND ${candidatesSaturated}` : sql``}
           AND ${eligibleChunk}
           ORDER BY distance LIMIT ${Math.max(64, limit * 8)}
         ), scored AS (

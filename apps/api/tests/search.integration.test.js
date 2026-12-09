@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/db/client.js';
 import { memoryRelationEvidence } from '../src/db/schema/index.js';
 import { cjkQuestion } from '../src/services/cjk-search.js';
-import { ENCODER, encodeSearchText } from '../src/services/search-encoder.js';
+import { chunkSearchText, ENCODER, encodeSearchText } from '../src/services/search-encoder.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 import gitManuals from './support/g3-git-development-sources.json';
 
@@ -296,6 +296,71 @@ integrationTest('localized ranking uses the strongest corroboration and cosine f
     // The second chunk qualifies for the whole-query fallback but has no nearby pair.
     // Its forced cosine of one must not be combined with the first chunk's evidence.
     expect(reply.body.data.every(({ similarity }) => similarity < 0.2)).toBe(true);
+  });
+}, 30_000);
+
+integrationTest('explicit reindex adds deduplicated paragraphs and confirmed search still excludes stale chunks', async () => {
+  await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
+    const reviewer = await roleHeaders('reviewer');
+    const title = 'Element observation reference';
+    const paragraph = '使用 borderBoxSize 获取被观察元素的边框盒尺寸。返回值是数组，可分别表示不同的布局片段。';
+    const common = 'Log a message for each component during the verification run. '.repeat(12).trim();
+    const text = [paragraph, common, common, common].join('\n\n');
+    const content = { text };
+    const write = (path, method, payload, auth = headers) =>
+      request('/api/v1' + path, { method, headers: auth, body: JSON.stringify(payload) });
+    const sourceReply = await write('/sources', 'POST', { title, source_type: 'manual' });
+    expect(sourceReply.response.status).toBe(201);
+    const source = sourceReply.body.data;
+    const created = await request('/api/v1/records', { method: 'POST', headers,
+      body: JSON.stringify({ title, record_type: 'plain_text', source_id: source.id, plain_text: text, content,
+        metadata: { procedure_id: 'element-observation', effective_from: '2025-01-01' } }) });
+    expect(created.response.status).toBe(201);
+    const record = created.body.data;
+    const version = record.current_version.id;
+    const legacy = chunkSearchText([title, text, JSON.stringify(content)].join(' '));
+    for (const chunk of legacy) {
+      await db.execute(sql`INSERT INTO dataset.record_search_chunks
+        (record_version_id, encoder, ordinal, content, embedding)
+        VALUES (${version}, ${ENCODER}, ${chunk.ordinal}, ${chunk.content}, ${JSON.stringify(chunk.embedding)}::vector)`);
+    }
+    const index = () => request(`/api/v1/search/records/${record.id}/versions/${version}/index`, { method: 'PUT', headers });
+    const result = await index();
+    expect(result.response.status).toBe(200);
+    expect((await index()).body.data).toEqual(result.body.data);
+    const rows = await db.execute(sql`SELECT ordinal, content FROM dataset.record_search_chunks
+      WHERE record_version_id=${version} AND encoder=${ENCODER} ORDER BY ordinal`);
+    expect(rows).toHaveLength(result.body.data.chunk_count);
+    expect(rows.slice(0, legacy.length)).toEqual(legacy.map(({ ordinal, content }) => ({ ordinal, content })));
+    expect(rows.slice(legacy.length).map((row) => row.content)).toEqual([paragraph, common]);
+
+    const submitted = await write(`/records/${record.id}/submit-review`, 'POST', {});
+    expect(submitted.response.status).toBe(201);
+    const approved = await write(`/records/${record.id}/reviews/${submitted.body.data.id}/decision`, 'POST',
+      { decision: 'approved' }, reviewer);
+    expect(approved.response.status).toBe(200);
+    const query = new URLSearchParams({ q: '如何获取每个布局片段对应的边框盒尺寸？', mode: 'confirmed' });
+    const search = () => request('/api/v1/search/hybrid?' + query, { headers });
+    expect((await search()).body.data).toMatchObject([{ version_id: version, lexical_match: false }]);
+    const historicalQuery = new URLSearchParams(query);
+    historicalQuery.set('as_of', '2025-01-01');
+    historicalQuery.set('procedure_id', 'element-observation');
+    const historical = (auth = headers) => request('/api/v1/search/hybrid?' + historicalQuery, { headers: auth });
+    expect((await historical()).body.data).toMatchObject([{ version_id: version, source_revision: 1 }]);
+    const key = await write('/auth/api-keys', 'POST', { name: 'Long manual access', scopes: ['records:read'] });
+    expect(key.response.status).toBe(201);
+    const denied = await historical({ Authorization: `Bearer ${key.body.data.key}` });
+    expect(denied.response.status).toBe(403);
+    expect(denied.body.data).toBeNull();
+    const corrected = await write(`/sources/${source.id}`, 'PATCH', { expected_revision: 1, title: title + ' corrected' });
+    expect(corrected.response.status).toBe(200);
+    const stale = await search();
+    expect(stale.response.status).toBe(200);
+    expect(stale.body.data).toEqual([]);
+    expect((await historical()).body.data).toEqual([]);
+    const [remaining] = await db.execute(sql`SELECT count(*)::int AS count FROM dataset.record_search_chunks
+      WHERE record_version_id=${version} AND encoder=${ENCODER}`);
+    expect(remaining.count).toBe(rows.length);
   });
 }, 30_000);
 

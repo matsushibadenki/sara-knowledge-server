@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 export const ENCODER = 'char-ngram-hash/1';
 export const DIMENSIONS = 256;
 export const MAX_RECORD_CHARS = 32_768;
+const OVERLAPPING_CHUNK_STRIDE = 768;
+const PASSAGE_START = Math.ceil(MAX_RECORD_CHARS / OVERLAPPING_CHUNK_STRIDE);
+const MAX_PASSAGES = 64;
 
 const cjkTerm = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{4,}$/u;
 
@@ -71,16 +74,37 @@ export function encodeSearchText(text) {
   return encodeWithGramCodes(text, new Map());
 }
 
-export function chunkSearchText(text) {
+export function chunkSearchText(text, gramCodes = new Map()) {
   const points = Array.from(text);
   if (points.length > MAX_RECORD_CHARS) throw new RangeError('Record search text exceeds 32768 characters.');
   const chunks = [];
-  const gramCodes = new Map();
-  for (let i = 0; i < points.length; i += 768) {
+  for (let i = 0; i < points.length; i += OVERLAPPING_CHUNK_STRIDE) {
     const content = points.slice(i, i + 896).join('');
     const embedding = encodeWithGramCodes(content, gramCodes);
-    if (embedding) chunks.push({ ordinal: i / 768, content, embedding });
+    if (embedding) chunks.push({ ordinal: i / OVERLAPPING_CHUNK_STRIDE, content, embedding });
     if (i + 896 >= points.length) break;
   }
   return chunks;
+}
+
+export function chunkRecordSearchText({ title, text, content }) {
+  const gramCodes = new Map();
+  const chunks = chunkSearchText([title, text, JSON.stringify(content)].filter(Boolean).join(' '), gramCodes);
+  if (chunks.length <= 1) return chunks;
+
+  // Keep the original ordinals so explicit reindexing can add passages to old versions.
+  const prose = text || (typeof content?.text === 'string' ? content.text : '');
+  const paragraphs = [...new Set(prose.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/u).map((part) => part.trim()).filter(Boolean))];
+  if (paragraphs.length < 2) return chunks;
+  const seen = new Set(chunks.map((chunk) => chunk.content));
+  const passages = [];
+  for (const paragraph of paragraphs) {
+    for (const chunk of chunkSearchText(paragraph, gramCodes)) {
+      if (seen.has(chunk.content)) continue;
+      seen.add(chunk.content);
+      passages.push({ ...chunk, ordinal: PASSAGE_START + passages.length });
+      if (passages.length === MAX_PASSAGES) return [...chunks, ...passages];
+    }
+  }
+  return [...chunks, ...passages];
 }
