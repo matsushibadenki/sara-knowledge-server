@@ -140,7 +140,9 @@ search.put('/records/:id/versions/:versionId/index',
     if (chunks.length) await db.insert(recordSearchChunks).values(chunks.map((chunk) => ({
       ...chunk, recordVersionId: ids.data.versionId, encoder: ENCODER,
     }))).onConflictDoNothing();
-    return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: chunks.length }, meta: {}, error: null });
+    const [indexed] = await db.execute(sql`SELECT count(*)::int AS chunk_count
+      FROM dataset.record_search_chunks WHERE record_version_id=${ids.data.versionId} AND encoder=${ENCODER}`);
+    return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: indexed.chunk_count }, meta: {}, error: null });
   });
 
 // Edition applicability is recorded on the immutable Record version. Unknown

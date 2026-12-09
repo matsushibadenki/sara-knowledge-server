@@ -74,29 +74,46 @@ export function encodeSearchText(text) {
   return encodeWithGramCodes(text, new Map());
 }
 
-export function chunkSearchText(text, gramCodes = new Map()) {
+function* searchWindows(text) {
   const points = Array.from(text);
   if (points.length > MAX_RECORD_CHARS) throw new RangeError('Record search text exceeds 32768 characters.');
-  const chunks = [];
   for (let i = 0; i < points.length; i += OVERLAPPING_CHUNK_STRIDE) {
-    const content = points.slice(i, i + 896).join('');
-    const embedding = encodeWithGramCodes(content, gramCodes);
-    if (embedding) chunks.push({ ordinal: i / OVERLAPPING_CHUNK_STRIDE, content, embedding });
+    yield { ordinal: i / OVERLAPPING_CHUNK_STRIDE, content: points.slice(i, i + 896).join('') };
     if (i + 896 >= points.length) break;
+  }
+}
+
+function encodeWindows(windows, gramCodes) {
+  const chunks = [];
+  for (const window of windows) {
+    const embedding = encodeWithGramCodes(window.content, gramCodes);
+    if (embedding) chunks.push({ ...window, embedding });
   }
   return chunks;
 }
 
+export function chunkSearchText(text, gramCodes = new Map()) {
+  return encodeWindows(searchWindows(text), gramCodes);
+}
+
 export function chunkRecordSearchText({ title, text, content }) {
   const gramCodes = new Map();
-  const chunks = chunkSearchText([title, text, JSON.stringify(content)].filter(Boolean).join(' '), gramCodes);
-  if (chunks.length <= 1) return chunks;
+  const prefix = [title, text].filter(Boolean).join(' ');
+  const original = [...searchWindows([prefix, JSON.stringify(content)].filter(Boolean).join(' '))];
+  const mirrored = text && content?.text === text && Object.keys(content).length === 1;
+  const prefixLength = mirrored ? Array.from(prefix).length : Infinity;
+  // Retain windows that cover the original prose, including the one crossing
+  // the JSON boundary. The remaining windows contain only another copy.
+  const windows = original.filter(({ ordinal }) => ordinal * OVERLAPPING_CHUNK_STRIDE < prefixLength);
+  const chunks = encodeWindows(windows, gramCodes);
+  if (original.length <= 1) return chunks;
 
-  // Keep the original ordinals so explicit reindexing can add passages to old versions.
+  // Reserve the same paragraph ordinals as before, even when mirror windows
+  // are elided. Reindexing an existing version is still additive.
   const prose = text || (typeof content?.text === 'string' ? content.text : '');
   const paragraphs = [...new Set(prose.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/u).map((part) => part.trim()).filter(Boolean))];
   if (paragraphs.length < 2) return chunks;
-  const seen = new Set(chunks.map((chunk) => chunk.content));
+  const seen = new Set(original.map((window) => window.content));
   const passages = [];
   for (const paragraph of paragraphs) {
     for (const chunk of chunkSearchText(paragraph, gramCodes)) {

@@ -12,6 +12,8 @@ English. The index binds chunks to a Record Version and encoder. Hybrid search p
 
 For long prose with paragraph breaks, indexing also adds deduplicated paragraph passages. Call the same index endpoint again to add them to an existing version. / 段落区切りがある長文には重複を除いた段落チャンクも登録する。既存版に追加するには同じ索引APIを再度呼ぶ。 / 对有段落边界的长文，建立索引时也会补入去重后的段落分块。再次调用同一接口即可为既有版本补齐。 [Details / 詳細 / 详情](g3-long-passages-2026-12-09.md)
 
+New indexes skip windows that start inside an exact JSON mirror of the plain text. The endpoint reports the number of stored chunks, including existing windows retained on retry. / 新規索引では、プレーンテキストをそのまま複製したJSON部分から始まるチャンクを省く。索引APIは、再登録時に保持する既存チャンクを含め、実際に保存済みの件数を返す。 / 新建索引时，省略起点位于纯文本完全相同的 JSON 副本内的分块。接口返回实际保存的分块数，包含重试时保留的原有分块。 [Details / 詳細 / 详情](g3-mirrored-prose-2026-12-10.md)
+
 ## Typo recovery / 入力ミス補完 / 拼写补全
 
 **English.** If eligible literal hits are empty and the NFKC-normalized query is a single identifier of up to 32 characters with at least five ASCII letters followed by at least three digits, hybrid search tries substrings with one extra character after an input letter. The numeric suffix is matched as supplied and narrows the indexed search. Eligible results in this tier set `typo_match` to true. `lexical_match` identifies literal hits and `similarity` remains the cosine score when available. Remaining slots use vector ranking. Typo candidates follow the same current revision, scope, approval, Source pin, and effective-day checks as other hits.

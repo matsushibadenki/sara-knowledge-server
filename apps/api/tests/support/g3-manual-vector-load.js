@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
 import { sql } from '../../src/db/client.js';
-import { encodeSearchText, ENCODER } from '../../src/services/search-encoder.js';
+import { chunkRecordSearchText, encodeSearchText, ENCODER } from '../../src/services/search-encoder.js';
 import { withWorkspaceFixture } from './workspace-fixture.js';
 
 const clients = 20;
@@ -13,7 +13,7 @@ const describe = (values) => {
 
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
-  scale = 100_000,
+  scale = 100_000, longDistractors = false,
 }) {
   const namespace = 'g3-manual-' + crypto.randomUUID();
   await withWorkspaceFixture(async ({ request, headers, roleHeaders, scope }) => {
@@ -48,30 +48,47 @@ export async function runManualVectorLoad({
       await tx`DELETE FROM dataset.record_versions v USING dataset.records r WHERE v.record_id=r.id AND r.external_system=${namespace}`;
       await tx`DELETE FROM dataset.records WHERE external_system=${namespace}`;
     }));
-    const templates = Array.from({ length: 768 }, (_, n) => {
+    const templates = Array.from({ length: longDistractors ? 96 : 768 }, (_, n) => {
       const body = otherSections[n % otherSections.length] + ` [${n}]`;
-      return { n, body, embedding: JSON.stringify(encodeSearchText(body)) };
+      const title = longDistractors ? `Development note ${n}` : body;
+      const chunks = longDistractors ? chunkRecordSearchText({ title, text: body, content: { text: body } })
+        : [{ ordinal: 0, content: body, embedding: encodeSearchText(body) }];
+      if (longDistractors) expect(chunks.length).toBeGreaterThan(1);
+      return { n, title, body, chunks };
     });
     const loadStart = performance.now();
     await sql.begin(async (tx) => {
-      await tx`CREATE TEMP TABLE manual_templates (n int, body text, embedding vector(256)) ON COMMIT DROP`;
-      await tx`INSERT INTO manual_templates SELECT n, body, embedding::vector
-        FROM jsonb_to_recordset(${JSON.stringify(templates)}::jsonb) AS t(n int, body text, embedding text)`;
+      await tx`CREATE TEMP TABLE manual_templates (n int, title text, body text, chunks jsonb) ON COMMIT DROP`;
+      await tx`INSERT INTO manual_templates
+        SELECT n, title, body, chunks FROM jsonb_to_recordset(${JSON.stringify(templates)}::jsonb)
+          AS t(n int, title text, body text, chunks jsonb)`;
       await tx`INSERT INTO dataset.records (id, record_type, title, status, external_system, external_id)
-        SELECT md5(${namespace} || i)::uuid, 'plain_text', t.body, 'approved', ${namespace}, i::text
+        SELECT md5(${namespace} || i)::uuid, 'plain_text', t.title, 'approved', ${namespace}, i::text
         FROM generate_series(1, ${scale - entries.length}::int) seed(i)
         JOIN manual_templates t ON t.n=i%${templates.length}::int`;
       await tx`INSERT INTO dataset.record_versions (id, record_id, version_number, content, plain_text, is_current, source_pin_state, context_snapshot)
-        SELECT md5(r.id::text)::uuid, r.id, 1, jsonb_build_object('text', r.title),
-          r.title, true, 'none', jsonb_build_object('title', r.title)
-        FROM dataset.records r WHERE r.external_system=${namespace}`;
+        SELECT md5(r.id::text)::uuid, r.id, 1, jsonb_build_object('text', t.body),
+          t.body, true, 'none', jsonb_build_object('title', r.title)
+        FROM dataset.records r JOIN manual_templates t ON t.n=r.external_id::int%${templates.length}::int
+        WHERE r.external_system=${namespace}`;
       await tx`UPDATE dataset.records SET current_version_id=md5(id::text)::uuid WHERE external_system=${namespace}`;
+      await tx`CREATE TEMP TABLE manual_chunks ON COMMIT DROP AS
+        SELECT t.n, c.ordinal, c.content, c.embedding::vector(256) AS embedding
+        FROM manual_templates t CROSS JOIN LATERAL jsonb_to_recordset(t.chunks)
+          AS c(ordinal int, content text, embedding text)`;
       await tx`INSERT INTO dataset.record_search_chunks (record_version_id, encoder, ordinal, content, embedding)
-        SELECT r.current_version_id, ${ENCODER}, 0, t.body, t.embedding FROM dataset.records r
-        JOIN manual_templates t ON t.n=r.external_id::int%${templates.length}::int WHERE r.external_system=${namespace}`;
+        SELECT r.current_version_id, ${ENCODER}, c.ordinal, c.content, c.embedding FROM dataset.records r
+        JOIN manual_chunks c ON c.n=r.external_id::int%${templates.length}::int WHERE r.external_system=${namespace}`;
     });
     const loadMs = performance.now() - loadStart;
     await sql`ANALYZE dataset.records, dataset.record_versions, dataset.record_search_chunks`;
+    if (longDistractors) {
+      const [storage] = await sql`SELECT count(*)::int AS chunks,
+        pg_total_relation_size('dataset.record_search_chunks')::float8 AS total_bytes,
+        pg_relation_size('dataset.record_search_chunks_cosine_idx')::float8 AS hnsw_bytes
+        FROM dataset.record_search_chunks`;
+      console.log(JSON.stringify({ g3_manual_storage: { records: scale, ...storage } }));
+    }
     async function search(q) {
       const start = performance.now();
       const { response, body } = await request('/api/v1/search/hybrid?' + new URLSearchParams({

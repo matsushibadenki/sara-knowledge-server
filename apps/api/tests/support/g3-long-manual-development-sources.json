@@ -1,0 +1,17 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "MDN contributors",
+  "license": "https://creativecommons.org/licenses/by-sa/2.5/",
+  "changes": "Original summaries based on the linked API references. Synthetic operational prose is added in the load fixture.",
+  "sources": [
+    {"language":"en-US","operation":"margin","title":"IntersectionObserver root margin offsets","url":"https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver/rootMargin","excerpt":"The rootMargin property offsets the sides of the root bounding box before measuring intersection. Positive margins can expand the rectangle outward. The returned margin has four components even if fewer were supplied."},
+    {"language":"ja","operation":"margin","title":"IntersectionObserverの境界矩形と余白","url":"https://developer.mozilla.org/ja/docs/Web/API/IntersectionObserver/rootMargin","excerpt":"rootMargin は交差判定の前にルートの境界矩形の各辺へ余白を加える。正の余白で境界矩形を外側に広げられる。入力の値が少なくても、返される余白は4成分で表される。"},
+    {"language":"zh-CN","operation":"margin","title":"IntersectionObserver 根元素边界与外边距","url":"https://developer.mozilla.org/zh-CN/docs/Web/API/IntersectionObserver/rootMargin","excerpt":"交叉判断前，rootMargin 将外边距分别加到根元素边界矩形的各边。正外边距可扩大边界矩形。返回的外边距字符串包含四个分量，即使输入分量更少。"},
+    {"language":"en-US","operation":"storage","title":"StorageManager storage usage and quota estimates","url":"https://developer.mozilla.org/en-US/docs/Web/API/StorageManager/estimate","excerpt":"StorageManager.estimate asynchronously reports the current origin's estimated storage usage and quota. Both values are measured in bytes and may vary across browsers and origins. Usage describes space consumed, while quota estimates the total available allowance."},
+    {"language":"ja","operation":"storage","title":"StorageManagerのストレージ使用量と割当量","url":"https://developer.mozilla.org/ja/docs/Web/API/StorageManager/estimate","excerpt":"StorageManager.estimate は現在のオリジンのストレージ使用量と割当量を非同期で推定する。usage は使用中の容量、quota は利用可能な総容量の目安で、いずれもバイト単位で返す。値は推定であり、環境によって異なる。"},
+    {"language":"zh-CN","operation":"storage","title":"StorageManager 存储用量与配额估算","url":"https://developer.mozilla.org/zh-CN/docs/Web/API/StorageManager/estimate","excerpt":"StorageManager.estimate 异步估算当前来源的存储用量与配额。usage 是存储使用量，quota 是可用存储总量的估计。两个值均以字节表示，估算结果会随环境变化。"},
+    {"language":"en-US","operation":"channel","title":"BroadcastChannel receiving a message event","url":"https://developer.mozilla.org/en-US/docs/Web/API/BroadcastChannel/message_event","excerpt":"A BroadcastChannel fires a message event when it receives a broadcast on that channel. A receiver can install a message listener or assign onmessage. The incoming payload is available as the MessageEvent data property."},
+    {"language":"ja","operation":"channel","title":"BroadcastChannelの受信イベントとデータ","url":"https://developer.mozilla.org/ja/docs/Web/API/BroadcastChannel/message_event","excerpt":"BroadcastChannel にメッセージが届くと、受信側で message イベントが発生する。イベントリスナーまたは onmessage を登録できる。受信データは MessageEvent の data プロパティから得られる。"},
+    {"language":"zh-CN","operation":"channel","title":"BroadcastChannel 接收消息事件和数据","url":"https://developer.mozilla.org/zh-CN/docs/Web/API/BroadcastChannel/message_event","excerpt":"当 BroadcastChannel 接收到频道广播时，会触发 message 事件。可注册事件监听器或设置 onmessage。收到的数据保存在 MessageEvent 的 data 属性中。"}
+  ]
+}
