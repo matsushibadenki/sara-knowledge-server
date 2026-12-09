@@ -297,9 +297,9 @@ export const recordVersions = datasetSchema.table('record_versions', {
   sourceRevisionIndex: index('record_versions_source_revision_idx').on(table.sourceId, table.sourceRevision),
   sourcePinCheck: check('record_versions_source_pin_check', sql`(${table.sourcePinState}='pinned' AND ${table.sourceId} IS NOT NULL AND ${table.sourceRevision} IS NOT NULL) OR (${table.sourcePinState}='none' AND ${table.sourceId} IS NULL AND ${table.sourceRevision} IS NULL) OR (${table.sourcePinState}='legacy_unknown' AND ${table.sourceRevision} IS NULL)`),
   lexicalIndex: index('record_versions_lexical_idx').using('gin', sql`(lower(normalize(coalesce(${table.contextSnapshot}->>'title','') || ' ' || coalesce(${table.plainText},'') || ' ' || ${table.content}::text, NFKC))) gin_trgm_ops`)
-    .where(sql`${table.isCurrent} AND ${table.deletedAt} IS NULL`),
+    .where(sql`${table.isCurrent} AND ${table.deletedAt} IS NULL`).with({ gin_pending_list_limit: 256 }),
   cjkBigramIndex: index('record_versions_cjk_bigrams_idx').using('gin', table.cjkSearchBigrams)
-    .where(sql`${table.isCurrent} AND ${table.deletedAt} IS NULL`),
+    .where(sql`${table.isCurrent} AND ${table.deletedAt} IS NULL`).with({ gin_pending_list_limit: 256 }),
   // Scope lookups use equality. Fixed-size hash keys also handle legacy metadata of any length.
   procedureIndex: index('record_versions_pinned_procedure_idx')
     .using('hash', sql`(${table.contextSnapshot}->'metadata'->'procedure_id')`)

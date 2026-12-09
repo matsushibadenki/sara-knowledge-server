@@ -319,7 +319,11 @@ search.get('/hybrid',
       const selectedVersions = literalGroups.length ? sql`
         SELECT v.id ${availableVersions} AND (${textCandidates}) LIMIT 129
       ` : sql`SELECT version_id AS id FROM lexical_hits WHERE false`;
-      const vectorScores = asOf ? sql`
+      // A natural English question without an independent term pair has no
+      // text corroboration for vector-only matches. Literal results still apply.
+      const vectorScores = englishQuestion && !fragments.length
+        ? sql`SELECT version_id AS record_version_id, NULL::double precision AS similarity FROM lexical_hits WHERE false`
+        : asOf ? sql`
         SELECT c.record_version_id, max(1 - (${distance})) AS similarity
         ${vectorChunks}
         ${scopedEvidence ? sql`AND c.record_version_id IN (SELECT v.id ${eligibleVector})`

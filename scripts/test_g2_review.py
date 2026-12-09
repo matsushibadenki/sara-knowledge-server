@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from g2_source_isolation import validate_frozen_sources
+from g2_source_isolation import source_url_identity, validate_frozen_sources
 
 spec = importlib.util.spec_from_file_location("g2_review", Path(__file__).with_name("g2-review.py"))
 review = importlib.util.module_from_spec(spec)
@@ -55,6 +55,8 @@ class HeldoutReadinessTest(unittest.TestCase):
             "https://kubernetes.io/zh-cn/docs/concepts/policy/resource-quotas/",
             "https://kubernetes.io/ja/docs/concepts/configuration/configmap/",
             "https://kubernetes.io/zh-cn/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/",
+            "https://git-scm.com/book/ja/v2/Git-のさまざまなツール-サブモジュール",
+            "https://git-scm.com/book/zh/v2/Git-工具-子模块",
         ):
             with self.subTest(url=url):
                 case["expected_sources"] = [{"url": url + "#section"}]
@@ -64,6 +66,16 @@ class HeldoutReadinessTest(unittest.TestCase):
                 packet = {**self.packet, "development_source_inventory": [["url", "https://example.org/pilot"]]}
                 with self.assertRaisesRegex(ValueError, "overlaps a development source"):
                     validate_frozen_sources(packet)
+
+    def test_source_url_identity_keeps_reserved_escapes_and_version_parameters(self):
+        self.assertEqual(
+            source_url_identity("https://example.org/%e6%89%8b%e9%a0%86/%7erun?ref=%76%32#step"),
+            source_url_identity("https://example.org/手順/~run?ref=v2"),
+        )
+        self.assertNotEqual(source_url_identity("https://example.org/manual%2fja?version=1"),
+                            source_url_identity("https://example.org/manual/ja?version=1"))
+        self.assertNotEqual(source_url_identity("https://example.org/manual?version=1"),
+                            source_url_identity("https://example.org/manual?version=2"))
 
     def test_cli_export_contains_only_confirmed_heldout_cases_and_their_sources(self):
         for case in self.cases:

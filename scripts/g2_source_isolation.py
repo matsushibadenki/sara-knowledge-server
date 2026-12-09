@@ -2,19 +2,36 @@
 import argparse
 import gzip
 import json
+import re
+import string
 import sys
 from pathlib import Path
-from urllib.parse import urldefrag
+from urllib.parse import quote, urldefrag
 
 FORMAL_SCHEMA = "sara.g2-independent-approved/1"
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_STAGES = ("ranked", "edition_evidence", "model_input", "citations")
+UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
+PERCENT_ESCAPE = re.compile(r"%([0-9a-fA-F]{2})")
+
+
+def source_url_identity(url):
+    # A browser can display a Unicode path while storing the same URL as UTF-8
+    # escapes. Keep reserved escapes such as %2F distinct from delimiters.
+    encoded = quote(urldefrag(url).url, safe=":/?[]@!$&'()*+,;=%")
+
+    def canonical_escape(match):
+        digits = match[1]
+        char = chr(int(digits, 16))
+        return char if char in UNRESERVED else "%" + digits.upper()
+
+    return PERCENT_ESCAPE.sub(canonical_escape, encoded)
 
 
 def source_identities(source):
     identities = set()
     if source.get("url"):
-        identities.add(("url", urldefrag(source["url"])[0]))
+        identities.add(("url", source_url_identity(source["url"])))
     if source.get("sha256"):
         identities.add(("sha256", source["sha256"].lower()))
     return identities

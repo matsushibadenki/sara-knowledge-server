@@ -188,6 +188,16 @@ integrationTest('unscoped vector scores need independent text fragments for nois
     const natural = await request('/api/v1/search/hybrid?' + new URLSearchParams({ q: question, mode: 'candidate' }), { headers });
     expect(natural.response.status).toBe(200);
     expect(natural.body.data.map(({ id }) => id)).toEqual([ingress]);
+
+    const oneCue = 'How do I see which tag a signing key signed?';
+    await add('A merge conflict occurs when both sides modify the same lines.', JSON.stringify(encodeSearchText(oneCue)));
+    const params = new URLSearchParams({ q: oneCue, mode: 'candidate' });
+    const noEvidence = await request('/api/v1/search/hybrid?' + params, { headers });
+    expect(noEvidence.response.status).toBe(200);
+    expect(noEvidence.body.data).toEqual([]);
+    const literal = await add(oneCue);
+    const withEvidence = await request('/api/v1/search/hybrid?' + params, { headers });
+    expect(withEvidence.body.data).toMatchObject([{ id: literal, lexical_match: true }]);
   });
 }, 30_000);
 

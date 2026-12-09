@@ -11,7 +11,7 @@ const describe = (values) => {
 };
 
 export async function runManualVectorLoad({
-  documents, otherSections, absent, correctionWaves, noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
+  documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
   scale = 100_000,
 }) {
   const namespace = 'g3-manual-' + crypto.randomUUID();
@@ -50,6 +50,7 @@ export async function runManualVectorLoad({
       const body = otherSections[n % otherSections.length] + ` [${n}]`;
       return { n, body, embedding: JSON.stringify(encodeSearchText(body)) };
     });
+    const loadStart = performance.now();
     await sql.begin(async (tx) => {
       await tx`CREATE TEMP TABLE manual_templates (n int, body text, embedding vector(256)) ON COMMIT DROP`;
       await tx`INSERT INTO manual_templates SELECT n, body, embedding::vector
@@ -67,6 +68,7 @@ export async function runManualVectorLoad({
         SELECT r.current_version_id, ${ENCODER}, 0, t.body, t.embedding FROM dataset.records r
         JOIN manual_templates t ON t.n=r.external_id::int%${templates.length}::int WHERE r.external_system=${namespace}`;
     });
+    const loadMs = performance.now() - loadStart;
     await sql`ANALYZE dataset.records, dataset.record_versions, dataset.record_search_chunks`;
     async function search(q) {
       const start = performance.now();
@@ -79,10 +81,12 @@ export async function runManualVectorLoad({
       ...entries.flatMap((doc) => [doc.q, doc.alternate].filter(Boolean).map((q) => ({ doc, q }))),
       ...absent.map((q) => ({ q })),
     ];
+    // A stride that shares a factor with the fixture size would skip variants.
+    const stride = variants.length % 7 === 0 ? 1 : 7;
     const readings = await Promise.all(Array.from({ length: clients }, async (_, client) => {
       const rows = [];
       for (let step = client; step < variants.length * repetitions; step += clients) {
-        const { doc, q } = variants[step * 7 % variants.length];
+        const { doc, q } = variants[step * stride % variants.length];
         const result = await search(q);
         rows.push({ ...result, doc, q });
       }
@@ -92,13 +96,16 @@ export async function runManualVectorLoad({
     const positives = observed.filter(({ doc }) => doc);
     const negatives = observed.filter(({ doc }) => !doc);
     const hit = ({ doc, rows }) => rows.some(({ id }) => entries.find((entry) => entry.record.id === id)?.operation === doc.operation);
+    const firstHit = (row) => hit({ ...row, rows: row.rows.slice(0, 1) });
     const steady = {
       ...describe(observed.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
       queries: observed.length, errors: observed.filter(({ status }) => status !== 200).length,
       statuses: Object.fromEntries([...new Set(observed.map(({ status }) => status))]
         .map((status) => [status, observed.filter((row) => row.status === status).length])),
       positives: positives.length, hits: positives.filter(hit).length, negative_queries: negatives.length,
+      first_hits: positives.filter(firstHit).length,
       false_hits: negatives.filter(({ rows }) => rows.length).length,
+      load_ms: loadMs,
       by_language: Object.fromEntries(['en-US', 'ja', 'zh-CN'].map((language) => [language,
         positives.filter(({ doc }) => doc.language === language).filter(hit).length])),
     };
@@ -122,6 +129,7 @@ export async function runManualVectorLoad({
       console.log(JSON.stringify({ g3_manual_failed_query: { q: row.q, status: row.status } }));
     }
 
+    if (!correctionWaves.length) return;
     const waves = correctionWaves.map((operation) => entries.filter((entry) => entry.operation === operation));
     const changing = waves.flat();
     expect(waves.every((wave) => wave.length > 0)).toBe(true);

@@ -288,6 +288,13 @@
       "when": 1796785725012,
       "tag": "0040_cjk_search_bigrams",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796795540780,
+      "tag": "0041_search_gin_pending_limit",
+      "breakpoints": true
     }
   ]
 }

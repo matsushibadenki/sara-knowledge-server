@@ -1,0 +1,71 @@
+{
+  "schema": "sara.development-sources/1",
+  "attribution": "Pro Git, second edition, by Scott Chacon and Ben Straub, and its translation contributors",
+  "license": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+  "changes": "Original summaries of Git command behavior verified against the linked chapters. No source passages are reproduced.",
+  "sources": [
+    {
+      "language": "en-US",
+      "operation": "stash",
+      "title": "Git stash and restoring uncommitted work",
+      "url": "https://git-scm.com/book/en/v2/Git-Tools-Stashing-and-Cleaning",
+      "excerpt": "Use git stash to set aside uncommitted changes in the working tree and index. Switch branches with a clean tree, then recover the saved work using git stash apply."
+    },
+    {
+      "language": "ja",
+      "operation": "stash",
+      "title": "git stash 作業の退避と復元",
+      "url": "https://git-scm.com/book/ja/v2/Git-%E3%81%AE%E3%81%95%E3%81%BE%E3%81%96%E3%81%BE%E3%81%AA%E3%83%84%E3%83%BC%E3%83%AB-%E4%BD%9C%E6%A5%AD%E3%81%AE%E9%9A%A0%E3%81%97%E3%81%8B%E3%81%9F%E3%81%A8%E6%B6%88%E3%81%97%E3%81%8B%E3%81%9F",
+      "excerpt": "ブランチを切り替える前に、作業ツリーとステージにある未コミットの変更をgit stashで一時退避できる。退避した変更を作業ツリーへ戻すにはgit stash applyを使う。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "stash",
+      "title": "git stash 暂存和恢复未提交的修改",
+      "url": "https://git-scm.com/book/zh/v2/Git-%E5%B7%A5%E5%85%B7-%E8%B4%AE%E8%97%8F%E4%B8%8E%E6%B8%85%E7%90%86",
+      "excerpt": "切换分支之前，可以用 git stash 贮藏工作区和暂存区的未提交修改。之后运行 git stash apply，把留存的改动应用回工作区。"
+    },
+    {
+      "language": "en-US",
+      "operation": "bisect",
+      "title": "Git bisect and regression diagnosis",
+      "url": "https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git",
+      "excerpt": "To identify the first commit that introduced a failure, start git bisect with a known good revision and a known bad revision. Git narrows the history by binary search as you test the revisions it checks out."
+    },
+    {
+      "language": "ja",
+      "operation": "bisect",
+      "title": "git bisect で不具合を持ち込んだコミットを特定",
+      "url": "https://git-scm.com/book/ja/v2/Git-%E3%81%AE%E3%81%95%E3%81%BE%E3%81%96%E3%81%BE%E3%81%AA%E3%83%84%E3%83%BC%E3%83%AB-Git-%E3%81%AB%E3%82%88%E3%82%8B%E3%83%87%E3%83%90%E3%83%83%E3%82%B0",
+      "excerpt": "正常と異常が確認できているリビジョンを指定してgit bisectを開始する。Gitが履歴を二分探索で絞り込み、テスト結果をもとに最初に不具合が発生したコミットを特定する。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "bisect",
+      "title": "git bisect 定位引入问题的提交",
+      "url": "https://git-scm.com/book/zh/v2/Git-%E5%B7%A5%E5%85%B7-%E4%BD%BF%E7%94%A8-Git-%E8%B0%83%E8%AF%95",
+      "excerpt": "给 git bisect 指定一个正常版本和一个故障版本，按提示逐一测试所检出的提交。二分查找会缩小历史范围，最终找到首次引入故障的提交。"
+    },
+    {
+      "language": "en-US",
+      "operation": "submodule",
+      "title": "Git submodule checkouts and pinned revisions",
+      "url": "https://git-scm.com/book/en/v2/Git-Tools-Submodules",
+      "excerpt": "When cloning a project that uses submodules, use git clone --recurse-submodules to populate their directories. The parent repository records a specific commit for each nested repository."
+    },
+    {
+      "language": "ja",
+      "operation": "submodule",
+      "title": "git submodule の初期取得とコミットの固定",
+      "url": "https://git-scm.com/book/ja/v2/Git-%E3%81%AE%E3%81%95%E3%81%BE%E3%81%96%E3%81%BE%E3%81%AA%E3%83%84%E3%83%BC%E3%83%AB-%E3%82%B5%E3%83%96%E3%83%A2%E3%82%B8%E3%83%A5%E3%83%BC%E3%83%AB",
+      "excerpt": "サブモジュールを含むプロジェクトを複製するときは、git clone --recursive を使うとサブモジュールのディレクトリも初期化できる。親リポジトリは依存先のコミットを記録する。"
+    },
+    {
+      "language": "zh-CN",
+      "operation": "submodule",
+      "title": "git submodule 初始化和固定版本",
+      "url": "https://git-scm.com/book/zh/v2/Git-%E5%B7%A5%E5%85%B7-%E5%AD%90%E6%A8%A1%E5%9D%97",
+      "excerpt": "克隆包含子模块的项目时，git clone --recurse-submodules 会获取并初始化子模块目录。父仓库为每个嵌套仓库记录特定的提交。"
+    }
+  ]
+}
