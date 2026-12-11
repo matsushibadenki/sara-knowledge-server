@@ -37,6 +37,25 @@ function summarizeSearchTiming(rows) {
   };
 }
 
+function summarizeQueryTiming(reads) {
+  const groups = new Map();
+  for (const row of reads) {
+    if (!Number.isFinite(row.timing.pool) || !Number.isFinite(row.timing.settled)) continue;
+    if (!groups.has(row.q)) groups.set(row.q, []);
+    groups.get(row.q).push(row.timing);
+  }
+  return [...groups].map(([query, samples]) => {
+    const occupied = samples.map(({ pool, settled }) => settled - pool);
+    return {
+      query, calls: samples.length,
+      total_slot_ms: occupied.reduce((sum, ms) => sum + ms, 0),
+      slot: describe(occupied),
+      sql: describe(samples.filter(({ result }) => Number.isFinite(result)).map(({ query: start, result }) => result - start)),
+      admission: describe(samples.map(({ queued, pool }) => pool - queued)),
+    };
+  }).sort((a, b) => b.total_slot_ms - a.total_slot_ms);
+}
+
 function reportSearchTiming(reads, writes, waveWindows) {
   const overlaps = (row, { start, end }) => row.start < end && start < row.timing.end;
   const active = reads.filter((row) => waveWindows.some((wave) => overlaps(row, wave)));
@@ -58,6 +77,7 @@ function reportSearchTiming(reads, writes, waveWindows) {
     between_waves: summarizeSearchTiming(reads.filter((row) => !activeRows.has(row))),
     starts_in_wave: summarizeSearchTiming(startedInWave),
     starts_between_waves: summarizeSearchTiming(reads.filter((row) => !startedInWaveRows.has(row))),
+    by_query: summarizeQueryTiming(reads),
     by_write: byWrite,
   } }));
 }
@@ -87,7 +107,7 @@ async function reportHnswAllocation() {
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
   scale = 100_000, longDistractors = false, mixedContent = false, measurePhases = false, probeHnsw = false,
-  sustainedCycles = 0, fixedCorpus, seedOnly = false, profileSearch = false,
+  sustainedCycles = 0, fixedCorpus, seedOnly = false, profileSearch = false, explainSearch = false,
 }) {
   if (seedOnly && !fixedCorpus) throw new Error('Set G3_FIXED_CORPUS to seed a reusable corpus.');
   const namespace = fixedCorpus || 'g3-manual-' + crypto.randomUUID();
@@ -183,16 +203,19 @@ export async function runManualVectorLoad({
       console.log(JSON.stringify({ g3_manual_storage: { records: scale, ...storage } }));
     }
     if (longDistractors && !measurePhases) await reportStorage();
-    async function search(q) {
+    async function search(q, reportHybridPlan) {
       const start = performance.now();
       const timing = profileSearch ? { start } : undefined;
-      const environment = timing ? { markHybridSearch: (stage) => { timing[stage] = performance.now(); } } : undefined;
+      const environment = timing || reportHybridPlan ? {
+        ...(timing ? { markHybridSearch: (stage) => { timing[stage] = performance.now(); } } : {}),
+        reportHybridPlan,
+      } : undefined;
       const { response, body } = await request('/api/v1/search/hybrid?' + new URLSearchParams({
         q, mode: 'confirmed', limit: '10',
       }), { headers }, environment);
       const end = performance.now();
       if (timing) timing.end = end;
-      return { start, status: response.status, elapsed: end - start, rows: body.data ?? [], timing };
+      return { q, start, status: response.status, elapsed: end - start, rows: body.data ?? [], timing };
     }
     const variants = [
       ...entries.flatMap((doc) => [doc.q, doc.alternate].filter(Boolean).map((q) => ({ doc, q }))),
@@ -277,7 +300,24 @@ export async function runManualVectorLoad({
       console.log(JSON.stringify({ g3_manual_failed_query: { q: row.q, status: row.status } }));
     }
 
-    if (!correctionWaves.length) return;
+    const explainQueries = async () => {
+      // Run serially after the load interval so plan collection cannot occupy a measured slot.
+      const failed = [];
+      for (const q of new Set(variants.map(({ q }) => q))) {
+        let plan;
+        const result = await search(q, (value) => { plan = value; });
+        if (result.status !== 200 || !plan?.Plan) {
+          failed.push({ q, status: result.status });
+        } else {
+          console.log(JSON.stringify({ g3_query_plan: { q, plan } }));
+        }
+      }
+      expect(failed).toEqual([]);
+    };
+    if (!correctionWaves.length) {
+      if (explainSearch) await explainQueries();
+      return;
+    }
     const groups = correctionWaves.map((operation) => entries.filter((entry) => entry.operation === operation));
     const waves = Array.from({ length: sustainedCycles || 1 }, () => groups).flat();
     const changing = groups.flat();
@@ -366,11 +406,10 @@ export async function runManualVectorLoad({
     const discovery = concurrent.filter(({ target, probe }) => target && !probe);
     const noAnswer = concurrent.filter(({ target, probe }) => !target && !probe);
     const corrections = updates.map(({ value }) => value);
+    const failedSearches = concurrent.filter(({ status }) => status !== 200).map(({ q, status }) => ({ q, status }));
     let jobWaits = [];
     if (sustainedCycles) {
       expect(corrections.filter(({ correction_to_visible_ms }) => correction_to_visible_ms !== null)).toHaveLength(changing.length * sustainedCycles);
-      expect(concurrent.filter(({ status }) => status !== 200)).toHaveLength(0);
-      expect(noAnswer.filter(({ rows }) => rows.length > 0)).toHaveLength(0);
       // checked_at uses the Worker statement's now(). Wait after the timed
       // writes and reads so polling does not affect search or index timings.
       const keys = corrections.map(({ source_id, source_revision }) => ({ source_id, source_revision }));
@@ -386,7 +425,8 @@ export async function runManualVectorLoad({
     }
     console.log(JSON.stringify({ g3_manual_overlap: {
       ...describe(concurrent.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
-      clients, waves: waves.length, wall_ms: loadMsWithCorrections, queries: concurrent.length, errors: concurrent.filter(({ status }) => status !== 200).length,
+      clients, waves: waves.length, wall_ms: loadMsWithCorrections, queries: concurrent.length, errors: failedSearches.length,
+      failed_searches: failedSearches,
       discovery: discovery.length, discovery_hits: discovery.filter(({ target: doc, rows }) => hit({ doc, rows })).length,
       discovery_latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(discovery
         .filter(({ target, status }) => target.language === language && status === 200).map(({ elapsed }) => elapsed))])),
@@ -400,6 +440,11 @@ export async function runManualVectorLoad({
       correction_to_visible: describe(corrections.flatMap(({ correction_to_visible_ms }) => correction_to_visible_ms ?? [])),
     } }));
     if (profileSearch) reportSearchTiming(concurrent, writes, waveWindows);
+    if (explainSearch) await explainQueries();
+    if (sustainedCycles) {
+      expect(failedSearches).toEqual([]);
+      expect(noAnswer.filter(({ rows }) => rows.length > 0)).toHaveLength(0);
+    }
     if (probeHnsw) await reportHnswAllocation();
   });
 }

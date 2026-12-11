@@ -54,6 +54,7 @@ const documents = manifest.sources.map((source) => {
 benchmark('G3 long manuals and long distractors during Source corrections', async () => {
   await runManualVectorLoad({ documents, otherSections, absent, longDistractors: true, mixedContent, measurePhases, probeHnsw,
     profileSearch: process.env.G3_PROFILE_SEARCH === '1',
+    explainSearch: process.env.G3_EXPLAIN_SEARCH === '1',
     correctionWaves: ['margin', 'storage', 'channel'],
     sustainedCycles,
     fixedCorpus: process.env.G3_FIXED_CORPUS,

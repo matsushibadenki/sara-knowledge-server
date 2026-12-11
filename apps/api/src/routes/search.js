@@ -232,6 +232,7 @@ search.get('/hybrid',
   async (c) => {
     // In-process benchmark hook. An HTTP request cannot supply a callback.
     const mark = c.env?.markHybridSearch;
+    const reportPlan = c.env?.reportHybridPlan;
     mark?.('handler');
     const parsed = querySchema.pick({ q: true, mode: true, limit: true })
       .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional(),
@@ -436,7 +437,7 @@ search.get('/hybrid',
       // When a text check is required and the matching versions fit the budget,
       // score their chunks exactly. Larger sets can also use the HNSW shortlist.
       mark?.('query');
-      const result = tx.execute(sql`
+      const statement = sql`
         WITH literal_versions AS MATERIALIZED (
           SELECT v.id
           FROM dataset.record_versions v
@@ -497,7 +498,12 @@ search.get('/hybrid',
         ORDER BY lexical_match DESC, typo_match DESC,
           ${contextSearch ? sql`context_pairs DESC,` : sql``}
           CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
-        LIMIT ${limit}`);
+        LIMIT ${limit}`;
+      if (reportPlan) {
+        const [row] = await tx.execute(sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${statement}`);
+        reportPlan(row['QUERY PLAN'][0]);
+      }
+      const result = tx.execute(statement);
       if (!mark) return result;
       const rows = await result;
       mark('result');
