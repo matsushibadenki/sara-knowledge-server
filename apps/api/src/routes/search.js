@@ -356,10 +356,12 @@ search.get('/hybrid',
         GROUP BY c.record_version_id
       ` : sql`
         WITH sample_chunks AS MATERIALIZED (
-          SELECT c.record_version_id, c.content, c.embedding
+          -- Count up to 129 keys. Read content and vectors only for scoring.
+          SELECT c.record_version_id, c.ordinal
           FROM dataset.record_search_chunks c
           WHERE ${vectorRoom} AND c.encoder=${ENCODER} LIMIT 129
         ), ${textCandidateCtes},
+        ${needsText ? sql`anchored AS MATERIALIZED (SELECT id FROM matching_versions LIMIT 128),` : sql``}
         nearest AS MATERIALIZED (
           SELECT c.record_version_id, c.content, ${distance} AS distance
             ${contextSearch ? sql`, c.embedding` : sql``}
@@ -369,17 +371,21 @@ search.get('/hybrid',
           AND ${eligibleChunk}
           ORDER BY distance LIMIT ${Math.max(64, limit * 8)}
         ), scored AS (
-          SELECT * FROM nearest
+          SELECT n.* FROM nearest n
+          -- The exact path already scores every chunk of each anchored version.
+          ${needsText ? sql`WHERE NOT EXISTS (SELECT 1 FROM anchored a WHERE a.id=n.record_version_id)` : sql``}
           UNION ALL
           SELECT c.record_version_id, c.content, ${distance} AS distance
             ${contextSearch ? sql`, c.embedding` : sql``}
-          FROM sample_chunks c
+          FROM sample_chunks sample
+          JOIN dataset.record_search_chunks c ON c.record_version_id=sample.record_version_id
+            AND c.encoder=${ENCODER} AND c.ordinal=sample.ordinal
           WHERE (SELECT count(*) FROM sample_chunks) <= 128 AND ${newVersion} AND ${eligibleChunk}
           ${needsText ? sql`
             UNION ALL
             SELECT c.record_version_id, c.content, ${distance} AS distance
               ${contextSearch ? sql`, c.embedding` : sql``}
-            FROM (SELECT id FROM matching_versions LIMIT 128) anchored
+            FROM anchored
             JOIN dataset.record_search_chunks c ON c.record_version_id=anchored.id AND c.encoder=${ENCODER}
           ` : sql``}
         ), normalized AS MATERIALIZED (

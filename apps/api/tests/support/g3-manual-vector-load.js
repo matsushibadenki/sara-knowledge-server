@@ -11,9 +11,31 @@ const describe = (values) => {
   return { count: ordered.length, p95_ms: ordered[Math.ceil(ordered.length * 0.95) - 1] ?? null };
 };
 
+async function reportHnswAllocation() {
+  await sql.begin(async (tx) => {
+    // The same vector rows are used for all four independent temporary builds.
+    await tx`CREATE TEMP TABLE g3_hnsw_sample ON COMMIT DROP AS
+      SELECT row_number() OVER (ORDER BY record_version_id, encoder, ordinal) AS position, embedding
+      FROM dataset.record_search_chunks ORDER BY record_version_id, encoder, ordinal LIMIT 12000`;
+    await tx`CREATE TEMP TABLE g3_hnsw_probe (embedding vector(256)) ON COMMIT DROP`;
+    const [{ vectors }] = await tx`SELECT count(*)::int AS vectors FROM pg_temp.g3_hnsw_sample`;
+    const builds = [];
+    for (const reverse of [false, true, true, false]) {
+      await tx`TRUNCATE pg_temp.g3_hnsw_probe`;
+      await tx`INSERT INTO pg_temp.g3_hnsw_probe
+        SELECT embedding FROM pg_temp.g3_hnsw_sample ORDER BY CASE WHEN ${reverse} THEN -position ELSE position END`;
+      await tx`CREATE INDEX g3_hnsw_probe_idx ON pg_temp.g3_hnsw_probe USING hnsw (embedding vector_cosine_ops)`;
+      const [{ bytes }] = await tx`SELECT pg_relation_size('pg_temp.g3_hnsw_probe_idx')::float8 AS bytes`;
+      builds.push({ order: reverse ? 'reverse' : 'forward', bytes });
+      await tx`DROP INDEX pg_temp.g3_hnsw_probe_idx`;
+    }
+    console.log(JSON.stringify({ g3_manual_hnsw_probe: { vectors, builds } }));
+  });
+}
+
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
-  scale = 100_000, longDistractors = false, mixedContent = false,
+  scale = 100_000, longDistractors = false, mixedContent = false, measurePhases = false, probeHnsw = false,
 }) {
   const namespace = 'g3-manual-' + crypto.randomUUID();
   await withWorkspaceFixture(async ({ request, headers, roleHeaders, scope }) => {
@@ -89,13 +111,15 @@ export async function runManualVectorLoad({
     });
     const loadMs = performance.now() - loadStart;
     await sql`ANALYZE dataset.records, dataset.record_versions, dataset.record_search_chunks`;
-    if (longDistractors) {
+    async function reportStorage() {
       const [storage] = await sql`SELECT count(*)::int AS chunks,
         pg_total_relation_size('dataset.record_search_chunks')::float8 AS total_bytes,
+        pg_table_size('dataset.record_search_chunks')::float8 AS table_bytes,
         pg_relation_size('dataset.record_search_chunks_cosine_idx')::float8 AS hnsw_bytes
         FROM dataset.record_search_chunks`;
       console.log(JSON.stringify({ g3_manual_storage: { records: scale, ...storage } }));
     }
+    if (longDistractors && !measurePhases) await reportStorage();
     async function search(q) {
       const start = performance.now();
       const { response, body } = await request('/api/v1/search/hybrid?' + new URLSearchParams({
@@ -109,34 +133,54 @@ export async function runManualVectorLoad({
     ];
     // A stride that shares a factor with the fixture size would skip variants.
     const stride = variants.length % 7 === 0 ? 1 : 7;
-    const readings = await Promise.all(Array.from({ length: clients }, async (_, client) => {
-      const rows = [];
-      for (let step = client; step < variants.length * repetitions; step += clients) {
-        const { doc, q } = variants[step * stride % variants.length];
-        const result = await search(q);
-        rows.push({ ...result, doc, q });
-      }
-      return rows;
-    }));
-    const observed = readings.flat();
-    const positives = observed.filter(({ doc }) => doc);
-    const negatives = observed.filter(({ doc }) => !doc);
+    async function readQueries(rounds) {
+      const readings = await Promise.all(Array.from({ length: clients }, async (_, client) => {
+        const rows = [];
+        for (let step = client; step < variants.length * rounds; step += clients) {
+          const { doc, q } = variants[step * stride % variants.length];
+          rows.push({ ...await search(q), doc, q });
+        }
+        return rows;
+      }));
+      return readings.flat();
+    }
     const hit = ({ doc, rows }) => rows.some(({ id }) => entries.find((entry) => entry.record.id === id)?.operation === doc.operation);
     const firstHit = (row) => hit({ ...row, rows: row.rows.slice(0, 1) });
-    const steady = {
-      ...describe(observed.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
-      queries: observed.length, errors: observed.filter(({ status }) => status !== 200).length,
-      statuses: Object.fromEntries([...new Set(observed.map(({ status }) => status))]
-        .map((status) => [status, observed.filter((row) => row.status === status).length])),
-      positives: positives.length, hits: positives.filter(hit).length, negative_queries: negatives.length,
-      first_hits: positives.filter(firstHit).length,
-      false_hits: negatives.filter(({ rows }) => rows.length).length,
-      load_ms: loadMs,
-      by_language: Object.fromEntries(languages.map((language) => [language,
-        positives.filter(({ doc }) => doc.language === language).filter(hit).length])),
-      latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(positives
-        .filter(({ doc, status }) => doc.language === language && status === 200).map(({ elapsed }) => elapsed))])),
+    const summarizeQueries = (observed) => {
+      const positives = observed.filter(({ doc }) => doc);
+      const negatives = observed.filter(({ doc }) => !doc);
+      return {
+        ...describe(observed.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
+        queries: observed.length, errors: observed.filter(({ status }) => status !== 200).length,
+        statuses: Object.fromEntries([...new Set(observed.map(({ status }) => status))]
+          .map((status) => [status, observed.filter((row) => row.status === status).length])),
+        positives: positives.length, hits: positives.filter(hit).length, negative_queries: negatives.length,
+        first_hits: positives.filter(firstHit).length,
+        false_hits: negatives.filter(({ rows }) => rows.length).length,
+        load_ms: loadMs,
+        by_language: Object.fromEntries(languages.map((language) => [language,
+          positives.filter(({ doc }) => doc.language === language).filter(hit).length])),
+        latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(positives
+          .filter(({ doc, status }) => doc.language === language && status === 200).map(({ elapsed }) => elapsed))])),
+      };
     };
+    let observed;
+    if (measurePhases) {
+      const first = summarizeQueries(await readQueries(1));
+      console.log(JSON.stringify({ g3_manual_first: first }));
+      const warmup = summarizeQueries(await readQueries(2));
+      console.log(JSON.stringify({ g3_manual_warmup: warmup }));
+      for (let trial = 1; trial <= 3; trial++) {
+        observed = await readQueries(repetitions);
+        console.log(JSON.stringify({ g3_manual_warmed: { trial, ...summarizeQueries(observed) } }));
+      }
+      if (longDistractors) await reportStorage();
+    } else {
+      observed = await readQueries(repetitions);
+    }
+    const positives = observed.filter(({ doc }) => doc);
+    const negatives = observed.filter(({ doc }) => !doc);
+    const steady = summarizeQueries(observed);
     if (noIntactTerms) {
       expect(observed.flatMap(({ rows }) => rows).some((row) => row.lexical_match || row.typo_match)).toBe(false);
     }
@@ -239,5 +283,6 @@ export async function runManualVectorLoad({
       index_to_visible: describe(updates.flatMap(({ value }) => value.index_to_visible_ms ?? [])),
       index_request: describe(updates.map(({ value }) => value.index_ms)),
     } }));
+    if (probeHnsw) await reportHnswAllocation();
   });
 }

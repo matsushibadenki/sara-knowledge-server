@@ -4,6 +4,8 @@ import { runManualVectorLoad } from './support/g3-manual-vector-load.js';
 
 const benchmark = process.env.RUN_G3_LONG_MANUAL_LOAD === '1' ? test : test.skip;
 const mixedContent = process.env.G3_MIXED_CONTENT === '1';
+const measurePhases = process.env.G3_MEASURE_SEARCH_PHASES === '1';
+const probeHnsw = process.env.G3_PROBE_HNSW_ALLOCATION === '1';
 const queries = {
   'en-US': {
     margin: ['Can positive margins expand the root bounding rectangle?', 'Why do returned margin offsets have four components?'],
@@ -49,7 +51,7 @@ const documents = manifest.sources.map((source) => {
 });
 
 benchmark('G3 long manuals and long distractors during Source corrections', async () => {
-  await runManualVectorLoad({ documents, otherSections, absent, longDistractors: true, mixedContent,
+  await runManualVectorLoad({ documents, otherSections, absent, longDistractors: true, mixedContent, measurePhases, probeHnsw,
     correctionWaves: ['margin', 'storage', 'channel'],
     wavePauseMs: Number(process.env.G3_WAVE_PAUSE_MS || '10000'),
     scale: Number(process.env.G3_LOAD_SCALE || '10000') });
