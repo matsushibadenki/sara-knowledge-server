@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 10, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 11, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -185,6 +185,8 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 
 - 🟢 [Done] **Paired evaluation and candidate rollback.** Applied an evaluation method from the self-weight-editing paper to the evidence pruning experiment. Log input hashes, before/after outcomes for every query, and rejection reasons. A validation set that rejects all candidates prevents false adoption. Run `bun experiments/evidence-pruning.js --json`. [Paper](https://arxiv.org/html/2611.21885v1) [Details](paired-evidence-evaluation-progress-2026-11-19.md)
 - 🔴 [Later] Separate exploration, selection, and final evaluation for real models. Use paired runs with identical seeds and token budgets and measure total cost and domain regressions. Keep weight self-editing independent of automated production database changes.
+
+- 🟢 [Done] Adapted StepJEPA’s intermediate-state interventions into a research diagnostic that replaces or removes a link in a chain of evidence. Across 18 synthetic trilingual cases with a local model, replacing the link yielded 6/6 correct answers and 3/6 complete citations. Removing the link yielded 0/6 abstentions. [Trilingual results](stepjepa-evidence-intervention-2026-12-11.md)
 
 - 🟢 [Done] **Explainable retrieval ranking and reconstruction.** Applied iWSP's explicit computation and reconstruction-audit ideas to retrieval. Score title and body matches separately and report contributions. On synthetic trilingual fixtures, compared against ID order and independently reconstructed rankings. Run `bun experiments/interpretable-ranking.js`. [Paper](https://arxiv.org/html/2611.18114v1)
 - 🔴 [Later] Compare lexical ordering, explainable ranking, and hybrid embeddings on the fixed G2 set. Include misleading titles, spelling variants, corrections, and withdrawals, and verify quality and reproducibility before production use.

@@ -2,7 +2,7 @@
 
 **日本語** · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 
-更新日 2026-12-10。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+更新日 2026-12-11。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
 
 - 🟢 `[Done]` 現行コードに実装済み
 - 🟠 `[Next]` 優先度の高い未完了項目
@@ -185,6 +185,8 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 
 - 🟢 [Done] **対比較記録と候補撤回:** [自己重み編集論文](https://arxiv.org/html/2611.21885v1)から評価手順を採用し、既存根拠縮小実験へ入力hash、全照会の変更前後結果、拒否理由を追加。全件拒否の検証集合での誤採用を防止。`bun experiments/evidence-pruning.js --json`。[検証・制限（日本語／English／简体中文）](paired-evidence-evaluation-progress-2026-11-19.md)。
 - 🔴 [Later] 実モデルの評価基盤で、探索・採否・最終評価を分離し、同一seed／token予算の対比較と総コスト・分野別退行を測定。重み自己編集は独立研究とし、本番DBの自動変更へ接続しない。
+
+- 🟢 [Done] StepJEPAの中間状態への介入を参考に、多段で使う根拠の差し替え・除外を研究用試験に導入。合成三言語18ケースのローカルモデル比較で、差し替え6/6正答、引用完全一致3/6、根拠欠落時の保留0/6を確認。 [三言語の検証](stepjepa-evidence-intervention-2026-12-11.md)
 
 - 🟢 [Done] **検索順位の説明・再構成実験。** [iWSP論文](https://arxiv.org/html/2611.18114v1)の明示的な計算と再構成監査を、検索の比較基準に応用。題名・本文の一致を別々に採点し、寄与を出力する。合成三言語fixtureでID順との比較と独立した式による順位再構成を確認。実行は `bun experiments/interpretable-ranking.js`。
 - 🔴 [Later] G2の固定評価セットで、字句順・説明可能な順位付け・Embedding併用を比較する。題名だけ一致する誤誘導、表記ゆれ、訂正・撤回を含め、品質と根拠の再現性を確認してから順位付けを本番へ採用する。
