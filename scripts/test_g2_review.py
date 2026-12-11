@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from g2_source_isolation import source_url_identity, validate_frozen_sources
+from g2_source_isolation import expand_development_sources, source_url_identity, validate_frozen_sources
 
 spec = importlib.util.spec_from_file_location("g2_review", Path(__file__).with_name("g2-review.py"))
 review = importlib.util.module_from_spec(spec)
@@ -85,6 +85,40 @@ class HeldoutReadinessTest(unittest.TestCase):
                             source_url_identity("https://example.org/manual/ja?version=1"))
         self.assertNotEqual(source_url_identity("https://example.org/manual?version=1"),
                             source_url_identity("https://example.org/manual?version=2"))
+
+    def test_review_and_frozen_packet_exclude_translations_of_the_same_reference(self):
+        japanese = "https://docs.python.org/ja/3.12/library/collections.html#collections.Counter"
+        english = "https://docs.python.org/3.12/library/collections.html"
+        simplified_chinese = "https://docs.python.org/zh-cn/3.12/library/collections.html"
+        self.packet["sources"]["pilot"]["url"] = japanese
+        self.packet["sources"]["manual"]["url"] = english
+
+        result = self.check()
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["eligible_candidate_count"], 0)
+        self.assertIn(("url", simplified_chinese), result["development_source_inventory"])
+
+        frozen = {**self.packet, "cases": self.cases[:1],
+                  "development_source_inventory": [["url", japanese]]}
+        with self.assertRaisesRegex(ValueError, "overlaps a development source"):
+            validate_frozen_sources(frozen)
+
+        self.packet["sources"]["manual"]["url"] = english.replace("/3.12/", "/3.13/")
+        self.assertTrue(self.check()["ready"])
+        validate_frozen_sources(frozen)
+
+    def test_translation_expansion_preserves_hashes_versions_and_other_sites(self):
+        source = "https://docs.python.org/zh-cn/3.12/library/collections.html"
+        different_version = "https://docs.python.org/ja/3.13/library/collections.html"
+        version_query = source + "?edition=archive"
+        other_site = source.replace("docs.python.org", "example.org")
+        original = {("url", source), ("url", version_query), ("url", other_site), ("sha256", "a" * 64)}
+        expanded = expand_development_sources(iter(original))
+        self.assertEqual(expanded - original, {
+            ("url", "https://docs.python.org/3.12/library/collections.html"),
+            ("url", "https://docs.python.org/ja/3.12/library/collections.html"),
+        })
+        self.assertNotIn(("url", different_version), expanded)
 
     def test_cli_export_contains_only_confirmed_heldout_cases_and_their_sources(self):
         for case in self.cases:

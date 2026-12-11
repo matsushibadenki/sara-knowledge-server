@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-from g2_source_isolation import case_source_identities, diagnostic_sources, source_identities
+from g2_source_isolation import case_source_identities, diagnostic_sources, expand_development_sources, source_identities
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("en", "ja", "zh-CN")
@@ -183,6 +183,7 @@ def development_catalog():
 
 
 def build(directory, facts_text=FACTS, *, excluded_sources=()):
+    excluded_sources = expand_development_sources(excluded_sources)
     sources = development_catalog()
     development = sorted(sources)
     groups = collections.defaultdict(list)

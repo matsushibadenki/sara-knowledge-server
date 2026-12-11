@@ -117,6 +117,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] G3で使用したPro Gitの9ページを除外し、UnicodeとパーセントエンコードのURL表記違いも照合。各言語108問、日本語の有効な承認8件を再確認。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] ブラウザーAPIの検索比較で使ったMDNの9ページも独立評価から除外。独立候補324問と既存承認を再照合。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 複数チャンクの比較で使ったオブザーバーAPIの9ページも独立評価から除外し、各言語108問と日本語の有効な承認8件を確認。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] Universal Brain Modelの評価分離を参考に、同じ版・ページのPython公式リファレンスの翻訳も出典の重複照合に追加。翻訳版の開発利用を模擬した試験で27問を除外し、実際の独立候補324問と有効な承認8問を再確認。 [三言語の検証](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] 各言語108問の独立候補から各100問以上を人手承認する。独立セットで比較し、本番相当の費用・人手作業時間を測る。
 - ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
 

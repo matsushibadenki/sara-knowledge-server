@@ -10,7 +10,8 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 from g2_source_isolation import (
-    FORMAL_SCHEMA, case_source_identities, case_source_keys, diagnostic_sources, source_identities,
+    FORMAL_SCHEMA, case_source_identities, case_source_keys, diagnostic_sources,
+    expand_development_sources, source_identities,
 )
 
 REVIEW = ("reviewer", "reviewed_on", "decision", "rationale")
@@ -77,6 +78,7 @@ def heldout_readiness(packet, approvals, completed=(), used_sources=(), replacem
                 other_questions.add(key)
             if intent := case.get("intent"):
                 other_intents.add(intent)
+    excluded = expand_development_sources(excluded)
     retired = replacements or {}
     heldout = [case for case in packet["cases"] if case["split"] == HELDOUT and case["id"] not in retired]
     overlaps = [case["id"] for case in heldout if identities(case) & excluded]

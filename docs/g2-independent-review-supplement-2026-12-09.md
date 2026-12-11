@@ -117,3 +117,25 @@ The ConfigMap and Horizontal Pod Autoscaling language editions add six more page
 **日本語。** 複数チャンクの検索比較で使ったオブザーバーAPIの9ページをG3の開発出典に追加した。レビューと確定の出典照合を試験した。独立候補は各言語108問、有効な人手承認は日本語8件。 [オブザーバーAPIの出典一覧](../apps/api/tests/support/g3-observers-development-sources.json)
 
 **简体中文。** 将多分块检索对照中使用的九个观察器 API 页面纳入 G3 开发来源清单。审核及定稿测试覆盖这些来源。每语种仍有 108 道合格候选，日语有八道有效人工批准。 [观察器 API 来源清单](../apps/api/tests/support/g3-observers-development-sources.json)
+
+## Translated source lineage / 翻訳版の出典追跡 / 翻译版本的来源校验
+
+2026-12-11 · [Universal Brain Model source split at `8bb91c7`](https://github.com/facebookresearch/universal-brain/blob/8bb91c7dfe6336eb3839436aee4568d4b9bad0ed/universal_brain/neuralbench_holdout.py)
+
+**English.** Universal Brain Model traces held-out participants and stimuli across related studies when device or study IDs differ. SARA applies that split principle to the official Python library reference. A development source now excludes its English, Japanese and Simplified Chinese editions for the same documentation version and page. The rule runs during candidate building, review eligibility and frozen-packet validation for both the model runner and scorer. The packet retains the observed source URLs and SHA-256 checks. Other versions, hosts and query-qualified editions retain their separate identities. [English reference](https://docs.python.org/3.12/library/collections.html) · [Japanese reference](https://docs.python.org/ja/3.12/library/collections.html) · [Simplified Chinese reference](https://docs.python.org/zh-cn/3.12/library/collections.html)
+
+**日本語。** Universal Brain Modelは、異なる装置や研究でIDが変わっても、評価対象の参加者や刺激を関連研究まで追跡して、事前学習との重複を防いでいる。SARAではこの分離方法をPython公式ライブラリリファレンスの出典照合に適用した。開発で使ったページは、同じ版・同じページの英語・日本語・簡体字中国語版も独立評価から除外する。候補作成、レビュー時の適格判定、モデルランナーと採点器が使う確定済み評価票の検証に適用する。評価票には実際に確認したURLとSHA-256を保持する。別の版・ホストやクエリで区別した版は別の出典として扱う。 [英語版](https://docs.python.org/3.12/library/collections.html) · [日本語版](https://docs.python.org/ja/3.12/library/collections.html) · [簡体字中国語版](https://docs.python.org/zh-cn/3.12/library/collections.html)
+
+**简体中文。** Universal Brain Model 在设备或研究标识不同的情况下，仍跨相关研究追踪留出评估的参与者和刺激。SARA 将这一分离原则应用于 Python 官方库参考手册。开发使用的页面会排除同一文档版本、同一页面的英语、日语和简体中文版本。规则用于生成候选、判定审核资格，以及验证模型运行器和评分器使用的定稿评估包。保留实际观察到的来源 URL 与 SHA-256。不同文档版本、主机及带查询参数区分的版本仍作为单独来源。 [英语参考](https://docs.python.org/3.12/library/collections.html) · [日语参考](https://docs.python.org/ja/3.12/library/collections.html) · [简体中文参考](https://docs.python.org/zh-cn/3.12/library/collections.html)
+
+| Audit / 照合 / 校验 | Eligible candidates / 有効候補 / 合格候选 | Newly excluded / 新たに除外 / 新增排除 |
+| --- | ---: | ---: |
+| Simulated development use of Japanese `collections`, before / 日本語版の開発利用を模擬・変更前 / 模拟开发使用日语版，修改前 | 324 | 0 |
+| Same simulated use, after / 同じ模擬条件・変更後 / 同一模拟条件，修改后 | 297 | 27 |
+| Actual review ledger, after / 実際のレビュー票・変更後 / 实际审核记录，修改后 | 324 | 0 |
+
+**English.** The simulated diagnostic exposes only the Japanese URL. The new rule excludes all nine questions per language backed by the English `collections` page in the candidate packet. The actual ledger still has 324 eligible candidates and eight eligible Japanese approvals. The prior 25 approvals remain recorded. All 30 G2 review and scoring tests passed.
+
+**日本語。** 模擬診断は日本語版URLだけを使用した。新しい判定は、候補票で英語版の `collections` を根拠とする各言語9問を除外した。実際のレビュー票では有効候補324問、日本語の有効な承認8問で、累計25問の承認記録も保持している。G2のレビュー・採点試験30件が通過した。
+
+**简体中文。** 模拟诊断仅使用日语 URL。新规则排除候选包内以英语版 `collections` 为来源的每语种九题。实际审核记录仍有 324 道合格候选和八道有效日语批准，累计 25 条批准记录也保留。G2 审核和评分的 30 项测试全部通过。

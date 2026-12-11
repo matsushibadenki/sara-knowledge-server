@@ -117,6 +117,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Excluded nine Pro Git development pages and matched equivalent Unicode and percent-encoded source URLs. Rechecked 108 candidates per language and eight eligible Japanese approvals. [Trilingual record](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] Excluded the nine MDN browser API pages used for retrieval tests and revalidated all 324 candidates against the existing review ledger. [Trilingual record](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] Excluded the nine observer API pages used for the multi-chunk comparison. Rechecked 108 candidates per language and eight eligible Japanese approvals. [Trilingual record](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] Applied Universal Brain Model’s split principle to translated editions of the same versioned Python library reference page. A simulated translation exposure excluded 27 cases. The actual ledger retains 324 candidates and eight eligible approvals. [Trilingual results](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] Obtain at least 100 human approvals per language from the 108 eligible candidates. Compare on the independent set and measure production-like costs and hands-on work time.
 - ⭕️ [Pending] Independent human evaluation and operational labor measurement remain pending for the G2 decision. Automated measurements have yet to establish a SARA advantage.
 

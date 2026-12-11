@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_STAGES = ("ranked", "edition_evidence", "model_input", "citations")
 UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
 PERCENT_ESCAPE = re.compile(r"%([0-9a-fA-F]{2})")
+PYTHON_REFERENCE_ORIGIN = "https://docs.python.org/"
+PYTHON_REFERENCE_LOCALES = ("", "ja/", "zh-cn/")
+PYTHON_REFERENCE_PATH = re.compile(r"(?:(?:ja|zh-cn)/)?([0-9]+\.[0-9]+/library/[a-zA-Z0-9_.-]+\.html)")
 
 
 def source_url_identity(url):
@@ -35,6 +38,19 @@ def source_identities(source):
     if source.get("sha256"):
         identities.add(("sha256", source["sha256"].lower()))
     return identities
+
+
+def expand_development_sources(identities):
+    """Exclude translations of the same versioned Python reference page."""
+    expanded = set(identities)
+    for kind, value in tuple(expanded):
+        if kind != "url" or not value.startswith(PYTHON_REFERENCE_ORIGIN):
+            continue
+        match = PYTHON_REFERENCE_PATH.fullmatch(value[len(PYTHON_REFERENCE_ORIGIN):])
+        if match:
+            expanded.update(("url", PYTHON_REFERENCE_ORIGIN + locale + match[1])
+                            for locale in PYTHON_REFERENCE_LOCALES)
+    return expanded
 
 
 def case_source_keys(case, sources):
@@ -107,6 +123,7 @@ def validate_frozen_sources(packet, additional_runs=()):
                 or not isinstance(item[1], str) or not item[1]):
             raise ValueError("Invalid development source identity")
         excluded.update(source_identities({item[0]: item[1]}))
+    excluded = expand_development_sources(excluded)
     sources = packet.get("sources", {})
     for case in packet["cases"]:
         if not source_identities(sources.get(case.get("source_family"), {})):

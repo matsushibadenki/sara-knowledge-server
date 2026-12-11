@@ -117,6 +117,7 @@ G1 已实现 Source 修订、来源版本绑定和 Evidence 引用版本固定�
 - 🟢 [Done] 排除 G3 使用的九个 Pro Git 页面，并识别等价的 Unicode 和百分号转义 URL。复核结果为每语种 108 道候选，日语有效批准 8 道。 [三语记录](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 将检索试验使用的九个 MDN 浏览器 API 页面排除在独立评估之外，重新校验 324 道候选及原审核记录。 [三语记录](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 将多分块对照使用的九个观察器 API 页面排除在独立评估之外。复核每语种 108 道候选及八道日语有效批准。 [三语记录](g2-independent-review-supplement-2026-12-09.md)
+- 🟢 [Done] 参考 Universal Brain Model 的评估分离，将 Python 官方参考手册同版本、同页面的译本纳入来源重叠检查。模拟译本暴露时排除 27 道题，实际记录仍有 324 道候选和八道有效批准。 [三语结果](g2-independent-review-supplement-2026-12-09.md)
 - 🟠 [Next] 在每语种 108 道合格候选题中人工批准至少 100 道。使用独立评估集进行比较，并测量近生产环境的成本和人工操作时间。
 - ⭕️ [Pending] G2 是否继续仍需独立人工评估和运维工时测量。自动化测量尚未证实 SARA 的优势。
 
