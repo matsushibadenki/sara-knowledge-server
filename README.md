@@ -17,8 +17,8 @@ The API and worker are at the prototype stage. The [roadmap](docs/roadmap.en.md)
 SARA is worth developing as a knowledge base for AI applications that need to trace corrections. Confirmed retrieval checks the source revision at query time and excludes invalidated evidence while old index entries remain. The advantage over simple RAG remains unproven.
 
 - **G0–G1 Integrity and correction.** Source and evidence revision pins, invalidation, re-review, downstream impact tracing, and SHA-256 reproducibility bundles are implemented. Development CI verified coordinated database and object-store restore, including reference and hash checks. [Evidence revalidation](docs/evidence-revalidation.md) · [Restore verification](docs/coordinated-backup-restore-progress-2026-10-15.md)
-- **G2 Retrieval and evaluation.** Trilingual search and review screens, historical retrieval, and answer abstention with citations for conflicting evidence are implemented. The independent set has 324 eligible candidates, 108 per language. There are 25 recorded Japanese approvals, eight of which qualify for the independent evaluation after checking for overlap with development sources. English and Simplified Chinese each have zero approvals. [Independent review](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 Local load tests.** At 100,000 mixed long-document Records and 20 clients, the two revised runs measured first-pass p95 of 76.6–91.7 ms and warmed p95 of 42.5–54.2 ms. Both kept 144/144 first-place hits per warmed trial and returned zero obsolete revisions across 19,354 post-correction reads. Search during corrections and index catch-up had higher p95 than the control. [Phased load test](docs/g3-search-phases-2026-12-11.md)
+- **G2 Retrieval and evaluation.** Trilingual search and review screens, historical retrieval, and answer abstention with citations for conflicting evidence are implemented. The independent set has 324 eligible candidates, 108 per language. There are 25 recorded Japanese approvals, eight of which qualify for the independent evaluation after checking for overlap with development sources. English and Simplified Chinese each have zero approvals. Review cards show the expected decision and source passages together. [Independent review](docs/g2-independent-review-supplement-2026-12-09.md)
+- **G3 Local load tests.** At 100,000 mixed long-document Records and 20 clients, alternating two runs of each version shortened revalidation wait p95 from 495.8–496.4 ms to 24.8–42.1 ms and index catch-up p95 from 130.0–153.1 ms to 109.4–111.8 ms. Search p95 varied, and the index catch-up gain did not recur with a shared initial index. All 290,861 guarded reads across the six runs excluded obsolete revisions. [Sustained correction test](docs/g3-sustained-corrections-2026-12-11.md)
 
 **Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Repeat the 100,000-Record test under a longer correction load and measure search waits and indexing separately. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
 
@@ -41,8 +41,8 @@ APIとWorkerはプロトタイプ段階です。実装済み機能、検索評�
 SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤として、開発を続ける価値があります。確定検索は照会時に出典の版を確認し、訂正・撤回で失効した根拠を旧索引が残っていても除外します。単純RAGに対する導入価値の優位性は引き続き検証中です。
 
 - **G0〜G1 整合性と訂正。** 出典と根拠の版固定、失効判定、再レビュー、下流への影響追跡、SHA-256で検証できる再現バンドルを実装済みです。開発CIでDBとオブジェクトストアの協調復元を行い、参照とハッシュを検証しました。 [根拠の再検証](docs/evidence-revalidation.md) · [復元の検証](docs/coordinated-backup-restore-progress-2026-10-15.md)
-- **G2 検索と価値評価。** 三言語の検索とレビュー画面、時点検索、矛盾する根拠を提示して回答を保留する機能を実装済みです。独立評価候補は324問、各言語108問です。日本語の人手承認は累計25問で、開発出典との重複を照合した結果、独立評価に算入できるのは8問です。英語と簡体字中国語の承認は各0問です。 [独立評価レビュー](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 ローカル負荷試験。** 長文混在10万件・20並行の変更後2回で、初回検索p95は76.6〜91.7 ms、ウォームアップ後は42.5〜54.2 msでした。ウォームアップ後は各試行で首位命中144/144、訂正後の19,354照会で旧版返却0件。訂正中の検索p95と索引追従p95は変更前より上がりました。 [区間を分けた負荷試験](docs/g3-search-phases-2026-12-11.md)
+- **G2 検索と価値評価。** 三言語の検索とレビュー画面、時点検索、矛盾する根拠を提示して回答を保留する機能を実装済みです。独立評価候補は324問、各言語108問です。日本語の人手承認は累計25問で、開発出典との重複を照合した結果、独立評価に算入できるのは8問です。英語と簡体字中国語の承認は各0問です。レビューカードで期待する判定と出典の該当箇所をまとめて確認できます。 [独立評価レビュー](docs/g2-independent-review-supplement-2026-12-09.md)
+- **G3 ローカル負荷試験。** 長文混在10万件・20並行で変更前後を2回ずつ交互に実行しました。再検証ジョブ待ちp95は495.8〜496.4 msから24.8〜42.1 ms、索引追従p95は130.0〜153.1 msから109.4〜111.8 msに短縮しました。検索p95は試行により変動し、初期索引をそろえた追加比較では索引追従の短縮も再現しませんでした。6試行の監視対象290,861照会はすべて旧版を除外しました。 [継続訂正負荷試験](docs/g3-sustained-corrections-2026-12-11.md)
 
 **次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。長文混在の10万件で訂正負荷を延長し、検索待ちと索引処理を分けて測ります。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
 
@@ -65,8 +65,8 @@ API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生�
 SARA 适用于需要追踪更正过程的 AI 知识库，值得继续开发。已确认检索在查询时校验来源版本，即使旧索引仍存在，也会排除因更正或撤回而失效的证据。相对简单 RAG 的应用优势仍待验证。
 
 - **G0–G1 一致性与更正。** 已实现来源与证据的版本绑定、失效判定、复审、下游影响追踪，以及可用 SHA-256 校验的复现包。开发 CI 已验证数据库与对象存储的协调恢复，并核验引用与哈希。 [证据重新验证](docs/evidence-revalidation.md) · [恢复验证](docs/coordinated-backup-restore-progress-2026-10-15.md)
-- **G2 检索与价值评估。** 已实现三语检索和审核界面、按指定时间检索，以及在证据冲突时展示出处并暂缓作答。独立评估候选共 324 道，每种语言 108 道。日语累计人工批准 25 道，核对与开发来源的重叠后，8 道可计入独立评估。英语和简体中文各批准 0 道。 [独立评估审核](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 本地负载测试。** 十万条混合长文记录、20 并发时，两次新版首轮检索 p95 为 76.6–91.7 毫秒，预热后为 42.5–54.2 毫秒。预热后每轮首位命中均为 144/144，更正后的 19,354 次读取均未返回旧版。更正期间检索和索引追赶 p95 高于对照组。 [分阶段负载测试](docs/g3-search-phases-2026-12-11.md)
+- **G2 检索与价值评估。** 已实现三语检索和审核界面、按指定时间检索，以及在证据冲突时展示出处并暂缓作答。独立评估候选共 324 道，每种语言 108 道。日语累计人工批准 25 道，核对与开发来源的重叠后，8 道可计入独立评估。英语和简体中文各批准 0 道。审核卡片可同时查看预期判定与出处段落。 [独立评估审核](docs/g2-independent-review-supplement-2026-12-09.md)
+- **G3 本地负载测试。** 十万条混合长文记录、20 并发，两个版本交替各运行两次。重新验证任务等待 p95 从 495.8–496.4 毫秒降至 24.8–42.1 毫秒，索引追赶 p95 从 130.0–153.1 毫秒降至 109.4–111.8 毫秒。检索 p95 随试验波动，使用相同初始索引时未复现索引追赶提速。六轮的 290,861 次监测检索均排除了旧版本。 [持续更正负载测试](docs/g3-sustained-corrections-2026-12-11.md)
 
 **下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。在十万条混合长文记录上延长更正负载，分别测量检索等待与索引处理。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
 

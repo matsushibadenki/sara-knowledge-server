@@ -287,6 +287,19 @@ const jobQueues = [
 
 async function run() {
   console.log(JSON.stringify({ level: 'info', service: 'worker', message: 'Background worker started', worker_id: workerId }));
+  let revalidationWakePending = false;
+  let wakeIdle;
+  const wakeForRevalidation = () => {
+    revalidationWakePending = true;
+    wakeIdle?.();
+  };
+  if (!runOnce) {
+    // Notifications shorten the idle wait. The durable queue is still polled
+    // if a notification is missed or LISTEN is unavailable.
+    sql.listen('sara_evidence_revalidation', wakeForRevalidation, wakeForRevalidation).catch((error) => {
+      console.error(JSON.stringify({ level: 'warn', service: 'worker', message: 'Evidence revalidation notifications unavailable', error: error.message }));
+    });
+  }
   let queueCursor = 0;
   let lastReaperAt = 0;
   let lastRedisWarningAt = 0;
@@ -337,7 +350,17 @@ async function run() {
       console.error(JSON.stringify({ level: 'error', service: 'worker', message: error.message }));
       if (runOnce) throw error;
     }
-    await Bun.sleep(500);
+    if (!revalidationWakePending) {
+      await new Promise((resume) => {
+        const timer = setTimeout(resume, 500);
+        wakeIdle = () => {
+          clearTimeout(timer);
+          resume();
+        };
+      });
+      wakeIdle = undefined;
+    }
+    revalidationWakePending = false;
   }
   redis.close();
   if (runOnce) {

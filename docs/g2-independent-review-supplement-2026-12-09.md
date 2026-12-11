@@ -139,3 +139,20 @@ The ConfigMap and Horizontal Pod Autoscaling language editions add six more page
 **日本語。** 模擬診断は日本語版URLだけを使用した。新しい判定は、候補票で英語版の `collections` を根拠とする各言語9問を除外した。実際のレビュー票では有効候補324問、日本語の有効な承認8問で、累計25問の承認記録も保持している。G2のレビュー・採点試験30件が通過した。
 
 **简体中文。** 模拟诊断仅使用日语 URL。新规则排除候选包内以英语版 `collections` 为来源的每语种九题。实际审核记录仍有 324 道合格候选和八道有效日语批准，累计 25 条批准记录也保留。G2 审核和评分的 30 项测试全部通过。
+
+## Review cards / レビューカード / 审核卡片
+
+**English.** Add `--format markdown` to the same eligible queue to read the question, expected decision, evidence to show and exclude, and the relevant date or role together. Every card carries the exact case ID and SHA-256 from the CSV. Use the CSV to submit the judgment, reason and active time. The export verified the same ordered selection and fingerprints in both formats and generated the next five review cards for each of the three languages. The current independent set has 324 eligible candidates and eight eligible human approvals in Japanese.
+
+**日本語。** 独立評価のレビュー待ち一覧に `--format markdown` を指定すると、設問、期待する判定、示す根拠と除外する根拠、適用日や権限を1問ずつ確認できる。カードにはCSVと同じ設問IDとSHA-256を表示する。判定・理由・実作業時間はCSVへ記入する。両形式の並びと指紋の一致を試験し、英語・日本語・簡体字中国語で次の各5問を出力した。独立候補は324問、有効な人手承認は日本語8問。
+
+**简体中文。** 在独立评估的待审队列中指定 `--format markdown`，即可逐题查看问题、预期判定、应展示和排除的证据，以及相关日期或权限。卡片与 CSV 使用相同的题目编号和 SHA-256。审核决定、理由和实际用时填写在 CSV 中。测试验证了两种格式的题目顺序和指纹一致，并分别导出了英语、日语和简体中文接下来的五道题。当前独立候选共 324 道，日语有八道有效人工批准。
+
+```sh
+base=docs/g2-independent-review-candidates-2026-12-05.json
+supplement=docs/g2-independent-review-supplement-2026-12-09.json
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+  --eligible-only --language ja --prioritize-missing --limit 5 --format markdown \
+  docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
+  docs/g2-independent-review-ja-conflict.csv > ja-next.md
+```

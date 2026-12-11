@@ -91,6 +91,16 @@ integrationTest('workspace membership and role restrictions are enforced indepen
     const outsiderKeyRead = await request('/api/v1/records', { headers: { Authorization: `Bearer ${outsiderKey}` } });
     expect(outsiderKeyRead.response.status).toBe(403);
     expect(outsiderKeyRead.body.error.code).toBe('WORKSPACE_ACCESS_REQUIRED');
+
+    await db.delete(workspaceMemberships).where(eq(workspaceMemberships.userId, viewerId));
+    const revoked = await request('/api/v1/search/hybrid?q=Recovery&mode=confirmed', { headers: viewerHeaders });
+    expect(revoked.response.status).toBe(403);
+    expect(revoked.body.error.code).toBe('WORKSPACE_ACCESS_REQUIRED');
+
+    await db.update(users).set({ deletedAt: new Date() }).where(eq(users.id, viewerId));
+    const inactive = await request('/api/v1/search/hybrid?q=Recovery&mode=confirmed', { headers: viewerHeaders });
+    expect(inactive.response.status).toBe(401);
+    expect(inactive.body.error.code).toBe('INVALID_TOKEN');
   } finally {
     await scope.cleanup();
   }

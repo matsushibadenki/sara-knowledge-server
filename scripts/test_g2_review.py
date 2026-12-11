@@ -221,6 +221,14 @@ class HeldoutReadinessTest(unittest.TestCase):
             self.assertEqual({row["scenario"] for row in rows}, review.LIFECYCLE - {first["scenario"]})
             self.assertTrue(all(row["language"] == "en" for row in rows))
             self.assertTrue({first["id"], excluded["id"]}.isdisjoint(row["id"] for row in rows))
+            cards = subprocess.check_output([*cmd, "heldout-pending", *args, str(submitted),
+                                             "--prioritize-missing", "--limit", "4", "--format", "markdown"], text=True)
+            self.assertEqual([line for line in cards.splitlines() if line.startswith("## ")],
+                             [f"## {row['id']}" for row in rows])
+            for row in rows:
+                self.assertIn(row["fingerprint"], cards)
+            self.assertIn("Evidence to show", cards)
+            self.assertIn("Evidence to exclude", cards)
 
     def test_flags_candidate_and_scenario_shortages_after_review_decisions(self):
         withdrawn = [case for case in self.cases

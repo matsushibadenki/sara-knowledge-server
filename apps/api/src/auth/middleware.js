@@ -1,5 +1,5 @@
 import { createMiddleware } from 'hono/factory';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
 import { verifyAccessToken } from './tokens.js';
 import { hashSecret } from './secrets.js';
 import { db } from '../db/client.js';
@@ -20,16 +20,18 @@ function authenticationError(c, code = 'INVALID_TOKEN') {
   }, 401);
 }
 
+const activeUser = (userId) => and(eq(users.id, userId), eq(users.status, 'active'), isNull(users.deletedAt));
+
 async function findActiveUser(userId) {
   const [user] = await db.select()
     .from(users)
-    .where(and(eq(users.id, userId), eq(users.status, 'active'), isNull(users.deletedAt)))
+    .where(activeUser(userId))
     .limit(1);
   return user;
 }
 
-export async function findActiveWorkspaceMembership(userId, executor = db) {
-  const [membership] = await executor.select({
+function activeWorkspaceMembership(userId, executor) {
+  return executor.select({
     workspaceId: workspaces.id,
     workspaceSlug: workspaces.slug,
     workspaceName: workspaces.name,
@@ -44,6 +46,10 @@ export async function findActiveWorkspaceMembership(userId, executor = db) {
       isNull(workspaces.deletedAt),
     ))
     .limit(1);
+}
+
+export async function findActiveWorkspaceMembership(userId, executor = db) {
+  const [membership] = await activeWorkspaceMembership(userId, executor);
   return membership || null;
 }
 
@@ -120,10 +126,15 @@ function createAuthMiddleware({ allowApiKeys }) {
       return authenticationError(c);
     }
 
-    const user = await findActiveUser(payload.sub);
-    if (!user) return authenticationError(c);
-
-    const workspace = await findActiveWorkspaceMembership(user.id);
+    // Authorize with a single fresh snapshot and one database round trip.
+    const membership = activeWorkspaceMembership(users.id, db).as('membership');
+    const [identity] = await db.select({
+      user: getTableColumns(users),
+      workspace: { workspaceId: membership.workspaceId, workspaceSlug: membership.workspaceSlug,
+        workspaceName: membership.workspaceName, role: membership.role },
+    }).from(users).leftJoinLateral(membership, sql`true`).where(activeUser(payload.sub));
+    if (!identity) return authenticationError(c);
+    const { user, workspace } = identity;
     if (!workspace) return workspaceAccessError(c);
 
     c.set('auth', { ...payload, role: workspace.role, scopes: ['*'] });

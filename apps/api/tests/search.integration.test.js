@@ -20,9 +20,11 @@ integrationTest('multilingual literal search separates candidates and excludes s
     const record = (await write('/records', 'POST', { record_type: 'plain_text', source_id: source.id, title, content: { text: title } })).body.data;
     const second = (await write('/records', 'POST', { record_type: 'plain_text', title, content: { text: title } })).body.data;
     const indexPath = `/search/records/${record.id}/versions/${record.current_version.id}/index`;
-    const indexed = await write(indexPath, 'PUT', {});
+    const [indexed, concurrentIndex] = await Promise.all([write(indexPath, 'PUT', {}), write(indexPath, 'PUT', {})]);
     expect(indexed.response.status).toBe(200);
     expect(indexed.body.data.chunk_count).toBe(1);
+    expect(concurrentIndex.response.status).toBe(200);
+    expect(concurrentIndex.body.data).toEqual(indexed.body.data);
     expect((await write(indexPath, 'PUT', {})).body.data).toEqual(indexed.body.data);
     const hybrid = (mode) => request('/api/v1/search/hybrid?' + new URLSearchParams({ q: suffix, mode }), { headers });
     const candidates = await hybrid('candidate');

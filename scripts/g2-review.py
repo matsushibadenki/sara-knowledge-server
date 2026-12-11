@@ -4,11 +4,13 @@ import collections
 import csv
 import hashlib
 import json
+import re
 import statistics
 import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 from g2_source_isolation import (
     FORMAL_SCHEMA, case_source_identities, case_source_keys, diagnostic_sources,
     expand_development_sources, source_identities,
@@ -26,6 +28,39 @@ HELDOUT = "held-out"
 
 def readable_refs(refs):
     return "\n".join(f"{ref['url']} — {ref['locator']}" for ref in refs)
+
+
+def review_card(row):
+    def plain(text):
+        return re.sub(r"([\\`*_{}\[\]<>#|])", r"\\\1", " ".join(str(text).split()))
+
+    labels = {
+        "en": ("Question", "Expected decision", "Evidence to show", "Evidence to exclude", "As of", "Role", "None"),
+        "ja": ("設問", "期待する判定", "示す根拠", "除外する根拠", "基準日", "権限", "なし"),
+        "zh-CN": ("问题", "预期判定", "应展示的证据", "应排除的证据", "基准日期", "权限", "无"),
+    }
+    question, expected, allowed, forbidden, as_of, role, empty = labels[row["language"]]
+    decision, answer = json.loads(row["expected"])
+    refs = json.loads(row["sources"])
+    decision_text = f"`{plain(decision)}`"
+    if answer is not None:
+        decision_text += f" · {plain(answer)}"
+    lines = [f"## {plain(row['id'])}", "", f"{plain(row['language'])} · {plain(row['scenario'])}", ""]
+    for key, label in (("as_of", as_of), ("role", role)):
+        if row[key]:
+            lines.extend((f"**{label}**  {plain(row[key])}", ""))
+    lines.extend((f"**{question}**  {plain(row['question'])}", "",
+                  f"**{expected}**  {decision_text}", ""))
+    for side, label in (("allowed", allowed), ("forbidden", forbidden)):
+        lines.extend((f"**{label}**", ""))
+        for ref in refs[side]:
+            url = quote(ref["url"], safe=":/?#[]@!$&'()*+,;=%")
+            lines.append(f"- {plain(ref['locator'])}  <{url}>")
+        if not refs[side]:
+            lines.append(empty)
+        lines.append("")
+    lines.extend((f"SHA-256 `{row['fingerprint']}`", ""))
+    return "\n".join(lines)
 
 
 def row_for(case, packet):
@@ -194,6 +229,8 @@ def main():
     parser.add_argument("--scenario", choices=sorted(LIFECYCLE | {"lookup"}))
     parser.add_argument("--eligible-only", action="store_true", help="Exclude exposed or invalid held-out candidates")
     parser.add_argument("--limit", type=int, help="Maximum candidates in a held-out review batch")
+    parser.add_argument("--format", choices=("csv", "markdown"), default="csv",
+                        help="Render held-out review cards as Markdown instead of the submission CSV")
     parser.add_argument("--prioritize-missing", action="store_true",
                         help="Start an eligible pending batch with one case per missing language and lifecycle scenario")
     parser.add_argument("--development-run", action="append", default=[], type=Path,
@@ -208,6 +245,8 @@ def main():
         parser.error("--language and --scenario filter only heldout-queue and heldout-pending")
     if options.limit is not None and (options.limit < 1 or mode not in {"heldout-queue", "heldout-pending"}):
         parser.error("--limit requires a positive count and a held-out queue or pending mode")
+    if options.format == "markdown" and mode not in {"heldout-queue", "heldout-pending"}:
+        parser.error("Markdown is available for held-out review queues")
     if options.prioritize_missing and not (mode == "heldout-pending" and options.eligible_only):
         parser.error("--prioritize-missing requires heldout-pending and --eligible-only")
     if options.eligible_only and mode not in {"heldout-queue", "heldout-pending"}:
@@ -273,8 +312,6 @@ def main():
         heldout = mode.startswith("heldout-")
         with_evidence = lifecycle or heldout
         fields = (*CONTEXT, *EVIDENCE, *REVIEW, TIME, "sources") if with_evidence else (*FIELDS, TIME)
-        writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
-        writer.writeheader()
         selected = []
         for key, row in rows.items():
             if key in completed or key in excluded_rows or (lifecycle and row["scenario"] not in LIFECYCLE):
@@ -296,7 +333,14 @@ def main():
                     first_by_gap.setdefault(group, row)
             priority_ids = {row["id"] for row in first_by_gap.values()}
             selected = [*first_by_gap.values(), *(row for row in selected if row["id"] not in priority_ids)]
-        for row in selected[:options.limit]:
+        selected = selected[:options.limit]
+        if options.format == "markdown":
+            for row in selected:
+                print(review_card(row))
+            return
+        writer = csv.DictWriter(sys.stdout, fields, lineterminator="\n")
+        writer.writeheader()
+        for row in selected:
             if with_evidence:
                 refs = json.loads(row["sources"])
                 row = {**row, **dict(zip(EVIDENCE, (readable_refs(refs[side]) for side in ("allowed", "forbidden"))))}

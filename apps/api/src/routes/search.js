@@ -137,12 +137,17 @@ search.put('/records/:id/versions/:versionId/index',
       if (!(error instanceof RangeError)) throw error;
       return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TEXT_TOO_LARGE', message: error.message, details: [] } }, 413);
     }
-    if (chunks.length) await db.insert(recordSearchChunks).values(chunks.map((chunk) => ({
+    const inserted = chunks.length ? await db.insert(recordSearchChunks).values(chunks.map((chunk) => ({
       ...chunk, recordVersionId: ids.data.versionId, encoder: ENCODER,
-    }))).onConflictDoNothing();
-    const [indexed] = await db.execute(sql`SELECT count(*)::int AS chunk_count
-      FROM dataset.record_search_chunks WHERE record_version_id=${ids.data.versionId} AND encoder=${ENCODER}`);
-    return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: indexed.chunk_count }, meta: {}, error: null });
+    }))).onConflictDoNothing().returning({ ordinal: recordSearchChunks.ordinal }) : [];
+    let chunkCount = inserted.length;
+    // An idempotent replay or concurrent indexer can have inserted earlier.
+    if (!chunkCount || chunkCount < chunks.length) {
+      const [indexed] = await db.execute(sql`SELECT count(*)::int AS chunk_count
+        FROM dataset.record_search_chunks WHERE record_version_id=${ids.data.versionId} AND encoder=${ENCODER}`);
+      chunkCount = indexed.chunk_count;
+    }
+    return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: chunkCount }, meta: {}, error: null });
   });
 
 // Edition applicability is recorded on the immutable Record version. Unknown

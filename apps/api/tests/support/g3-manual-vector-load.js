@@ -36,8 +36,11 @@ async function reportHnswAllocation() {
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
   scale = 100_000, longDistractors = false, mixedContent = false, measurePhases = false, probeHnsw = false,
+  sustainedCycles = 0, fixedCorpus, seedOnly = false,
 }) {
-  const namespace = 'g3-manual-' + crypto.randomUUID();
+  if (seedOnly && !fixedCorpus) throw new Error('Set G3_FIXED_CORPUS to seed a reusable corpus.');
+  const namespace = fixedCorpus || 'g3-manual-' + crypto.randomUUID();
+  const distractorCount = scale - documents.length;
   await withWorkspaceFixture(async ({ request, headers, roleHeaders, scope }) => {
     const reviewer = await roleHeaders('reviewer');
     async function write(path, method, status, payload, auth = headers) {
@@ -53,7 +56,7 @@ export async function runManualVectorLoad({
     const entries = [];
     const corpusText = [...documents.map((doc) => `${doc.title} ${doc.excerpt}`), ...otherSections]
       .join('\n').normalize('NFKC').toLowerCase();
-    for (const doc of documents) {
+    for (const doc of seedOnly ? [] : documents) {
       if (noIntactTerms) {
         expect(doc.q.toLowerCase().split(' ').every((term) => !corpusText.includes(term))).toBe(true);
       }
@@ -63,9 +66,9 @@ export async function runManualVectorLoad({
       await approve(record);
       const indexed = await index(record);
       if (doc.minimumChunks) expect(indexed.chunk_count).toBeGreaterThanOrEqual(doc.minimumChunks);
-      entries.push({ ...doc, source, record, body, old: record.current_version.id });
+      entries.push({ ...doc, source, record, body });
     }
-    scope.defer(() => sql.begin(async (tx) => {
+    if (!fixedCorpus) scope.defer(() => sql.begin(async (tx) => {
       await tx`UPDATE dataset.records SET current_version_id=NULL WHERE external_system=${namespace}`;
       await tx`DELETE FROM dataset.record_versions v USING dataset.records r WHERE v.record_id=r.id AND r.external_system=${namespace}`;
       await tx`DELETE FROM dataset.records WHERE external_system=${namespace}`;
@@ -86,14 +89,17 @@ export async function runManualVectorLoad({
       return { n, title, body, content, chunks };
     });
     const loadStart = performance.now();
-    await sql.begin(async (tx) => {
+    if (fixedCorpus && !seedOnly) {
+      const [{ count }] = await sql`SELECT count(*)::int AS count FROM dataset.records WHERE external_system=${namespace}`;
+      expect(count).toBe(distractorCount);
+    } else await sql.begin(async (tx) => {
       await tx`CREATE TEMP TABLE manual_templates (n int, title text, body text, content jsonb, chunks jsonb) ON COMMIT DROP`;
       await tx`INSERT INTO manual_templates
         SELECT n, title, body, content, chunks FROM jsonb_to_recordset(${JSON.stringify(templates)}::jsonb)
           AS t(n int, title text, body text, content jsonb, chunks jsonb)`;
       await tx`INSERT INTO dataset.records (id, record_type, title, status, external_system, external_id)
         SELECT md5(${namespace} || i)::uuid, 'plain_text', t.title, 'approved', ${namespace}, i::text
-        FROM generate_series(1, ${scale - entries.length}::int) seed(i)
+        FROM generate_series(1, ${distractorCount}::int) seed(i)
         JOIN manual_templates t ON t.n=i%${templates.length}::int`;
       await tx`INSERT INTO dataset.record_versions (id, record_id, version_number, content, plain_text, is_current, source_pin_state, context_snapshot)
         SELECT md5(r.id::text)::uuid, r.id, 1, t.content,
@@ -111,6 +117,7 @@ export async function runManualVectorLoad({
     });
     const loadMs = performance.now() - loadStart;
     await sql`ANALYZE dataset.records, dataset.record_versions, dataset.record_search_chunks`;
+    if (seedOnly) return;
     async function reportStorage() {
       const [storage] = await sql`SELECT count(*)::int AS chunks,
         pg_total_relation_size('dataset.record_search_chunks')::float8 AS total_bytes,
@@ -210,9 +217,11 @@ export async function runManualVectorLoad({
     }
 
     if (!correctionWaves.length) return;
-    const waves = correctionWaves.map((operation) => entries.filter((entry) => entry.operation === operation));
-    const changing = waves.flat();
+    const groups = correctionWaves.map((operation) => entries.filter((entry) => entry.operation === operation));
+    const waves = Array.from({ length: sustainedCycles || 1 }, () => groups).flat();
+    const changing = groups.flat();
     expect(waves.every((wave) => wave.length > 0)).toBe(true);
+    const expired = new Set();
     const concurrent = [];
     let working = true;
     const readers = Promise.allSettled(Array.from({ length: clients }, async (_, client) => {
@@ -220,34 +229,50 @@ export async function runManualVectorLoad({
         const doc = changing[(client + n) % changing.length];
         const probe = (client + n) % 2 === 0;
         const { doc: target, q } = probe ? { doc, q: doc.fallback } : variants[(client + n) % variants.length];
-        const corrected = changing.filter(({ committed }) => committed);
+        // Capture only corrections known to have committed before the request.
+        // Reads already in flight may legally run against an earlier snapshot.
+        const expiredBeforeRead = [...expired];
         const result = await search(q);
         const ids = result.rows.map(({ version_id }) => version_id);
-        concurrent.push({ ...result, guarded: corrected.length > 0, probe, target,
-          leaked: corrected.some(({ old }) => ids.includes(old)) });
+        concurrent.push({ ...result, guarded: expiredBeforeRead.length > 0, probe, target,
+          leaked: ids.some((id) => expiredBeforeRead.includes(id)) });
       }
     }));
     const correct = async (doc) => {
-      await write(`/sources/${doc.source.id}`, 'PATCH', 200, { expected_revision: 1, title: doc.title + ' (revised)' });
-      doc.committed = performance.now();
+      const oldVersion = doc.record.current_version.id;
+      const source = await write(`/sources/${doc.source.id}`, 'PATCH', 200, {
+        expected_revision: doc.source.revision, title: `${doc.title} (revision ${doc.source.revision + 1})`,
+      });
+      doc.source = source;
+      const committed = performance.now();
+      expired.add(oldVersion);
+      const expiredAfterCorrection = [...expired];
       const old = await search(doc.fallback);
       expect(old.status).toBe(200);
-      expect(old.rows.some(({ version_id }) => version_id === doc.old)).toBe(false);
-      const [oldChunk] = await sql`SELECT count(*)::int AS count FROM dataset.record_search_chunks WHERE record_version_id=${doc.old}`;
+      expect(old.rows.some(({ version_id }) => expiredAfterCorrection.includes(version_id))).toBe(false);
+      const [oldChunk] = await sql`SELECT count(*)::int AS count FROM dataset.record_search_chunks WHERE record_version_id=${oldVersion}`;
       expect(oldChunk.count).toBeGreaterThan(0);
-      const replacement = await write(`/records/${doc.record.id}`, 'PATCH', 200, { ...doc.body, expected_version: 1 });
+      const replacement = await write(`/records/${doc.record.id}`, 'PATCH', 200, {
+        ...doc.body, expected_version: doc.record.current_version.version_number,
+      });
+      doc.record = replacement;
       const version = replacement.current_version.id;
       await approve(replacement);
+      const expiredBeforeIndex = [...expired];
       const beforeIndex = await search(doc.fallback);
-      expect(beforeIndex.rows.some(({ version_id }) => version_id === version)).toBe(false);
+      expect(beforeIndex.status).toBe(200);
+      expect(beforeIndex.rows.some(({ version_id }) => version_id === version || expiredBeforeIndex.includes(version_id))).toBe(false);
       const indexStart = performance.now();
-      await index(replacement);
+      const indexedVersion = await index(replacement);
       const indexed = performance.now();
       for (let attempt = 0; attempt < 10; attempt++) {
         const after = await search(doc.fallback);
         if (after.rows.some(({ version_id }) => version_id === version)) {
-          return { language: doc.language, operation: doc.operation, old_chunks: oldChunk.count, index_ms: indexed - indexStart,
-            correction_to_visible_ms: performance.now() - doc.committed, index_to_visible_ms: performance.now() - indexStart };
+          const visible = performance.now();
+          return { language: doc.language, operation: doc.operation, source_id: source.id, source_revision: source.revision,
+            old_chunks: oldChunk.count, new_chunks: indexedVersion.chunk_count, index_ms: indexed - indexStart,
+            pre_index_ms: indexStart - committed, index_commit_to_visible_ms: visible - indexed,
+            correction_to_visible_ms: visible - committed, index_to_visible_ms: visible - indexStart };
         }
       }
       return { language: doc.language, operation: doc.operation, old_chunks: oldChunk.count, index_ms: indexed - indexStart, correction_to_visible_ms: null };
@@ -256,7 +281,10 @@ export async function runManualVectorLoad({
     const loadStarted = performance.now();
     try {
       for (const [i, wave] of waves.entries()) {
-        if (i > 0 && wavePauseMs > 0) await Bun.sleep(wavePauseMs);
+        if (i > 0 && wavePauseMs > 0) {
+          const delay = sustainedCycles ? loadStarted + i * wavePauseMs - performance.now() : wavePauseMs;
+          if (delay > 0) await Bun.sleep(delay);
+        }
         const settled = await Promise.allSettled(wave.map(correct));
         updates.push(...settled);
         if (settled.some(({ status }) => status === 'rejected')) break;
@@ -265,6 +293,7 @@ export async function runManualVectorLoad({
       working = false;
     }
     const reads = await readers;
+    const loadMsWithCorrections = performance.now() - loadStarted;
     for (const result of [...updates, ...reads]) if (result.status === 'rejected') throw result.reason;
     const guarded = concurrent.filter(({ guarded, status }) => guarded && status === 200);
     expect(guarded.length).toBeGreaterThan(0);
@@ -272,16 +301,39 @@ export async function runManualVectorLoad({
     expect(leaks).toHaveLength(0);
     const discovery = concurrent.filter(({ target, probe }) => target && !probe);
     const noAnswer = concurrent.filter(({ target, probe }) => !target && !probe);
+    const corrections = updates.map(({ value }) => value);
+    let jobWaits = [];
+    if (sustainedCycles) {
+      expect(corrections.filter(({ correction_to_visible_ms }) => correction_to_visible_ms !== null)).toHaveLength(changing.length * sustainedCycles);
+      expect(concurrent.filter(({ status }) => status !== 200)).toHaveLength(0);
+      expect(noAnswer.filter(({ rows }) => rows.length > 0)).toHaveLength(0);
+      // checked_at uses the Worker statement's now(). Wait after the timed
+      // writes and reads so polling does not affect search or index timings.
+      const keys = corrections.map(({ source_id, source_revision }) => ({ source_id, source_revision }));
+      const deadline = performance.now() + 10_000;
+      while (performance.now() < deadline) {
+        jobWaits = await sql`SELECT j.source_id,j.source_revision,extract(epoch FROM (j.checked_at-j.queued_at))::float8 * 1000 AS wait_ms
+          FROM jsonb_to_recordset(${JSON.stringify(keys)}::jsonb) AS expected(source_id uuid, source_revision int)
+          JOIN memory.evidence_revalidation_jobs j USING (source_id, source_revision) WHERE j.checked_at IS NOT NULL`;
+        if (jobWaits.length === keys.length) break;
+        await Bun.sleep(100);
+      }
+      expect(jobWaits).toHaveLength(keys.length);
+    }
     console.log(JSON.stringify({ g3_manual_overlap: {
       ...describe(concurrent.filter(({ status }) => status === 200).map(({ elapsed }) => elapsed)),
-      clients, waves: waves.length, wall_ms: performance.now() - loadStarted, queries: concurrent.length, errors: concurrent.filter(({ status }) => status !== 200).length,
+      clients, waves: waves.length, wall_ms: loadMsWithCorrections, queries: concurrent.length, errors: concurrent.filter(({ status }) => status !== 200).length,
       discovery: discovery.length, discovery_hits: discovery.filter(({ target: doc, rows }) => hit({ doc, rows })).length,
       discovery_latency_by_language: Object.fromEntries(languages.map((language) => [language, describe(discovery
         .filter(({ target, status }) => target.language === language && status === 200).map(({ elapsed }) => elapsed))])),
       negative_queries: noAnswer.length, false_hits: noAnswer.filter(({ rows }) => rows.length > 0).length,
-      guarded: guarded.length, stale: leaks.length, corrections: updates.map(({ value }) => value),
-      index_to_visible: describe(updates.flatMap(({ value }) => value.index_to_visible_ms ?? [])),
-      index_request: describe(updates.map(({ value }) => value.index_ms)),
+      guarded: guarded.length, stale: leaks.length, corrections,
+      revalidation_wait: describe(jobWaits.map(({ wait_ms }) => wait_ms)),
+      pre_index: describe(corrections.flatMap(({ pre_index_ms }) => pre_index_ms ?? [])),
+      index_to_visible: describe(corrections.flatMap(({ index_to_visible_ms }) => index_to_visible_ms ?? [])),
+      index_request: describe(corrections.map(({ index_ms }) => index_ms)),
+      index_commit_to_visible: describe(corrections.flatMap(({ index_commit_to_visible_ms }) => index_commit_to_visible_ms ?? [])),
+      correction_to_visible: describe(corrections.flatMap(({ correction_to_visible_ms }) => correction_to_visible_ms ?? [])),
     } }));
     if (probeHnsw) await reportHnswAllocation();
   });
