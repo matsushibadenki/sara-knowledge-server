@@ -16,11 +16,24 @@ test('an exact JSON mirror keeps the original windows covering the prose', () =>
   expect(chunks.some(({ ordinal }) => ordinal === legacy.at(-1).ordinal)).toBe(false);
 });
 
-test('structured JSON context and the original input limit still apply', () => {
+test('a mirrored text value can be compacted without removing surrounding structured fields', () => {
+  const title = '📖 Operating notes';
+  const text = '設定例「a\\"b」🧪 の稼働確認。\n'.repeat(160);
+  const content = { before: 'independent heading', text, after: { value: 'unique-setting' } };
+  const legacy = chunkSearchText([title, text, JSON.stringify(content)].join(' '));
+  const retained = chunkRecordSearchText({ title, text, content });
+
+  expect(retained.length).toBeLessThan(legacy.length);
+  for (const chunk of retained) expect(chunk).toEqual(legacy.find(({ ordinal }) => ordinal === chunk.ordinal));
+  expect(retained.some(({ content }) => content.includes('independent heading'))).toBe(true);
+  expect(retained.some(({ content }) => content.includes('unique-setting'))).toBe(true);
+});
+
+test('distinct and ambiguous JSON text and the original input limit still apply', () => {
   const title = 'Operating notes';
   const text = 'Use the verified configuration. '.repeat(85);
   for (const content of [
-    { text, constraints: ['Review tokens before publication.'] },
+    { text, nested: { text } },
     { text: 'Additional context for the JSON input. '.repeat(85) },
   ]) {
     expect(chunkRecordSearchText({ title, text, content }))

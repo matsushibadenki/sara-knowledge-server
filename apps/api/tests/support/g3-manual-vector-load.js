@@ -13,7 +13,7 @@ const describe = (values) => {
 
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
-  scale = 100_000, longDistractors = false,
+  scale = 100_000, longDistractors = false, mixedContent = false,
 }) {
   const namespace = 'g3-manual-' + crypto.randomUUID();
   await withWorkspaceFixture(async ({ request, headers, roleHeaders, scope }) => {
@@ -36,7 +36,7 @@ export async function runManualVectorLoad({
         expect(doc.q.toLowerCase().split(' ').every((term) => !corpusText.includes(term))).toBe(true);
       }
       const source = await write('/sources', 'POST', 201, { title: doc.title, source_type: 'manual', url: doc.url });
-      const body = { title: doc.title, plain_text: doc.excerpt, content: { text: doc.excerpt }, source_id: source.id };
+      const body = { title: doc.title, plain_text: doc.excerpt, content: doc.content ?? { text: doc.excerpt }, source_id: source.id };
       const record = await write('/records', 'POST', 201, { ...body, record_type: 'plain_text' });
       await approve(record);
       const indexed = await index(record);
@@ -51,23 +51,30 @@ export async function runManualVectorLoad({
     const templates = Array.from({ length: longDistractors ? 96 : 768 }, (_, n) => {
       const body = otherSections[n % otherSections.length] + ` [${n}]`;
       const title = longDistractors ? `Development note ${n}` : body;
-      const chunks = longDistractors ? chunkRecordSearchText({ title, text: body, content: { text: body } })
+      const layout = mixedContent ? Math.floor(n / otherSections.length) % 3 : 0;
+      const content = [
+        { text: body },
+        { text: body, layout: 'supplemented', settings: { mode: 'preview', approved_for: 'diagnostics' } },
+        { text: otherSections[n % otherSections.length].split('\n\n')[0], layout: 'distinct',
+          settings: { mode: 'validation', approved_for: 'maintenance logging' } },
+      ][layout];
+      const chunks = longDistractors ? chunkRecordSearchText({ title, text: body, content })
         : [{ ordinal: 0, content: body, embedding: encodeSearchText(body) }];
       if (longDistractors) expect(chunks.length).toBeGreaterThan(1);
-      return { n, title, body, chunks };
+      return { n, title, body, content, chunks };
     });
     const loadStart = performance.now();
     await sql.begin(async (tx) => {
-      await tx`CREATE TEMP TABLE manual_templates (n int, title text, body text, chunks jsonb) ON COMMIT DROP`;
+      await tx`CREATE TEMP TABLE manual_templates (n int, title text, body text, content jsonb, chunks jsonb) ON COMMIT DROP`;
       await tx`INSERT INTO manual_templates
-        SELECT n, title, body, chunks FROM jsonb_to_recordset(${JSON.stringify(templates)}::jsonb)
-          AS t(n int, title text, body text, chunks jsonb)`;
+        SELECT n, title, body, content, chunks FROM jsonb_to_recordset(${JSON.stringify(templates)}::jsonb)
+          AS t(n int, title text, body text, content jsonb, chunks jsonb)`;
       await tx`INSERT INTO dataset.records (id, record_type, title, status, external_system, external_id)
         SELECT md5(${namespace} || i)::uuid, 'plain_text', t.title, 'approved', ${namespace}, i::text
         FROM generate_series(1, ${scale - entries.length}::int) seed(i)
         JOIN manual_templates t ON t.n=i%${templates.length}::int`;
       await tx`INSERT INTO dataset.record_versions (id, record_id, version_number, content, plain_text, is_current, source_pin_state, context_snapshot)
-        SELECT md5(r.id::text)::uuid, r.id, 1, jsonb_build_object('text', t.body),
+        SELECT md5(r.id::text)::uuid, r.id, 1, t.content,
           t.body, true, 'none', jsonb_build_object('title', r.title)
         FROM dataset.records r JOIN manual_templates t ON t.n=r.external_id::int%${templates.length}::int
         WHERE r.external_system=${namespace}`;

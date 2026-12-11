@@ -4,6 +4,7 @@ export const ENCODER = 'char-ngram-hash/1';
 export const DIMENSIONS = 256;
 export const MAX_RECORD_CHARS = 32_768;
 const OVERLAPPING_CHUNK_STRIDE = 768;
+const OVERLAPPING_CHUNK_WIDTH = 896;
 const PASSAGE_START = Math.ceil(MAX_RECORD_CHARS / OVERLAPPING_CHUNK_STRIDE);
 const MAX_PASSAGES = 64;
 
@@ -78,8 +79,8 @@ function* searchWindows(text) {
   const points = Array.from(text);
   if (points.length > MAX_RECORD_CHARS) throw new RangeError('Record search text exceeds 32768 characters.');
   for (let i = 0; i < points.length; i += OVERLAPPING_CHUNK_STRIDE) {
-    yield { ordinal: i / OVERLAPPING_CHUNK_STRIDE, content: points.slice(i, i + 896).join('') };
-    if (i + 896 >= points.length) break;
+    yield { ordinal: i / OVERLAPPING_CHUNK_STRIDE, content: points.slice(i, i + OVERLAPPING_CHUNK_WIDTH).join('') };
+    if (i + OVERLAPPING_CHUNK_WIDTH >= points.length) break;
   }
 }
 
@@ -96,16 +97,36 @@ export function chunkSearchText(text, gramCodes = new Map()) {
   return encodeWindows(searchWindows(text), gramCodes);
 }
 
+function keepRecordWindows(windows, prefix, json, text, content) {
+  if (!text || content?.text !== text) return windows;
+  const prefixLength = Array.from(prefix).length;
+  const startOf = ({ ordinal }) => ordinal * OVERLAPPING_CHUNK_STRIDE;
+  if (Object.keys(content).length === 1) {
+    // Retain the original prose and the window that crosses its end.
+    return windows.filter((window) => startOf(window) < prefixLength);
+  }
+
+  const field = JSON.stringify({ text }).slice(1, -1);
+  const offset = json.indexOf(field);
+  // A nested object may also contain the exact serialized field. A unique
+  // match lets us locate the top-level value without dropping either copy by guess.
+  if (offset < 0 || offset !== json.lastIndexOf(field)) return windows;
+  const valueStart = offset + '"text":"'.length;
+  const valueEnd = offset + field.length - 1;
+  const start = prefixLength + 1 + Array.from(json.slice(0, valueStart)).length;
+  const end = start + Array.from(json.slice(valueStart, valueEnd)).length;
+  return windows.filter((window) => {
+    const from = startOf(window);
+    return from < start || from + OVERLAPPING_CHUNK_WIDTH > end;
+  });
+}
+
 export function chunkRecordSearchText({ title, text, content }) {
   const gramCodes = new Map();
   const prefix = [title, text].filter(Boolean).join(' ');
-  const original = [...searchWindows([prefix, JSON.stringify(content)].filter(Boolean).join(' '))];
-  const mirrored = text && content?.text === text && Object.keys(content).length === 1;
-  const prefixLength = mirrored ? Array.from(prefix).length : Infinity;
-  // Retain windows that cover the original prose, including the one crossing
-  // the JSON boundary. The remaining windows contain only another copy.
-  const windows = original.filter(({ ordinal }) => ordinal * OVERLAPPING_CHUNK_STRIDE < prefixLength);
-  const chunks = encodeWindows(windows, gramCodes);
+  const json = JSON.stringify(content);
+  const original = [...searchWindows([prefix, json].filter(Boolean).join(' '))];
+  const chunks = encodeWindows(keepRecordWindows(original, prefix, json, text, content), gramCodes);
   if (original.length <= 1) return chunks;
 
   // Reserve the same paragraph ordinals as before, even when mirror windows

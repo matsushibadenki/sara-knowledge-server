@@ -3,6 +3,7 @@ import manifest from './support/g3-long-manual-development-sources.json';
 import { runManualVectorLoad } from './support/g3-manual-vector-load.js';
 
 const benchmark = process.env.RUN_G3_LONG_MANUAL_LOAD === '1' ? test : test.skip;
+const mixedContent = process.env.G3_MIXED_CONTENT === '1';
 const queries = {
   'en-US': {
     margin: ['Can positive margins expand the root bounding rectangle?', 'Why do returned margin offsets have four components?'],
@@ -42,12 +43,14 @@ const documents = manifest.sources.map((source) => {
   const [q, alternate] = queries[source.language][source.operation];
   // Keep the answer between shared sections, away from the title and the end.
   const excerpt = [...common, ...common, source.excerpt, ...common, ...common].join('\n\n');
-  return { ...source, q, alternate, fallback: q, excerpt, minimumChunks: 2 };
+  const content = !mixedContent || source.operation === 'margin' ? { text: excerpt }
+    : { text: source.operation === 'storage' ? excerpt : source.excerpt, settings: { audience: 'browser developers' } };
+  return { ...source, q, alternate, fallback: q, excerpt, content, minimumChunks: 2 };
 });
 
 benchmark('G3 long manuals and long distractors during Source corrections', async () => {
-  await runManualVectorLoad({ documents, otherSections, absent, longDistractors: true,
+  await runManualVectorLoad({ documents, otherSections, absent, longDistractors: true, mixedContent,
     correctionWaves: ['margin', 'storage', 'channel'],
     wavePauseMs: Number(process.env.G3_WAVE_PAUSE_MS || '10000'),
     scale: Number(process.env.G3_LOAD_SCALE || '10000') });
-}, 600_000);
+}, 1_800_000);

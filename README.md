@@ -12,15 +12,15 @@ When an AI system's sources are corrected or its model is replaced, it can be di
 
 The API and worker are at the prototype stage. The [roadmap](docs/roadmap.en.md) tracks implemented capabilities, retrieval benchmarks, and production validation. See the [documentation index](docs/README.md), [lexical search](docs/lexical-search.md), [hybrid search](docs/hybrid-search.md), and [snapshot bundles](docs/snapshot-bundle.md).
 
-### Progress and open issues · 2026-12-10
+### Progress and open issues · 2026-12-11
 
 SARA is worth developing as a knowledge base for AI applications that need to trace corrections. Confirmed retrieval checks the source revision at query time and excludes invalidated evidence while old index entries remain. The advantage over simple RAG remains unproven.
 
 - **G0–G1 Integrity and correction.** Source and evidence revision pins, invalidation, re-review, downstream impact tracing, and SHA-256 reproducibility bundles are implemented. Development CI verified coordinated database and object-store restore, including reference and hash checks. [Evidence revalidation](docs/evidence-revalidation.md) · [Restore verification](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 Retrieval and evaluation.** Trilingual search and review screens, historical retrieval, and answer abstention with citations for conflicting evidence are implemented. The independent set has 324 eligible candidates, 108 per language. There are 25 recorded Japanese approvals, eight of which qualify for the independent evaluation after checking for overlap with development sources. English and Simplified Chinese each have zero approvals. [Independent review](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 Local load tests.** At 100,000 Records and 20 clients, the revised search had a p95 of 233.0 ms during corrections and returned zero obsolete revisions in 8,524 checks. In a separate long-document test at 10,000 Records and 20 clients, skipping duplicate JSON prose cut storage used by the chunk table and its indexes by 10.4–21.6% for freshly indexed Records across two trials, with first-place hits holding at 144/144 in each. [100,000-Record test](docs/g3-long-passages-2026-12-09.md) · [Long-document test](docs/g3-mirrored-prose-2026-12-10.md)
+- **G3 Local load tests.** At 100,000 mixed long-document Records and 20 clients, the new indexing kept 144/144 first-place hits and returned zero obsolete revisions in 10,560 post-correction reads. The chunk count fell 1.5%. Total allocated storage rose 0.3%, and post-load search p95 rose from 97.5 to 339.3 ms in this comparison. [Mixed-document test](docs/g3-mixed-prose-2026-12-11.md)
 
-**Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Repeat the long-document test at 100,000 Records with mixed document layouts. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
+**Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Repeat the 100,000-Record mixed-document test with first-run and warmed search measured separately. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
 
 **Local setup.** Use Docker with Compose v2. Run step 1 in the [shared setup](#local-setup), replace the example database, MinIO, JWT and administrator secrets in `.env`, then run step 2. The admin interface defaults to [localhost:3000](http://localhost:3000) and the API to [localhost:4000](http://localhost:4000/health/ready). The example credentials are for local development.
 
@@ -36,15 +36,15 @@ AIが使った出典が訂正されたり、モデルが入れ替わったりす
 
 APIとWorkerはプロトタイプ段階です。実装済み機能、検索評価、本番検証の進捗は[ロードマップ](docs/roadmap.md)を参照してください。[ドキュメント索引](docs/README.md)、[字句検索](docs/lexical-search.md)、[併用検索](docs/hybrid-search.md)、[再現バンドル](docs/snapshot-bundle.md)も参照できます。
 
-### 現在の進捗と課題 · 2026-12-10
+### 現在の進捗と課題 · 2026-12-11
 
 SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤として、開発を続ける価値があります。確定検索は照会時に出典の版を確認し、訂正・撤回で失効した根拠を旧索引が残っていても除外します。単純RAGに対する導入価値の優位性は引き続き検証中です。
 
 - **G0〜G1 整合性と訂正。** 出典と根拠の版固定、失効判定、再レビュー、下流への影響追跡、SHA-256で検証できる再現バンドルを実装済みです。開発CIでDBとオブジェクトストアの協調復元を行い、参照とハッシュを検証しました。 [根拠の再検証](docs/evidence-revalidation.md) · [復元の検証](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 検索と価値評価。** 三言語の検索とレビュー画面、時点検索、矛盾する根拠を提示して回答を保留する機能を実装済みです。独立評価候補は324問、各言語108問です。日本語の人手承認は累計25問で、開発出典との重複を照合した結果、独立評価に算入できるのは8問です。英語と簡体字中国語の承認は各0問です。 [独立評価レビュー](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 ローカル負荷試験。** 10万Record・20並行の訂正負荷で検索p95は233.0 ms、訂正後の8,524照会で旧版返却は0件でした。別の長文主体の1万件・20並行試験では、JSON内の重複本文を省いて新規に索引を作った際のチャンク表と索引の合計容量を10.4〜21.6%削減し、2試行とも首位命中144/144を維持しました。 [10万件試験](docs/g3-long-passages-2026-12-09.md) · [長文試験](docs/g3-mirrored-prose-2026-12-10.md)
+- **G3 ローカル負荷試験。** 長文と構造化JSONが混在する10万件・20並行で、首位命中144/144を維持し、訂正後の10,560照会で旧版返却は0件でした。チャンク数は1.5%減りました。今回の比較では、索引を含む合計容量は0.3%増え、投入後の検索p95は97.5 msから339.3 msに上がりました。 [長文混在試験](docs/g3-mixed-prose-2026-12-11.md)
 
-**次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。長文主体の試験は文書構造を混ぜて10万件で再計測します。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
+**次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。長文混在の10万件で、初回検索とウォームアップ後を分けて再計測します。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
 
 **ローカル起動。** DockerとCompose v2が必要です。[共通手順](#local-setup)の手順1を実行し、`.env` のDB・MinIO・JWT・管理者の秘密情報を変更してから手順2へ進みます。既定では管理画面が [localhost:3000](http://localhost:3000)、APIが [localhost:4000](http://localhost:4000/health/ready) です。サンプルの認証情報はローカル開発用です。
 
@@ -60,15 +60,15 @@ SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤と�
 
 API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生产验证的进度请见[路线图](docs/roadmap.zh-CN.md)。另见[文档索引](docs/README.md)、[字面检索](docs/lexical-search.md)、[混合检索](docs/hybrid-search.md)与[复现包](docs/snapshot-bundle.md)。
 
-### 当前进展与待解决问题 · 2026-12-10
+### 当前进展与待解决问题 · 2026-12-11
 
 SARA 适用于需要追踪更正过程的 AI 知识库，值得继续开发。已确认检索在查询时校验来源版本，即使旧索引仍存在，也会排除因更正或撤回而失效的证据。相对简单 RAG 的应用优势仍待验证。
 
 - **G0–G1 一致性与更正。** 已实现来源与证据的版本绑定、失效判定、复审、下游影响追踪，以及可用 SHA-256 校验的复现包。开发 CI 已验证数据库与对象存储的协调恢复，并核验引用与哈希。 [证据重新验证](docs/evidence-revalidation.md) · [恢复验证](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 检索与价值评估。** 已实现三语检索和审核界面、按指定时间检索，以及在证据冲突时展示出处并暂缓作答。独立评估候选共 324 道，每种语言 108 道。日语累计人工批准 25 道，核对与开发来源的重叠后，8 道可计入独立评估。英语和简体中文各批准 0 道。 [独立评估审核](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 本地负载测试。** 在 10 万条记录、20 并发的更正负载下，检索 p95 为 233.0 毫秒，更正后的 8,524 次查询均未返回旧版。另一项以长文为主的 1 万条记录、20 并发测试省略了 JSON 中的重复正文，新建索引时，分块表及其索引的总容量下降 10.4% 至 21.6%，两轮首位命中均为 144/144。 [10 万条记录测试](docs/g3-long-passages-2026-12-09.md) · [长文测试](docs/g3-mirrored-prose-2026-12-10.md)
+- **G3 本地负载测试。** 在十万条混合长文记录、20 并发条件下，首位命中保持 144/144，更正后的 10,560 次查询均未返回旧版。分块数减少 1.5%。在本次对照中，包含索引的分配总容量增加 0.3%，导入后的检索 p95 从 97.5 毫秒升至 339.3 毫秒。 [混合长文测试](docs/g3-mixed-prose-2026-12-11.md)
 
-**下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。混合不同文档结构，将长文测试扩大至 10 万条记录。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
+**下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。在十万条混合长文记录上分别复测首次检索和预热后的时延。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
 
 **本地启动。** 需要 Docker 和 Compose v2。先执行[通用步骤](#local-setup)的步骤 1，替换 `.env` 中的数据库、MinIO、JWT 和管理员密钥，再执行步骤 2。管理界面默认为 [localhost:3000](http://localhost:3000)，API 默认为 [localhost:4000](http://localhost:4000/health/ready)。示例凭据仅供本地开发使用。
 

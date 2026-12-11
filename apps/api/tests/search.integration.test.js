@@ -364,6 +364,28 @@ integrationTest('explicit reindex adds deduplicated paragraphs and confirmed sea
   });
 }, 30_000);
 
+integrationTest('new indexes retain vector evidence from unique JSON fields next to a repeated body', async () => {
+  await withWorkspaceFixture(async ({ request, headers }) => {
+    const title = 'Layout diagnostics';
+    const text = 'Recheck the inspection panel and save diagnostic logs. '.repeat(47);
+    const detail = '使用 borderBoxSize 获取被观察元素的边框盒尺寸。返回值是数组，可分别表示不同的布局片段。';
+    const content = { text, settings: { reference: detail.repeat(8) } };
+    const created = await request('/api/v1/records', { method: 'POST', headers,
+      body: JSON.stringify({ title, record_type: 'plain_text', plain_text: text, content }) });
+    expect(created.response.status).toBe(201);
+    const record = created.body.data;
+    const version = record.current_version.id;
+    const indexed = await request(`/api/v1/search/records/${record.id}/versions/${version}/index`,
+      { method: 'PUT', headers });
+    expect(indexed.response.status).toBe(200);
+    expect(indexed.body.data.chunk_count).toBeLessThan(chunkSearchText([title, text, JSON.stringify(content)].join(' ')).length);
+    const query = new URLSearchParams({ q: '如何获取每个布局片段对应的边框盒尺寸？', mode: 'candidate' });
+    const result = await request('/api/v1/search/hybrid?' + query, { headers });
+    expect(result.response.status).toBe(200);
+    expect(result.body.data).toMatchObject([{ version_id: version, lexical_match: false, typo_match: false }]);
+  });
+}, 30_000);
+
 integrationTest('hybrid typo and vector matches respect approval and current source revisions', async () => {
   await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
     const reviewer = await roleHeaders('reviewer');
