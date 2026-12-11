@@ -9,6 +9,20 @@ import gitManuals from './support/g3-git-development-sources.json';
 
 const integrationTest = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
 
+integrationTest('CJK bigrams preserve run boundaries and supplementary characters', async () => {
+  const lastHanPair = String.fromCodePoint(0x323AE, 0x323AF);
+  const outsideRange = String.fromCodePoint(0x323B0);
+  const sample = `日本語。日本語。簡体中文。简体中文。かなーか 甲X乙 𠀀𠀁😀𠀂𠀃 豈更 ${lastHanPair}${outsideRange}文`;
+  const [row] = await db.execute(sql`SELECT dataset.search_cjk_bigrams(${sample}) AS grams,
+    dataset.search_cjk_bigrams('ascii only') AS ascii,
+    dataset.search_cjk_bigrams(NULL) AS missing`);
+  expect(row.grams.toSorted()).toEqual([
+    '日本', '本語', '簡体', '体中', '中文', '简体', 'かな', 'なー', 'ーか', '𠀀𠀁', '𠀂𠀃', '豈更', lastHanPair,
+  ].toSorted());
+  expect(row.ascii).toEqual([]);
+  expect(row.missing).toBeNull();
+});
+
 integrationTest('multilingual literal search separates candidates and excludes stale confirmed knowledge', async () => {
   await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
     const reviewer = await roleHeaders('reviewer');

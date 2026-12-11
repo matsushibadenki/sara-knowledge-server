@@ -12,15 +12,15 @@ When an AI system's sources are corrected or its model is replaced, it can be di
 
 The API and worker are at the prototype stage. The [roadmap](docs/roadmap.en.md) tracks implemented capabilities, retrieval benchmarks, and production validation. See the [documentation index](docs/README.md), [lexical search](docs/lexical-search.md), [hybrid search](docs/hybrid-search.md), and [snapshot bundles](docs/snapshot-bundle.md).
 
-### Progress and open issues · 2026-12-11
+### Progress and open issues · 2026-12-12
 
 SARA is worth developing as a knowledge base for AI applications that need to trace corrections. Confirmed retrieval checks the source revision at query time and excludes invalidated evidence while old index entries remain. The advantage over simple RAG remains unproven.
 
 - **G0–G1 Integrity and correction.** Source and evidence revision pins, invalidation, re-review, downstream impact tracing, and SHA-256 reproducibility bundles are implemented. Development CI verified coordinated database and object-store restore, including reference and hash checks. [Evidence revalidation](docs/evidence-revalidation.md) · [Restore verification](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 Retrieval and evaluation.** Trilingual search and review screens, historical retrieval, and answer abstention with citations for conflicting evidence are implemented. The independent set has 324 eligible candidates, 108 per language. There are 25 recorded Japanese approvals, eight of which qualify for the independent evaluation after checking for overlap with development sources. English and Simplified Chinese each have zero approvals. Review cards show the expected decision and source passages together. [Independent review](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 Local load tests.** At 100,000 mixed long-document Records and 20 clients, alternating two runs of each version shortened revalidation wait p95 from 495.8–496.4 ms to 24.8–42.1 ms and index catch-up p95 from 130.0–153.1 ms to 109.4–111.8 ms. Search p95 varied, and the index catch-up gain did not recur with a shared initial index. All 290,861 guarded reads across the six runs excluded obsolete revisions. [Sustained correction test](docs/g3-sustained-corrections-2026-12-11.md)
+- **G3 Local load tests.** At 100,000 Records and 20 clients, search admission accounted for 69–70% of time in the slowest 5% of requests. Deduplicating input runs during CJK index generation lowered replacement Record API p95 from 254–259 ms to 149–161 ms. All 64,215 guarded reads excluded obsolete revisions. [Latency analysis](docs/g3-search-latency-2026-12-12.md)
 
-**Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Repeat the 100,000-Record test under a longer correction load and measure search waits and indexing separately. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
+**Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Identify the query families that keep search slots occupied and measure their plans under corrections. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
 
 **Local setup.** Use Docker with Compose v2. Run step 1 in the [shared setup](#local-setup), replace the example database, MinIO, JWT and administrator secrets in `.env`, then run step 2. The admin interface defaults to [localhost:3000](http://localhost:3000) and the API to [localhost:4000](http://localhost:4000/health/ready). The example credentials are for local development.
 
@@ -36,15 +36,15 @@ AIが使った出典が訂正されたり、モデルが入れ替わったりす
 
 APIとWorkerはプロトタイプ段階です。実装済み機能、検索評価、本番検証の進捗は[ロードマップ](docs/roadmap.md)を参照してください。[ドキュメント索引](docs/README.md)、[字句検索](docs/lexical-search.md)、[併用検索](docs/hybrid-search.md)、[再現バンドル](docs/snapshot-bundle.md)も参照できます。
 
-### 現在の進捗と課題 · 2026-12-11
+### 現在の進捗と課題 · 2026-12-12
 
 SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤として、開発を続ける価値があります。確定検索は照会時に出典の版を確認し、訂正・撤回で失効した根拠を旧索引が残っていても除外します。単純RAGに対する導入価値の優位性は引き続き検証中です。
 
 - **G0〜G1 整合性と訂正。** 出典と根拠の版固定、失効判定、再レビュー、下流への影響追跡、SHA-256で検証できる再現バンドルを実装済みです。開発CIでDBとオブジェクトストアの協調復元を行い、参照とハッシュを検証しました。 [根拠の再検証](docs/evidence-revalidation.md) · [復元の検証](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 検索と価値評価。** 三言語の検索とレビュー画面、時点検索、矛盾する根拠を提示して回答を保留する機能を実装済みです。独立評価候補は324問、各言語108問です。日本語の人手承認は累計25問で、開発出典との重複を照合した結果、独立評価に算入できるのは8問です。英語と簡体字中国語の承認は各0問です。レビューカードで期待する判定と出典の該当箇所をまとめて確認できます。 [独立評価レビュー](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 ローカル負荷試験。** 長文混在10万件・20並行で変更前後を2回ずつ交互に実行しました。再検証ジョブ待ちp95は495.8〜496.4 msから24.8〜42.1 ms、索引追従p95は130.0〜153.1 msから109.4〜111.8 msに短縮しました。検索p95は試行により変動し、初期索引をそろえた追加比較では索引追従の短縮も再現しませんでした。6試行の監視対象290,861照会はすべて旧版を除外しました。 [継続訂正負荷試験](docs/g3-sustained-corrections-2026-12-11.md)
+- **G3 ローカル負荷試験。** 10万件・20並行で、最も遅い5%の照会時間の69〜70%は検索枠待ちでした。CJK索引生成で重複区間を省き、新版Record作成APIのp95は254〜259 msから149〜161 msに短縮しました。監視対象64,215照会で旧版返却は0件でした。 [遅延の分析](docs/g3-search-latency-2026-12-12.md)
 
-**次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。長文混在の10万件で訂正負荷を延長し、検索待ちと索引処理を分けて測ります。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
+**次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。検索枠を長く占有する照会の種類を特定し、訂正負荷中の実行計画を測ります。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
 
 **ローカル起動。** DockerとCompose v2が必要です。[共通手順](#local-setup)の手順1を実行し、`.env` のDB・MinIO・JWT・管理者の秘密情報を変更してから手順2へ進みます。既定では管理画面が [localhost:3000](http://localhost:3000)、APIが [localhost:4000](http://localhost:4000/health/ready) です。サンプルの認証情報はローカル開発用です。
 
@@ -60,15 +60,15 @@ SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤と�
 
 API 和 Worker 目前处于原型阶段。已实现功能、检索评估和生产验证的进度请见[路线图](docs/roadmap.zh-CN.md)。另见[文档索引](docs/README.md)、[字面检索](docs/lexical-search.md)、[混合检索](docs/hybrid-search.md)与[复现包](docs/snapshot-bundle.md)。
 
-### 当前进展与待解决问题 · 2026-12-11
+### 当前进展与待解决问题 · 2026-12-12
 
 SARA 适用于需要追踪更正过程的 AI 知识库，值得继续开发。已确认检索在查询时校验来源版本，即使旧索引仍存在，也会排除因更正或撤回而失效的证据。相对简单 RAG 的应用优势仍待验证。
 
 - **G0–G1 一致性与更正。** 已实现来源与证据的版本绑定、失效判定、复审、下游影响追踪，以及可用 SHA-256 校验的复现包。开发 CI 已验证数据库与对象存储的协调恢复，并核验引用与哈希。 [证据重新验证](docs/evidence-revalidation.md) · [恢复验证](docs/coordinated-backup-restore-progress-2026-10-15.md)
 - **G2 检索与价值评估。** 已实现三语检索和审核界面、按指定时间检索，以及在证据冲突时展示出处并暂缓作答。独立评估候选共 324 道，每种语言 108 道。日语累计人工批准 25 道，核对与开发来源的重叠后，8 道可计入独立评估。英语和简体中文各批准 0 道。审核卡片可同时查看预期判定与出处段落。 [独立评估审核](docs/g2-independent-review-supplement-2026-12-09.md)
-- **G3 本地负载测试。** 十万条混合长文记录、20 并发，两个版本交替各运行两次。重新验证任务等待 p95 从 495.8–496.4 毫秒降至 24.8–42.1 毫秒，索引追赶 p95 从 130.0–153.1 毫秒降至 109.4–111.8 毫秒。检索 p95 随试验波动，使用相同初始索引时未复现索引追赶提速。六轮的 290,861 次监测检索均排除了旧版本。 [持续更正负载测试](docs/g3-sustained-corrections-2026-12-11.md)
+- **G3 本地负载测试。** 十万条记录、20 并发下，最慢 5% 请求的 69–70% 时间用于等待检索准入。CJK 索引生成对连续片段去重，新建记录版本 API p95 从 254–259 毫秒降至 149–161 毫秒。64,215 次监测检索均排除了旧版本。 [延迟分析](docs/g3-search-latency-2026-12-12.md)
 
-**下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。在十万条混合长文记录上延长更正负载，分别测量检索等待与索引处理。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
+**下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。定位长期占用检索执行槽的查询类型，并测量更正负载下的执行计划。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
 
 **本地启动。** 需要 Docker 和 Compose v2。先执行[通用步骤](#local-setup)的步骤 1，替换 `.env` 中的数据库、MinIO、JWT 和管理员密钥，再执行步骤 2。管理界面默认为 [localhost:3000](http://localhost:3000)，API 默认为 [localhost:4000](http://localhost:4000/health/ready)。示例凭据仅供本地开发使用。
 

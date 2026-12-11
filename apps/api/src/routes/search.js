@@ -230,6 +230,9 @@ search.get('/hybrid',
   requireAuth, requireScopes('records:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'),
   (c, next) => c.req.query('as_of') === undefined ? next() : requireScopes('sources:read')(c, next),
   async (c) => {
+    // In-process benchmark hook. An HTTP request cannot supply a callback.
+    const mark = c.env?.markHybridSearch;
+    mark?.('handler');
     const parsed = querySchema.pick({ q: true, mode: true, limit: true })
       .extend({ as_of: z.string().date().optional(), edition_boundary: z.string().date().optional(),
         edition_scope: z.literal('series').optional(),
@@ -273,13 +276,19 @@ search.get('/hybrid',
       .map((term) => [term]);
     const fragments = asOf ? [] : localized?.pairs ?? (englishQuestion ? questionTermPairs(topicalTerms) : queryFragmentPairs(terms));
     const contextSearch = Boolean(localized?.contextPairs.length);
-    const lookup = () => db.transaction(async (tx) => {
+    const lookup = () => {
+      mark?.('pool');
+      return db.transaction(runSearch);
+    };
+    const runSearch = async (tx) => {
+      mark?.('transaction');
       await tx.execute(asOf ? sql`SET LOCAL statement_timeout = '3s'` : sql`
         SELECT set_config('statement_timeout', '3s', true),
                set_config('jit', 'off', true),
                set_config('hnsw.ef_search', '96', true),
                set_config('hnsw.iterative_scan', 'strict_order', true),
                set_config('hnsw.max_scan_tuples', '2000', true)`);
+      mark?.('configured');
       const eligibility = sql`${recordEligibility(mode === 'confirmed')}
         ${asOf ? sql`AND ${editionEligibility(asOf)}` : sql``}
         ${boundary ? sql`AND ${editionBoundaryMatches(boundary)}` : sql``}
@@ -426,7 +435,8 @@ search.get('/hybrid',
       // trigram index. Try word-level typo matches only after a literal miss.
       // When a text check is required and the matching versions fit the budget,
       // score their chunks exactly. Larger sets can also use the HNSW shortlist.
-      return tx.execute(sql`
+      mark?.('query');
+      const result = tx.execute(sql`
         WITH literal_versions AS MATERIALIZED (
           SELECT v.id
           FROM dataset.record_versions v
@@ -488,11 +498,17 @@ search.get('/hybrid',
           ${contextSearch ? sql`context_pairs DESC,` : sql``}
           CASE WHEN NOT typo_match THEN similarity END DESC NULLS LAST, id
         LIMIT ${limit}`);
-    });
+      if (!mark) return result;
+      const rows = await result;
+      mark('result');
+      return rows;
+    };
+    mark?.('queued');
     const data = await (asOf ? lookup() : runCurrentSearch(lookup)).catch((error) => {
       if (unwrapDatabaseError(error)?.code === '57014') return null;
       throw error;
     });
+    mark?.('settled');
     if (!data) return c.json({ data: null, meta: {}, error: { code: 'SEARCH_TIMEOUT', message: 'Hybrid search exceeded its time budget.', details: [] } }, 503);
     return c.json({ data: contextSearch ? data.map(({ context_pairs, ...row }) => row) : data, meta: {
       mode, encoder: ENCODER, comparison: contextSearch ? 'lexical-then-typo-then-cjk-context-then-cosine' : 'lexical-then-typo-then-cosine',

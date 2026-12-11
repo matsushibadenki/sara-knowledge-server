@@ -11,6 +11,57 @@ const describe = (values) => {
   return { count: ordered.length, p95_ms: ordered[Math.ceil(ordered.length * 0.95) - 1] ?? null };
 };
 
+const searchIntervals = [
+  ['dispatch_and_auth', 'start', 'handler'], ['query_input', 'handler', 'queued'],
+  ['admission', 'queued', 'pool'], ['pool_and_begin', 'pool', 'transaction'],
+  ['transaction_settings', 'transaction', 'configured'], ['sql_construction', 'configured', 'query'],
+  ['search_sql_round_trip', 'query', 'result'], ['commit_and_release', 'result', 'settled'],
+  ['response', 'settled', 'end'],
+];
+
+function summarizeSearchTiming(rows) {
+  const successful = rows.filter(({ status }) => status === 200);
+  const slowest = successful.toSorted((a, b) => b.elapsed - a.elapsed).slice(0, Math.ceil(successful.length / 20));
+  const duration = (row, from, to) => row.timing[to] - row.timing[from];
+  expect(successful.every((row) => searchIntervals.every(([, from, to]) => {
+    const interval = duration(row, from, to);
+    return Number.isFinite(interval) && interval >= 0;
+  }))).toBe(true);
+  const elapsed = (samples) => describe(samples.map(({ elapsed }) => elapsed));
+  return {
+    ...elapsed(successful),
+    stages: Object.fromEntries(searchIntervals.map(([name, from, to]) => [name, {
+      ...describe(successful.map((row) => duration(row, from, to))),
+      slowest_5pct_mean_ms: slowest.length ? slowest.reduce((sum, row) => sum + duration(row, from, to), 0) / slowest.length : null,
+    }])),
+  };
+}
+
+function reportSearchTiming(reads, writes, waveWindows) {
+  const overlaps = (row, { start, end }) => row.start < end && start < row.timing.end;
+  const active = reads.filter((row) => waveWindows.some((wave) => overlaps(row, wave)));
+  const activeRows = new Set(active);
+  const startedInWave = reads.filter(({ start }) => waveWindows.some((wave) => wave.start <= start && start < wave.end));
+  const startedInWaveRows = new Set(startedInWave);
+  const stageNames = [...new Set(writes.map(({ stage }) => stage))];
+  // A request can overlap more than one write stage, even within a single wave.
+  const byWrite = Object.fromEntries(stageNames.map((stage) => {
+    const windows = writes.filter((write) => write.stage === stage);
+    return [stage, {
+      write: describe(windows.map(({ start, end }) => end - start)),
+      searches: summarizeSearchTiming(active.filter((row) => windows.some((window) => overlaps(row, window)))),
+    }];
+  }));
+  console.log(JSON.stringify({ g3_search_timing: {
+    all: summarizeSearchTiming(reads),
+    correction_wave: summarizeSearchTiming(active),
+    between_waves: summarizeSearchTiming(reads.filter((row) => !activeRows.has(row))),
+    starts_in_wave: summarizeSearchTiming(startedInWave),
+    starts_between_waves: summarizeSearchTiming(reads.filter((row) => !startedInWaveRows.has(row))),
+    by_write: byWrite,
+  } }));
+}
+
 async function reportHnswAllocation() {
   await sql.begin(async (tx) => {
     // The same vector rows are used for all four independent temporary builds.
@@ -36,23 +87,28 @@ async function reportHnswAllocation() {
 export async function runManualVectorLoad({
   documents, otherSections, absent, correctionWaves = [], noIntactTerms = false, repetitions = 8, wavePauseMs = 0,
   scale = 100_000, longDistractors = false, mixedContent = false, measurePhases = false, probeHnsw = false,
-  sustainedCycles = 0, fixedCorpus, seedOnly = false,
+  sustainedCycles = 0, fixedCorpus, seedOnly = false, profileSearch = false,
 }) {
   if (seedOnly && !fixedCorpus) throw new Error('Set G3_FIXED_CORPUS to seed a reusable corpus.');
   const namespace = fixedCorpus || 'g3-manual-' + crypto.randomUUID();
   const distractorCount = scale - documents.length;
   await withWorkspaceFixture(async ({ request, headers, roleHeaders, scope }) => {
     const reviewer = await roleHeaders('reviewer');
-    async function write(path, method, status, payload, auth = headers) {
+    const writes = [];
+    async function write(path, method, status, payload, auth = headers, stage) {
+      const start = profileSearch && stage ? performance.now() : undefined;
       const reply = await request('/api/v1' + path, { method, headers: auth, body: JSON.stringify(payload) });
+      if (start !== undefined) writes.push({ stage, start, end: performance.now() });
       expect(reply.response.status, method + ' ' + path).toBe(status);
       return reply.body.data;
     }
-    async function approve(record) {
-      const review = await write(`/records/${record.id}/submit-review`, 'POST', 201, {});
-      await write(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200, { decision: 'approved' }, reviewer);
+    async function approve(record, inWave = false) {
+      const review = await write(`/records/${record.id}/submit-review`, 'POST', 201, {}, headers, inWave ? 'submit_review' : undefined);
+      await write(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200,
+        { decision: 'approved' }, reviewer, inWave ? 'approve' : undefined);
     }
-    const index = (record) => write(`/search/records/${record.id}/versions/${record.current_version.id}/index`, 'PUT', 200, {});
+    const index = (record, inWave = false) => write(`/search/records/${record.id}/versions/${record.current_version.id}/index`,
+      'PUT', 200, {}, headers, inWave ? 'index' : undefined);
     const entries = [];
     const corpusText = [...documents.map((doc) => `${doc.title} ${doc.excerpt}`), ...otherSections]
       .join('\n').normalize('NFKC').toLowerCase();
@@ -129,10 +185,14 @@ export async function runManualVectorLoad({
     if (longDistractors && !measurePhases) await reportStorage();
     async function search(q) {
       const start = performance.now();
+      const timing = profileSearch ? { start } : undefined;
+      const environment = timing ? { markHybridSearch: (stage) => { timing[stage] = performance.now(); } } : undefined;
       const { response, body } = await request('/api/v1/search/hybrid?' + new URLSearchParams({
         q, mode: 'confirmed', limit: '10',
-      }), { headers });
-      return { start, status: response.status, elapsed: performance.now() - start, rows: body.data ?? [] };
+      }), { headers }, environment);
+      const end = performance.now();
+      if (timing) timing.end = end;
+      return { start, status: response.status, elapsed: end - start, rows: body.data ?? [], timing };
     }
     const variants = [
       ...entries.flatMap((doc) => [doc.q, doc.alternate].filter(Boolean).map((q) => ({ doc, q }))),
@@ -192,6 +252,7 @@ export async function runManualVectorLoad({
       expect(observed.flatMap(({ rows }) => rows).some((row) => row.lexical_match || row.typo_match)).toBe(false);
     }
     console.log(JSON.stringify({ g3_manual_steady: steady }));
+    if (profileSearch) console.log(JSON.stringify({ g3_steady_timing: summarizeSearchTiming(observed) }));
     const wrongFirst = positives.filter((row) => row.rows.length && !firstHit(row));
     for (const q of new Set(wrongFirst.map((row) => row.q))) {
       const misses = wrongFirst.filter((row) => row.q === q);
@@ -242,7 +303,7 @@ export async function runManualVectorLoad({
       const oldVersion = doc.record.current_version.id;
       const source = await write(`/sources/${doc.source.id}`, 'PATCH', 200, {
         expected_revision: doc.source.revision, title: `${doc.title} (revision ${doc.source.revision + 1})`,
-      });
+      }, headers, 'source_patch');
       doc.source = source;
       const committed = performance.now();
       expired.add(oldVersion);
@@ -254,16 +315,16 @@ export async function runManualVectorLoad({
       expect(oldChunk.count).toBeGreaterThan(0);
       const replacement = await write(`/records/${doc.record.id}`, 'PATCH', 200, {
         ...doc.body, expected_version: doc.record.current_version.version_number,
-      });
+      }, headers, 'record_patch');
       doc.record = replacement;
       const version = replacement.current_version.id;
-      await approve(replacement);
+      await approve(replacement, true);
       const expiredBeforeIndex = [...expired];
       const beforeIndex = await search(doc.fallback);
       expect(beforeIndex.status).toBe(200);
       expect(beforeIndex.rows.some(({ version_id }) => version_id === version || expiredBeforeIndex.includes(version_id))).toBe(false);
       const indexStart = performance.now();
-      const indexedVersion = await index(replacement);
+      const indexedVersion = await index(replacement, true);
       const indexed = performance.now();
       for (let attempt = 0; attempt < 10; attempt++) {
         const after = await search(doc.fallback);
@@ -278,6 +339,7 @@ export async function runManualVectorLoad({
       return { language: doc.language, operation: doc.operation, old_chunks: oldChunk.count, index_ms: indexed - indexStart, correction_to_visible_ms: null };
     };
     const updates = [];
+    const waveWindows = [];
     const loadStarted = performance.now();
     try {
       for (const [i, wave] of waves.entries()) {
@@ -285,7 +347,9 @@ export async function runManualVectorLoad({
           const delay = sustainedCycles ? loadStarted + i * wavePauseMs - performance.now() : wavePauseMs;
           if (delay > 0) await Bun.sleep(delay);
         }
+        const waveStart = profileSearch ? performance.now() : undefined;
         const settled = await Promise.allSettled(wave.map(correct));
+        if (waveStart !== undefined) waveWindows.push({ start: waveStart, end: performance.now() });
         updates.push(...settled);
         if (settled.some(({ status }) => status === 'rejected')) break;
       }
@@ -335,6 +399,7 @@ export async function runManualVectorLoad({
       index_commit_to_visible: describe(corrections.flatMap(({ index_commit_to_visible_ms }) => index_commit_to_visible_ms ?? [])),
       correction_to_visible: describe(corrections.flatMap(({ correction_to_visible_ms }) => correction_to_visible_ms ?? [])),
     } }));
+    if (profileSearch) reportSearchTiming(concurrent, writes, waveWindows);
     if (probeHnsw) await reportHnswAllocation();
   });
 }

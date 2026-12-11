@@ -22,8 +22,8 @@ export async function withWorkspaceFixture(run) {
     tracked.get(table).add(id);
     scope.defer(cleanup || (() => db.delete(table).where(eq(table.id, id))));
   }
-  async function request(path, options = {}) {
-    const response = await app.request(path, options);
+  async function request(path, options = {}, environment) {
+    const response = await app.request(path, options, environment);
     const body = await response.json();
     const data = body.data;
     if (data && options.method === 'POST' && response.ok) {
