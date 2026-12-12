@@ -109,6 +109,6 @@ export async function withWorkspaceFixture(run) {
     if (login.body.data?.refresh_token) scope.defer(async () => db.delete(schema.refreshTokens).where(eq(schema.refreshTokens.tokenHash, await hashSecret(login.body.data.refresh_token))));
     expect(login.response.status).toBe(200);
     headers = { Authorization: `Bearer ${login.body.data.access_token}`, 'Content-Type': 'application/json' };
-    await run({ request, headers, login, roleHeaders, scope });
+    return await run({ request, headers, login, roleHeaders, scope });
   } finally { await scope.cleanup(); }
 }
