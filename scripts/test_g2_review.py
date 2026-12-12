@@ -35,6 +35,19 @@ class HeldoutReadinessTest(unittest.TestCase):
     def test_separate_holdout_meets_the_gate(self):
         self.assertTrue(self.check()["ready"])
 
+    def test_development_fixtures_leave_enough_independent_candidates(self):
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        base = docs / "g2-independent-review-candidates-2026-12-05.json"
+        supplement = docs / "g2-independent-review-supplement-2026-12-09.json"
+        packet = review.combine_candidates(json.loads(base.read_text(encoding="utf-8")),
+                                           [json.loads(supplement.read_text(encoding="utf-8"))])
+        state = review.heldout_readiness(packet, {}, used_sources=review.diagnostic_sources())
+        self.assertFalse(state["missing_source_case_ids"])
+        self.assertFalse(state["duplicate_question_or_intent_case_ids"])
+        for lang, coverage in state["by_language"].items():
+            with self.subTest(language=lang):
+                self.assertEqual(coverage["additional_candidates_needed"], 0, coverage)
+
     def test_diagnostic_approval_does_not_count(self):
         self.cases[0]["split"] = "pilot-derived-challenge"
         self.cases[0]["source_family"] = "pilot"
@@ -153,6 +166,12 @@ class HeldoutReadinessTest(unittest.TestCase):
             result = json.loads(subprocess.check_output(
                 [*command, "freeze-heldout", str(packet), str(submitted), *excluded], text=True))
             validate_frozen_sources(result, [archive])
+            guard = [sys.executable, str(Path(script).with_name("g2_source_isolation.py")), "-", "--formal", *excluded]
+            subprocess.run(guard, input=json.dumps(result), text=True, check=True)
+            changed = dict(result, cases=[dict(result["cases"][0], question="Edited"), *result["cases"][1:]])
+            blocked = subprocess.run(guard, input=json.dumps(changed), text=True, capture_output=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("fingerprint mismatch", blocked.stderr)
             with gzip.open(archive, "at", encoding="utf-8") as stream:
                 stream.write(json.dumps({"packet_sha256": "later", "diagnostic": True,
                                          "corpus_source_urls": ["https://example.org/manual#other"]}) + "\n")

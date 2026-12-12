@@ -2,7 +2,7 @@
 
 **日本語** · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 
-更新日 2026-12-11。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+更新日 2026-12-12。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
 
 - 🟢 `[Done]` 現行コードに実装済み
 - 🟠 `[Next]` 優先度の高い未完了項目
@@ -14,6 +14,8 @@ Doneは機能の存在を示し、本番品質・全経路の正しさを保証�
 ## 製品目標
 
 **根拠・版・検証・訂正・学習利用履歴を一貫して扱うAI向け知識DB。** PostgreSQLを保存エンジンとして維持する。最初は単一組織内のworkspace共有を対象に、製品仕様・運用手順の訂正を2種類のクライアントへ反映できることを実証する。汎用DBエンジンやSNN／RISAの研究成功を初期製品の要件にしない。
+
+**2026-12-12の判断。** G2の実証を優先する。直近の診断では両方式が90/90で、旧版の混入も各0件だった。訂正後に影響する根拠や学習データを人がどれだけ早く特定できるかを検証する。G3の現行SQLはローカル3試行で検索p95が205〜368 msと初期目標500 ms以内だった。追加の高速化は後続とし、失効・権限・復元に関わる不具合は随時修正する。 [診断](g2-csv-conflict-2026-12-09.md) · [負荷試験](g3-search-plans-2026-12-12.md)
 
 ## 既存の実装資産
 
@@ -50,7 +52,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 
 **完了条件:** Recordを端点／証拠にした正常系、権限外・複数ユーザーの拒否、承認済み内容の変更、同時PATCH、全Import経路の承認制約を独立テストで確認。Jobのlease切れ、旧claim、Redis停止、retry上限と公平性、およびAsset確定後の旧PUT URL再利用による原本不変性は確認済み。object削除失敗からのretryとlease切れの復旧も確認済み。別Compose projectのDB＋object復元と参照・hash一致は確認済み。実WorkerのImport／Export／Memory処理途中killと再開も確認済み。本番・別物理hostの復元保証はPendingとする。
 
-## G1 — 訂正できる知識モデル（現在の着手対象）
+## G1 — 訂正できる知識モデル（訂正経路の回帰検証を継続）
 
 - 🟢 [Done] Source revision、Record Versionの解釈属性と出典版固定。DB triggerでAPI／同期・非同期Importへ適用。明示的な再固定以外は旧pinを継承し、旧データはlegacy_unknownを保持。Snapshot manifest 1.1へpinとcontextを格納。[migration・検証・制限](source-revisions-progress-2026-11-19.md)。
 - 🟢 [Done] Evidenceの参照版を登録時に固定。出典IDごとのグループと同一内容hashを一覧で表示。[検証記録](evidence-reference-pins.md)。
@@ -119,8 +121,10 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 複数チャンクの比較で使ったオブザーバーAPIの9ページも独立評価から除外し、各言語108問と日本語の有効な承認8件を確認。 [三言語の記録](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] Universal Brain Modelの評価分離を参考に、同じ版・ページのPython公式リファレンスの翻訳も出典の重複照合に追加。翻訳版の開発利用を模擬した試験で27問を除外し、実際の独立候補324問と有効な承認8問を再確認。 [三言語の検証](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 独立評価の設問・期待判定・採用／除外する根拠を、同じCSVのIDと指紋で三言語のレビューカードに表示。各言語の次の5問を出力。 [三言語の手順](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
-- 🟠 [Next] 各言語108問の独立候補から各100問以上を人手承認する。独立セットで比較し、本番相当の費用・人手作業時間を測る。
-- ⭕️ [Pending] G2継続条件の判定に必要な独立人手評価と人手運用測定。自動計測の時点ではSARAの優位性を確認できていない。
+- 🟢 [Done] 実モデル比較と採点の両方で、承認時の設問・期待結果・出典のSHA-256とレビュー記録を再照合。開発資料を追加した後も独立候補が各言語100問以上と必須5分類を維持できるかCIで検査する。 [検証記録](g2-independent-scoring.md#approval-integrity)
+- 🟠 [Next] 各言語108問の独立候補を保護し、英語100問、日本語92問、簡体字中国語100問の追加承認を目指す。各言語で未承認の分類を先に確認する。 [レビューの再開](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
+- 🟠 [Next] 同じ訂正と影響調査をSARAと単純RAGで行い、正しく完了するまでの人手時間と費用を対で記録する。評価票のレビュー時間は別集計とする。 [比較方法](success-criteria.md#g2-operations)
+- ⭕️ [Pending] 独立評価と運用時間の実測がそろうまで限定本番pilotへの移行判断を保留する。
 
 **完了条件:** [成功基準](success-criteria.md)のG2指標を実測する。同じコーパス・モデル・予算で、PostgreSQL + pgvectorの単純RAGと比較する。Graphitiも可能な同条件で比較し、動かしていない構成を順位付けしない。検索index再構築中でも厳格な読取から失効知識が漏れない。
 
@@ -149,7 +153,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 10万件・20並行で36波・108訂正を4試行交互に実行。再検証ジョブ待ちp95を最大496.4 msから最大42.1 msに、索引追従p95を最大153.1 msから最大111.8 msに短縮。初期索引をそろえた追加比較でもジョブ待ちは短縮したが、索引追従の短縮は再現しなかった。6試行の旧版返却は0/290,861。 [三言語の実測](g3-sustained-corrections-2026-12-11.md)
 - 🟢 [Done] 同一の初期索引で10万件・20並行の訂正を4試行。遅い上位5%の照会の約7割は検索枠待ち。CJK二文字の重複区間を省き、新版Record作成APIのp95を254〜259 msから149〜161 msに短縮。旧版返却0/64,215。 [三言語の実測](g3-search-latency-2026-12-12.md)
 - 🟢 [Done] 訂正負荷で照会別の検索枠占有を計測し、負荷終了後の実行計画・バッファを記録。10万件・20並行で負荷の高い英語のtrigram照合と日本語のCJK候補取得を特定。 [三言語の実測](g3-search-plans-2026-12-12.md)
-- 🟠 [Next] 訂正負荷中の頻出語候補取得で計画時間と実行時間を分けて測る。同じ初期索引の反復試験で検索p95と枠待ちが短くなり、索引追従が悪化しない変更を採用する。
+- 🔴 [Later] 訂正負荷中の頻出語候補取得で計画時間と実行時間を分けて測る。同じ初期索引の反復試験で検索p95と枠待ちが短くなり、索引追従が悪化しない変更を採用する。
 - 🔴 [Later] DB最小権限、監査対象の不足、監査保持期間、restore drill、migration切戻し、運用指標
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない

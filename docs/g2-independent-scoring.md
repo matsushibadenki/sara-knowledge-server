@@ -10,6 +10,39 @@
 
 The [real-model runner and reproducible diagnostic](g2-independent-model-diagnostic-2026-12-08.md) produce paired JSONL. / [実モデル比較ランナーと診断手順](g2-independent-model-diagnostic-2026-12-08.md)は対比較JSONLを出力する。 / [真实模型运行器及诊断步骤](g2-independent-model-diagnostic-2026-12-08.md)生成成对 JSONL。
 
+<a id="approval-integrity"></a>
+
+## Approval integrity / 承認内容の照合 / 批准内容校验
+
+2026-12-12 · [Review packets / レビュー票 / 审核表](g2-independent-review-supplement-2026-12-09.md)
+
+**English.** Before model access and again at scoring, the formal workflow recomputes each CSV review fingerprint from the case and referenced catalog entries, including excluded evidence. It requires approval, reviewer, date, rationale and positive integer work seconds. Keep the original CSVs for audit. The digest checks consistency with the stored review and cannot authenticate its author. The separate run digest binds the exact exported bytes.
+
+**日本語。** 正式比較ではモデル接続前と採点時に、除外根拠を含む設問全体と参照先の出典情報からレビュー票と同じSHA-256を再計算する。承認・担当者・日付・理由・正整数の作業秒数が必要。ハッシュは保存した承認内容との一致を確認するもので、承認者本人の証明には元の提出票と監査記録が必要になる。実行ログ用のハッシュでは確定票全体のバイト列を照合する。
+
+**简体中文。** 正式比较在连接模型前和评分时，使用包含排除证据的完整题目及所引用的来源目录项重新计算审核表的 SHA-256。必须有批准、审核人、日期、理由及正整数工作秒数。摘要用于核对已保存的批准内容，审核人身份仍需通过原始提交表和审计记录确认。另用运行日志摘要核对定稿评估包的完整字节。
+
+| Verification / 検証 / 验证 | Result / 結果 / 结果 |
+| --- | --- |
+| Eligible human approvals / 有効な人手承認 / 有效人工批准 | en 0/108 · ja 8/108 · zh-CN 0/108 |
+| Recorded reviews / 提出済みレビュー / 已提交审核 | 25 · 1,500 s |
+| Actual freeze / 現行票の確定 / 现有评估包定稿 | Blocked / 承認不足 / 批准不足 |
+| Changed question, answer, source or incomplete review / 設問・回答・出典の変更や不完全な承認 / 题目、答案、来源变更或审核不全 | Rejected in synthetic tests / 合成試験で拒否 / 合成测试拒绝 |
+| Simulated development use of the Japanese collections page / 日本語版collectionsを開発使用した場合の模擬試験 / 模拟开发使用日语版 collections | 108 → 99 per language / 各言語 / 每种语言 |
+
+**English.** CI checks the available candidate pool against archived diagnostics and registered development sources. Before using a new source, check for overlap with the independent packet. Reserve its translations as well. If a page is used in development, register it and replace any shortfall with independent material.
+
+**日本語。** CIは保存済み診断と登録済み開発出典を使って、独立候補が足りるかを検査する。新しい資料は開発で使う前に重複を確認し、独立評価用のページは翻訳も含めて確保する。開発で使用した場合は出典を登録し、不足分を別の独立資料で補う。
+
+**简体中文。** CI 根据已归档的诊断和已登记的开发来源检查独立候选题是否充足。新资料用于开发前先核对重叠，保留独立评估页面及其翻译。如已用于开发，登记该来源并从独立资料中补足缺口。
+
+```sh
+python3 scripts/g2-review.py check docs/g2-independent-review-candidates-2026-12-05.json \
+  --supplement docs/g2-independent-review-supplement-2026-12-09.json \
+  docs/g2-independent-review-ja-*.csv
+python3 -m unittest discover -s scripts -p 'test_*g2*.py'
+```
+
 ## Input contract / 入力仕様 / 输入约定
 
 - Packet / パケット / 评估包: output from `g2-review.py freeze-heldout`.

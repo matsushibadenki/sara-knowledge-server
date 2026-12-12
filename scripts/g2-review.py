@@ -2,7 +2,6 @@
 import argparse
 import collections
 import csv
-import hashlib
 import json
 import re
 import statistics
@@ -12,17 +11,15 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 from g2_source_isolation import (
-    FORMAL_SCHEMA, case_source_identities, case_source_keys, diagnostic_sources,
-    expand_development_sources, source_identities,
+    FORMAL_SCHEMA, LANGUAGES, LIFECYCLE, case_source_identities, case_source_keys,
+    diagnostic_sources, expand_development_sources, review_fingerprint, source_identities,
 )
 
 REVIEW = ("reviewer", "reviewed_on", "decision", "rationale")
 CONTEXT = ("id", "fingerprint", "language", "split", "scenario", "as_of", "role", "question", "expected")
 FIELDS = (*CONTEXT, "sources", *REVIEW)
-LIFECYCLE = {"correction", "withdrawal", "conflict", "temporal", "access"}
 EVIDENCE = ("evidence_to_show", "evidence_to_exclude")
 TIME = "active_seconds"
-LANGUAGES = ("en", "ja", "zh-CN")
 HELDOUT = "held-out"
 
 
@@ -64,14 +61,8 @@ def review_card(row):
 
 
 def row_for(case, packet):
-    content = {key: value for key, value in case.items() if key != "human_review"}
     source = packet["sources"].get(case["source_family"])
-    payload = [content, source]
-    if case["split"] == HELDOUT:
-        payload.append({key: packet["sources"][key] for key in sorted(case_source_keys(case, packet["sources"]))})
-    fingerprint = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
-    ).hexdigest()
+    fingerprint = review_fingerprint(case, packet["sources"])
     lookup = {**(source or {}), "anchor": case.get("source_anchor"), "locator": case.get("source_locator")}
     refs = {"allowed": case.get("expected_sources", [lookup]), "forbidden": case.get("forbidden_sources", [])}
     return {

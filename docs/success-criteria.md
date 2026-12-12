@@ -13,7 +13,7 @@ English: Product success requires reliable revisions, corrections, retrieval, an
 | 指標 | 目標と測定方法 |
 | --- | --- |
 | 未承認内容の承認扱い | 全書き込み経路・同時更新・再実行の回帰ケースで0件 |
-| 権限外データの取得・変更 | 2 workspace・複数ユーザー・各scopeのAPI／Job／Export／Assetテストで0件 |
+| 権限外データの取得・変更 | 現行の単一workspaceで非メンバー・無効メンバー・権限不足を含む複数ユーザーと各scopeのAPI／Job／Export／Assetテストで0件。複数組織対応の前に2 workspace間の越境0件を別途検証する |
 | 訂正・撤回後のstrict retrieval | 更新commit後に開始した読取で、失効revisionを現在有効として返す件数0。再計算待ちは不足として返す |
 | 依存関係と出典の再現 | 管理対象fixtureの全結果が固定revision・Decision・元証拠へ到達、100% |
 | Job再実行 | kill、lease切れ、旧Worker遅延、Redis停止ケースで二重効果・旧claim確定0件 |
@@ -35,6 +35,25 @@ English: Product success requires reliable revisions, corrections, retrieval, an
 **継続判断の初期目標:** SARAはBに対して回答正確性の低下を2 percentage points以内に抑え、訂正後の誤った旧情報採用を相対50%以上削減するか、同等の正しさで人手の訂正・根拠調査時間を30%以上削減する。Bの旧情報誤用が0なら削減率を計算せず、工数の比較で判断する。G0／G1の正しさは、この性能trade-offで免除しない。
 
 同一questionのpaired比較、試行数・seed・95%信頼区間を保存する。LLM評価だけで結論を出さず訂正／根拠ケースを人手確認する。差が測定誤差の範囲なら「優位性未確認」とし、独立したheld-outで一度再検証する。再検証でも利点がなければDB差別化の拡張を止め、既存保存APIの用途に縮小する。
+
+<a id="g2-operations"></a>
+
+### G2 operator comparison / 訂正業務の対比較 / 更正操作对照
+
+2026-12-12 · [Access boundaries / 権限境界 / 权限边界](access-boundaries.md) · [Diagnostic / 診断 / 诊断](g2-csv-conflict-2026-12-09.md) · [Automated workload / 自動負荷試験 / 自动负载试验](g2-operations-2026-12-03.md)
+
+**English.** Both retrievers scored 90/90 in the diagnostic with the same procedure check. When simple RAG makes zero stale-answer errors, the relative reduction is undefined. Apply the existing target of at least 30% less hands-on time at equivalent correctness. The current schema permits one workspace per server. Require zero unauthorized access within that boundary and test two-workspace isolation before any multi-organization rollout.
+
+**日本語。** 同じ手順照合を使った診断では両方式とも90/90だった。単純RAGの旧情報誤用が0件なら相対削減率は算出できないため、既存の「同等の正しさで人手時間を30%以上削減」を検証する。現行schemaは1サーバー1 workspaceに限定している。現行境界で権限外アクセス0件を求め、2 workspace間の隔離試験は複数組織対応前の必須条件とする。
+
+**简体中文。** 在采用相同流程核验的诊断中，两种方案均为 90/90。简单 RAG 误用旧信息为零时，无法计算相对降幅，应验证既有的同等正确性下人工时间减少至少 30% 的目标。当前每台服务器仅有一个工作区，要求该范围内越权访问为零。在支持多个组织之前须验证两个工作区之间的隔离。
+
+| Stage / 工程 / 阶段 | English | 日本語 | 简体中文 |
+| --- | --- | --- | --- |
+| 1 | Fix identical source revisions, roles, downstream links, expected affected IDs and compute budgets. Give both systems update and withdrawal paths. Alternate system order across operators. | 同じ出典版・権限・依存関係・影響先の正解ID・計算予算を固定する。両方式に更新と撤回の手段を用意し、担当者ごとに実施順を入れ替える。 | 固定相同来源版本、权限、依赖关系、受影响对象的正确 ID 和计算预算。两种方案均支持更新和撤回，按操作人员交替安排顺序。 |
+| 2 | Start at the correction or withdrawal notice. Verify exclusion of the old revision, identify affected Relations, Snapshots and Runs, then verify the replacement or abstention and explain the earlier citation. | 訂正・撤回通知から計測し、旧版除外、影響するRelation・Snapshot・Runの特定、新版取得または回答保留、過去の引用の説明まで確認する。 | 从收到更正或撤回通知开始计时，核对旧版排除，定位受影响的关系、快照和训练运行，验证新版检索或暂缓回答并解释历史引用。 |
+| 3 | Record task, operator, order, outcome, missed or extra IDs, active seconds including rework, system wait, actions and cost per arm. Report failures separately. Exclude QA review time. | 方式別に課題・担当者・順序・成否・見落としと過剰抽出・手戻り込み実作業秒数・システム待ち・操作数・費用を記録する。失敗を明示し、設問レビュー時間は工数から除く。 | 每种方案记录任务、人员、顺序、成败、遗漏和误报、含返工的人工秒数、系统等待、操作数与成本。单列失败，排除评估题审核时间。 |
+| 4 | Compare matched tasks at equal correctness. Report paired counts, 95% intervals and time saved as 1 − total SARA active time / total RAG active time. Incomplete pairs or uncertain results leave the decision open. | 正しさが同等の対応課題で、組数・95%信頼区間と、1 − SARA実作業時間合計 ÷ RAG実作業時間合計を報告する。組の欠落や不確実な差があれば判定を保留する。 | 在正确性相当的配对任务中报告配对数、95% 置信区间及节省比例，即 1 − SARA 人工总时间 ÷ RAG 人工总时间。配对缺失或差异不确定时暂缓判定。 |
 
 ### G3: 限定pilotの運用gate
 

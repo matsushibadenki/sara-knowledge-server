@@ -20,7 +20,7 @@ SARA is worth developing as a knowledge base for AI applications that need to tr
 - **G2 Retrieval and evaluation.** Trilingual search and review screens, historical retrieval, and answer abstention with citations for conflicting evidence are implemented. The independent set has 324 eligible candidates, 108 per language. There are 25 recorded Japanese approvals, eight of which qualify for the independent evaluation after checking for overlap with development sources. English and Simplified Chinese each have zero approvals. Review cards show the expected decision and source passages together. [Independent review](docs/g2-independent-review-supplement-2026-12-09.md)
 - **G3 Local load tests.** At 100,000 Records and 20 clients, search admission accounted for 69–70% of time in the slowest 5% of requests. Deduplicating input runs during CJK index generation lowered replacement Record API p95 from 254–259 ms to 149–161 ms. The latest query-plan study found expensive trigram and CJK probes. The tested rewrites raised concurrent p95, and 87,854 guarded reads excluded obsolete revisions across seven completed runs. [Latency analysis](docs/g3-search-latency-2026-12-12.md) · [Query plans](docs/g3-search-plans-2026-12-12.md)
 
-**Next priorities.** Obtain at least 100 human approvals per language, then compare SARA with simple RAG under the same conditions. Measure answer quality, costs, and hands-on time for correction and evidence investigation. Reduce the cost of frequent-term candidate probes and verify search and index catch-up latency under corrections. Before a limited pilot, measure recovery time and data loss on a separate host with production-scale data and test workflows with independent users. [Success criteria](docs/success-criteria.md) · [Roadmap](docs/roadmap.en.md)
+**Next priorities.** Independent evaluation needs 100 more human approvals in English, 92 in Japanese and 100 in Simplified Chinese. SARA and simple RAG each scored 90/90 in the latest diagnostic. We will compare accuracy, hands-on time and cost as operators correct a source and identify affected evidence and training data. A limited production pilot requires independent evidence of value and a production-scale restore on a separate host. [Decision criteria](docs/success-criteria.md#g2-operations) · [Roadmap](docs/roadmap.en.md)
 
 **Local setup.** Use Docker with Compose v2. Run step 1 in the [shared setup](#local-setup), replace the example database, MinIO, JWT and administrator secrets in `.env`, then run step 2. The admin interface defaults to [localhost:3000](http://localhost:3000) and the API to [localhost:4000](http://localhost:4000/health/ready). The example credentials are for local development.
 
@@ -44,7 +44,7 @@ SARAは、訂正の経緯を追跡する必要があるAI向け知識基盤と�
 - **G2 検索と価値評価。** 三言語の検索とレビュー画面、時点検索、矛盾する根拠を提示して回答を保留する機能を実装済みです。独立評価候補は324問、各言語108問です。日本語の人手承認は累計25問で、開発出典との重複を照合した結果、独立評価に算入できるのは8問です。英語と簡体字中国語の承認は各0問です。レビューカードで期待する判定と出典の該当箇所をまとめて確認できます。 [独立評価レビュー](docs/g2-independent-review-supplement-2026-12-09.md)
 - **G3 ローカル負荷試験。** 10万件・20並行で、最も遅い5%の照会時間の69〜70%は検索枠待ちでした。CJK索引生成で重複区間を省き、新版Record作成APIのp95は254〜259 msから149〜161 msに短縮しました。最新の実行計画調査で、高負荷のtrigram照合とCJK候補取得を特定しました。SQL変更案はいずれも並行時のp95が上がり、7試行の監視照会87,854件で旧版返却は0件でした。 [遅延の分析](docs/g3-search-latency-2026-12-12.md) · [実行計画](docs/g3-search-plans-2026-12-12.md)
 
-**次の優先課題。** 各言語100問以上の人手承認をそろえ、同じ条件で単純RAGと比較します。回答品質、費用、訂正と根拠調査の実作業時間を測ります。頻出語を含む照会で候補取得を軽くし、訂正負荷時の検索遅延と索引追従を再検証します。限定pilotの前に、本番相当のデータを別ホストに復元して復旧時間とデータ損失を測り、独立した利用者による作業の検証を行います。 [成功基準](docs/success-criteria.md) · [ロードマップ](docs/roadmap.md)
+**次の優先課題。** 独立評価に必要な追加承認は英語100問、日本語92問、簡体字中国語100問です。直近の診断ではSARAと単純RAGがともに90/90でした。次は、出典の訂正から影響を受ける根拠や学習データの特定までを両方式で行い、正確さ・人手時間・費用を比べます。限定本番pilotへの移行には、独立評価での価値実証と本番相当の別ホストでの復元確認が必要です。 [判定方法](docs/success-criteria.md#g2-operations) · [ロードマップ](docs/roadmap.md)
 
 **ローカル起動。** DockerとCompose v2が必要です。[共通手順](#local-setup)の手順1を実行し、`.env` のDB・MinIO・JWT・管理者の秘密情報を変更してから手順2へ進みます。既定では管理画面が [localhost:3000](http://localhost:3000)、APIが [localhost:4000](http://localhost:4000/health/ready) です。サンプルの認証情報はローカル開発用です。
 
@@ -68,7 +68,7 @@ SARA 适用于需要追踪更正过程的 AI 知识库，值得继续开发。�
 - **G2 检索与价值评估。** 已实现三语检索和审核界面、按指定时间检索，以及在证据冲突时展示出处并暂缓作答。独立评估候选共 324 道，每种语言 108 道。日语累计人工批准 25 道，核对与开发来源的重叠后，8 道可计入独立评估。英语和简体中文各批准 0 道。审核卡片可同时查看预期判定与出处段落。 [独立评估审核](docs/g2-independent-review-supplement-2026-12-09.md)
 - **G3 本地负载测试。** 十万条记录、20 并发下，最慢 5% 请求的 69–70% 时间用于等待检索准入。CJK 索引生成对连续片段去重，新建记录版本 API p95 从 254–259 毫秒降至 149–161 毫秒。最新的执行计划研究定位了开销较高的三元组和 CJK 线索探测。测试的 SQL 改写均使并发 p95 上升，七轮共 87,854 次监测查询均排除了旧版本。 [延迟分析](docs/g3-search-latency-2026-12-12.md) · [执行计划](docs/g3-search-plans-2026-12-12.md)
 
-**下一步重点。** 每种语言至少完成人工批准 100 道题，在相同条件下与简单 RAG 对照，测量回答质量、成本以及更正和调查证据的实际工时。降低含常见词的查询在候选提取上的开销，并复测更正期间的检索与索引追赶延迟。有限试点前，在独立主机恢复生产规模的数据，测量恢复时间与数据损失，并邀请独立用户验证操作流程。 [成功标准](docs/success-criteria.md) · [路线图](docs/roadmap.zh-CN.md)
+**下一步重点。** 独立评估还需人工批准英语 100 道、日语 92 道、简体中文 100 道。最近的诊断中，SARA 和简单 RAG 均为 90/90。接下来比较两种方案从更正来源到定位受影响证据与训练数据的准确性、人工耗时和成本。进入小范围生产试点前，须通过独立评估验证价值，并在独立主机上验证生产规模的恢复。 [判定方法](docs/success-criteria.md#g2-operations) · [路线图](docs/roadmap.zh-CN.md)
 
 **本地启动。** 需要 Docker 和 Compose v2。先执行[通用步骤](#local-setup)的步骤 1，替换 `.env` 中的数据库、MinIO、JWT 和管理员密钥，再执行步骤 2。管理界面默认为 [localhost:3000](http://localhost:3000)，API 默认为 [localhost:4000](http://localhost:4000/health/ready)。示例凭据仅供本地开发使用。
 

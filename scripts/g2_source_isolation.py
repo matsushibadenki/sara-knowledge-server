@@ -1,6 +1,8 @@
-"""Source identities shared by the G2 review and formal scorer."""
+"""Shared source and approval checks for G2 review, model runs and scoring."""
 import argparse
+from datetime import date
 import gzip
+import hashlib
 import json
 import re
 import string
@@ -9,6 +11,8 @@ from pathlib import Path
 from urllib.parse import quote, urldefrag
 
 FORMAL_SCHEMA = "sara.g2-independent-approved/1"
+LANGUAGES = ("en", "ja", "zh-CN")
+LIFECYCLE = {"correction", "withdrawal", "conflict", "temporal", "access"}
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_STAGES = ("ranked", "edition_evidence", "model_input", "citations")
 UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
@@ -58,6 +62,15 @@ def case_source_keys(case, sources):
     for field in ("expected_sources", "forbidden_sources"):
         refs.extend(ref.get("key") for ref in case.get(field, []))
     return {key for key in refs if key in sources}
+
+
+def review_fingerprint(case, sources):
+    """Preserve the CSV digest format, including all referenced held-out sources."""
+    content = {key: value for key, value in case.items() if key != "human_review"}
+    payload = [content, sources.get(case["source_family"])]
+    if case["split"] == "held-out":
+        payload.append({key: sources[key] for key in sorted(case_source_keys(case, sources))})
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def case_source_identities(case, sources):
@@ -132,10 +145,42 @@ def validate_frozen_sources(packet, additional_runs=()):
             raise ValueError(f"Approved case overlaps a development source: {case['id']}")
 
 
+def validate_frozen_packet(packet, additional_runs=()):
+    cases = packet["cases"]
+    if packet.get("schema") != FORMAL_SCHEMA or not cases:
+        raise ValueError("Expected an approved held-out packet")
+    validate_frozen_sources(packet, additional_runs)
+    seen = set()
+    for case in cases:
+        key = case["id"]
+        if key in seen or case["split"] != "held-out" or case["language"] not in LANGUAGES:
+            raise ValueError(f"Duplicate or invalid held-out case: {key}")
+        seen.add(key)
+        review = case.get("human_review")
+        if not isinstance(review, dict) or review.get("decision") != "approve":
+            raise ValueError(f"Expected an approved held-out case: {key}")
+        if review.get("fingerprint") != review_fingerprint(case, packet["sources"]):
+            raise ValueError(f"Review fingerprint mismatch: {key}")
+        for field in ("reviewer", "rationale", "reviewed_on"):
+            if not isinstance(review.get(field), str) or not review[field].strip():
+                raise ValueError(f"Missing {field} in review: {key}")
+        if date.fromisoformat(review["reviewed_on"]) > date.today():
+            raise ValueError(f"Review date is in the future: {key}")
+        seconds = review.get("active_seconds")
+        if type(seconds) is not int or seconds < 1:
+            raise ValueError(f"Invalid active review time: {key}")
+    for language in LANGUAGES:
+        group = [case for case in cases if case["language"] == language]
+        if len(group) < 100 or not LIFECYCLE <= {case["scenario"] for case in group}:
+            raise ValueError(f"Insufficient approved cases or lifecycle coverage for {language}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packet", type=Path)
+    parser.add_argument("--formal", action="store_true", help="Also check human approvals and coverage")
     parser.add_argument("--development-run", action="append", default=[], type=Path)
     args = parser.parse_args()
     payload = sys.stdin.read() if args.packet == Path("-") else args.packet.read_text(encoding="utf-8")
-    validate_frozen_sources(json.loads(payload), args.development_run)
+    validate = validate_frozen_packet if args.formal else validate_frozen_sources
+    validate(json.loads(payload), args.development_run)

@@ -8,11 +8,9 @@ import math
 import re
 from pathlib import Path
 import statistics
-from g2_source_isolation import FORMAL_SCHEMA, validate_frozen_sources
+from g2_source_isolation import LANGUAGES, validate_frozen_packet
 
 ARMS = ("sara", "rag")
-LANGUAGES = ("en", "ja", "zh-CN")
-LIFECYCLE = {"access", "conflict", "correction", "temporal", "withdrawal"}
 REFERENCE_FIELDS = ("key", "url", "fixture_record")
 
 
@@ -270,15 +268,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
     if any(case["split"] != "held-out" or case["language"] not in LANGUAGES for case in cases.values()):
         raise ValueError("Expected held-out cases in a supported language")
     if not diagnostic:
-        if packet.get("schema") != FORMAL_SCHEMA or any(
-            (case.get("human_review") or {}).get("decision") != "approve" for case in cases.values()
-        ):
-            raise ValueError("Expected an approved held-out packet")
-        validate_frozen_sources(packet, development_runs)
-        for language in LANGUAGES:
-            group = [case for case in cases.values() if case["language"] == language]
-            if len(group) < 100 or not LIFECYCLE <= {case["scenario"] for case in group}:
-                raise ValueError(f"Insufficient approved cases or lifecycle coverage for {language}")
+        validate_frozen_packet(packet, development_runs)
 
     if not records or records[0].get("packet_sha256") != digest:
         raise ValueError("Run does not match the frozen packet SHA-256")

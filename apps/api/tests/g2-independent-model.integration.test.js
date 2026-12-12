@@ -28,18 +28,12 @@ function validatePacket(packet, diagnostic, bytes) {
   assert(packet.cases.length && new Set(packet.cases.map(({ id }) => id)).size === packet.cases.length);
   assert(packet.cases.every((row) => row.split === 'held-out' && languages.includes(row.language)));
   if (diagnostic) return;
-  assert.equal(packet.schema, 'sara.g2-independent-approved/1');
-  assert(packet.cases.every((row) => row.human_review?.decision === 'approve'));
-  for (const language of languages) {
-    const cases = packet.cases.filter((row) => row.language === language);
-    assert(cases.length >= 100 && formalScenarios.every((scenario) => cases.some((row) => row.scenario === scenario)),
-      `Insufficient approved cases or scenarios for ${language}`);
-  }
+  // Run the scorer's approval and source checks before contacting the model.
   const guard = fileURLToPath(new URL('../../../scripts/g2_source_isolation.py', import.meta.url));
   const additionalRuns = JSON.parse(process.env.G2_EVAL_DEVELOPMENT_RUNS ?? '[]');
   assert(Array.isArray(additionalRuns) && additionalRuns.every((path) => typeof path === 'string' && path.length),
     'G2_EVAL_DEVELOPMENT_RUNS must be an array of diagnostic artifact paths');
-  const result = Bun.spawnSync(['python3', guard, '-', ...additionalRuns.flatMap((path) => ['--development-run', path])],
+  const result = Bun.spawnSync(['python3', guard, '-', '--formal', ...additionalRuns.flatMap((path) => ['--development-run', path])],
     { stdin: bytes });
   assert.equal(result.exitCode, 0, result.stderr.toString());
 }

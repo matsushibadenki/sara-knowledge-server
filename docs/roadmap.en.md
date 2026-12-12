@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 11, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 12, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -14,6 +14,8 @@ Done marks an implemented capability. Production readiness and correctness are e
 ## Product goal
 
 **A knowledge database for AI that tracks evidence, versions, verification, corrections, and training use.** Keep PostgreSQL as the storage engine. Start with a shared workspace inside one organization and demonstrate that corrected product specifications and operating procedures reach two types of clients. A general-purpose database engine and successful SNN or RISA research are outside the initial product requirements.
+
+**Decision on December 12, 2026.** Prioritize G2. Both systems scored 90/90 with zero obsolete evidence in the latest diagnostic. Measure how quickly operators can identify affected evidence and training data after a correction. The current SQL met the initial 500 ms search target in three local G3 trials at 205–368 ms p95. Defer further tuning and continue fixing regressions in invalidation, permissions and recovery as they arise. [Diagnostic](g2-csv-conflict-2026-12-09.md) · [Load test](g3-search-plans-2026-12-12.md)
 
 ## Existing capabilities
 
@@ -50,7 +52,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 
 **Acceptance.** Independent tests cover Record endpoints and evidence references, unauthorized and multi-user rejection, approved-content changes, concurrent PATCH, and approval constraints across all import paths. Verified job lease expiry, obsolete claims, Redis downtime, retry limits and fairness, reuse of old signed upload URLs without changing finalized Assets, deletion retries and lease recovery, isolated DB/object restoration with matching references and hashes, and Worker termination/resume during Import, Export, and Memory ingestion. Production and off-host guarantees are pending.
 
-## G1 — Correctable knowledge model (current track)
+## G1 — Correctable knowledge model (ongoing regression checks)
 
 - 🟢 [Done] Source revisions, interpretation metadata on Record versions, and pinned source revisions. DB triggers cover the API and both import paths. Existing pins carry forward until explicitly replaced, and legacy unknowns remain marked `legacy_unknown`. Snapshot manifest 1.1 records the pin and context. [Details](source-revisions-progress-2026-11-19.md)
 - 🟢 [Done] Pin referenced revisions when registering Evidence, and list evidence by source ID and identical content hash. [Details](evidence-reference-pins.md)
@@ -119,8 +121,10 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Excluded the nine observer API pages used for the multi-chunk comparison. Rechecked 108 candidates per language and eight eligible Japanese approvals. [Trilingual record](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] Applied Universal Brain Model’s split principle to translated editions of the same versioned Python library reference page. A simulated translation exposure excluded 27 cases. The actual ledger retains 324 candidates and eight eligible approvals. [Trilingual results](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] Export review cards showing the question, expected decision, included and excluded evidence, and the CSV identity in each language. Generated five pending cards per language. [Trilingual workflow](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
-- 🟠 [Next] Obtain at least 100 human approvals per language from the 108 eligible candidates. Compare on the independent set and measure production-like costs and hands-on work time.
-- ⭕️ [Pending] Independent human evaluation and operational labor measurement remain pending for the G2 decision. Automated measurements have yet to establish a SARA advantage.
+- 🟢 [Done] The model runner and scorer recheck each human review and its SHA-256 against the question, expected result and sources. CI checks that the development inventory leaves at least 100 eligible candidates and all five lifecycle scenarios per language. [Verification](g2-independent-scoring.md#approval-integrity)
+- 🟠 [Next] Reserve the 108 eligible candidates per language for independent evaluation. Seek 100 more approvals in English, 92 in Japanese and 100 in Simplified Chinese, starting with uncovered scenarios. [Resume review](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
+- 🟠 [Next] Pair the same correction and impact investigation in SARA and simple RAG. Record hands-on time to correct completion and cost. Track evaluation review time separately. [Comparison method](success-criteria.md#g2-operations)
+- ⭕️ [Pending] Decide on a limited production pilot once independent results and measured operator time are available.
 
 **Acceptance.** Measure the [G2 success criteria](success-criteria.md). Compare with simple PostgreSQL + pgvector RAG using identical corpus, model, and budget. Include Graphiti under comparable conditions where feasible and rank only executed configurations. Strict reads must exclude invalid knowledge during index rebuilds.
 
@@ -149,7 +153,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Alternated four 100,000-Record, 20-client trials with 108 corrections in 36 waves each. The highest revalidation wait p95 fell from 496.4 to 42.1 ms and the highest index catch-up p95 fell from 153.1 to 111.8 ms. A shared-index comparison reproduced the wait gain and saw higher catch-up p95. No obsolete revisions returned in 290,861 guarded reads across six trials. [Trilingual results](g3-sustained-corrections-2026-12-11.md)
 - 🟢 [Done] In four 100,000-Record and 20-client correction trials with the same initial index, search admission represented about 70% of the slowest 5% of reads. Deduplicating CJK runs lowered replacement Record API p95 from 254–259 to 149–161 ms. Obsolete returns were 0/64,215. [Trilingual measurements](g3-search-latency-2026-12-12.md)
 - 🟢 [Done] Attribute occupied search-slot time to individual queries and capture their execution plans and buffer counts after each correction run. Identified high-cost English trigram and Japanese CJK candidate probes at 100,000 Records and 20 clients. [Trilingual measurements](g3-search-plans-2026-12-12.md)
-- 🟠 [Next] Measure planning and execution separately for frequent-term candidate probes under concurrent corrections. Keep a rewrite only after repeated shared-index trials improve search p95 and admission wait without increasing index catch-up.
+- 🔴 [Later] Measure planning and execution separately for frequent-term candidate probes under concurrent corrections. Keep a rewrite only after repeated shared-index trials improve search p95 and admission wait without increasing index catch-up.
 - 🔴 [Later] Database least privilege, audit coverage and retention, restore drills, migration rollback, and operational metrics.
 - 🔴 [Later] Verify XServer VPS Cloud extensions, connectivity, and backup capabilities. Implement the HTTPS boundary between App VPS + Managed PostgreSQL + NFS and standard VPS Workers.
 - 🔴 [Later] Select an object storage approach. NFS, backups, and S3 APIs have separate roles.

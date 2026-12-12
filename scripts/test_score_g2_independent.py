@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from g2_source_isolation import FORMAL_SCHEMA, LIFECYCLE, review_fingerprint
 
 spec = importlib.util.spec_from_file_location("score_g2", Path(__file__).with_name("score-g2-independent.py"))
 scorer = importlib.util.module_from_spec(spec)
@@ -200,10 +201,10 @@ class IndependentScoringTest(unittest.TestCase):
             for i in range(100):
                 case_id = f"{lang}-{i}"
                 cases.append(dict(id=case_id, language=lang, split="held-out",
-                                  scenario=sorted(scorer.LIFECYCLE)[i % len(scorer.LIFECYCLE)],
+                                  scenario=sorted(LIFECYCLE)[i % len(LIFECYCLE)], question=f"Fixture {case_id}?",
                                   source_family="manual",
                                   decision="abstain", candidate_answer=None, expected_sources=[],
-                                  forbidden_sources=[], human_review={"decision": "approve"}))
+                                  forbidden_sources=[]))
                 samples.extend(dict(case_id=case_id, trial=trial,
                                     sara=prediction("abstain", None, model_called=False,
                                                     retrieval_ms=5, total_ms=6, input_tokens=0, output_tokens=0),
@@ -211,10 +212,14 @@ class IndependentScoringTest(unittest.TestCase):
                                                    retrieval_ms=4, total_ms=8, input_tokens=50, output_tokens=2))
                                for trial in (1, 2))
         packet = {
-            "schema": scorer.FORMAL_SCHEMA, "cases": cases,
+            "schema": FORMAL_SCHEMA, "cases": cases,
             "sources": {"manual": {"url": "https://example.org/heldout"}},
             "development_source_inventory": [["url", "https://example.org/pilot"]],
         }
+        for case in cases:
+            case["human_review"] = dict(decision="approve", reviewer="Synthetic test",
+                                        reviewed_on="2020-01-01", rationale="Fixture", active_seconds=1,
+                                        fingerprint=review_fingerprint(case, packet["sources"]))
         run = [manifest(), *samples]
         summary = scorer.score_run(packet, "digest", run)
         self.assertEqual(summary["pairs"], 600)
@@ -234,6 +239,22 @@ class IndependentScoringTest(unittest.TestCase):
             scorer.score_run(dict(packet, sources={"manual": {"url": "https://example.org/pilot#chapter"}}), "digest", run)
         with self.assertRaisesRegex(ValueError, "approved held-out"):
             scorer.score_run(dict(packet, schema="sara.g2-manual-approved/1"), "digest", run)
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            scorer.score_run(dict(packet, sources={"manual": {**packet["sources"]["manual"], "edition": "2"}}),
+                             "digest", run)
+        for changed, error in [
+            (dict(question="Changed after approval"), "fingerprint mismatch"),
+            (dict(candidate_answer="Changed"), "fingerprint mismatch"),
+            (dict(forbidden_sources=[reference("extra")]), "fingerprint mismatch"),
+            (dict(human_review={"decision": "approve"}), "fingerprint mismatch"),
+            (dict(human_review=dict(cases[0]["human_review"], reviewer=" ")), "Missing reviewer"),
+            (dict(human_review=dict(cases[0]["human_review"], rationale=None)), "Missing rationale"),
+            (dict(human_review=dict(cases[0]["human_review"], reviewed_on="9999-01-01")), "future"),
+            (dict(human_review=dict(cases[0]["human_review"], active_seconds=True)), "active review time"),
+        ]:
+            with self.subTest(change=changed), self.assertRaisesRegex(ValueError, error):
+                modified = dict(packet, cases=[dict(cases[0], **changed), *cases[1:]])
+                scorer.score_run(modified, "digest", run)
 
     def test_diagnostic_results_cannot_be_scored_as_formal_approvals(self):
         case = dict(id="ja-withdrawal", language="ja", split="held-out", scenario="withdrawal",
