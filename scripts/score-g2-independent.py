@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from datetime import date
+import gzip
 import hashlib
 import json
 import math
@@ -125,6 +126,9 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     return {
         "answer_correct": answer_correct,
         "citations_exact": citations_exact,
+        "answer_and_citations_exact": answer_correct and citations_exact,
+        "correct_citations": len(citations & expected),
+        "returned_citations": len(citations),
         "wrong_citation": bool(citations - expected),
         "abstained": abstained,
         "expected_abstention": case["decision"] == "abstain",
@@ -148,6 +152,53 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
             "wrong_group_at_rank_one": wrong_rank_one,
             "wrong_group_citation_when_rank_one_wrong": wrong_rank_one and other_group_cited,
         } if shared else {}),
+    }
+
+
+def score_path(case, output, enabled):
+    refs = {identity(ref): ref for field in ("expected_sources", "context_sources", "forbidden_sources")
+            for ref in case.get(field, [])}
+    ranking = [identity(ref) for ref in output["ranked"]]
+    if len(set(ranking)) != len(ranking) or any(ref not in refs for ref in ranking):
+        raise ValueError(f"Invalid path ranking: {case['id']}")
+    if any(identity(ref) not in ranking for field in ("citations", "model_input") for ref in output[field]):
+        raise ValueError(f"Evidence escaped the path ranking: {case['id']}")
+    denied = case["decision"] == "deny"
+    output_status = output.get("evidence_path_status")
+    if denied:
+        if output_status != "denied" or output["decision"] != "deny" or output["model_called"]:
+            raise ValueError(f"Access restriction bypassed: {case['id']}")
+    elif ranking:
+        # Independently follow the declared relations using only observed references.
+        node = case["evidence_path"]["start"]
+        visited = {node}
+        status = "complete"
+        for relation in case["evidence_path"]["relations"]:
+            links = [refs[ref]["evidence_link"] for ref in ranking
+                     if refs[ref].get("evidence_link", {}).get("from") == node
+                     and refs[ref]["evidence_link"]["relation"] == relation]
+            if len(links) != 1:
+                status = "ambiguous" if links else "missing"
+                break
+            node = links[0]["to"]
+            if node in visited:
+                status = "invalid"
+                break
+            visited.add(node)
+        if status != output_status:
+            raise ValueError(f"Incorrect path observation: {case['id']}")
+        if enabled and status != "complete" and (
+                output["model_called"] or output["decision"] != "abstain" or output["citations"]
+                or output.get("reason") != "incomplete_evidence_path"):
+            raise ValueError(f"Incomplete path reached the generator or citations: {case['id']}")
+    elif output_status is not None or output["model_called"] or output["decision"] != "abstain":
+        raise ValueError(f"Unexpected response without evidence: {case['id']}")
+    if output["model_called"] != isinstance(output.get("model_response"), str):
+        raise ValueError(f"Unexpected raw model output: {case['id']}")
+    return {
+        "incomplete_path_held_without_model": (
+            case["decision"] == "abstain" and output["decision"] == "abstain" and not output["model_called"]
+        ),
     }
 
 
@@ -235,6 +286,8 @@ def summarize(samples):
                 result[arm]["ranking_metric_cases"] = len(eligible)
             else:
                 result[arm][field] = sum(eligible)
+        returned = result[arm]["returned_citations"]
+        result[arm]["citation_precision"] = result[arm]["correct_citations"] / returned if returned else None
         result[arm]["measurements"] = {
             "queries_with_model_call": sum(row["model_called"] for row in observed),
             **{field: latency_summary([row[field] for row in observed])
@@ -288,6 +341,13 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
     if type(series_scope) is not bool or (series_scope and context_policy != "matched-group"):
         raise ValueError("Edition series scope requires the matched-group policy")
     conditions = validate_conditions(manifest, trials)
+    path_guard = manifest.get("evidence_path_guard")
+    has_paths = any("evidence_path" in case for case in cases.values())
+    if has_paths and (type(path_guard) is not bool or shared or not diagnostic
+                      or not all("evidence_path" in case for case in cases.values())):
+        raise ValueError("Path scoring requires a valid per-case diagnostic manifest")
+    if not has_paths and "evidence_path_guard" in manifest:
+        raise ValueError("Unexpected path guard manifest")
     procedure_guard = manifest.get("procedure_conflict_guard", False)
     if type(procedure_guard) is not bool or (procedure_guard and (
         manifest.get("procedure_scope") is not True or context_policy != "matched-group"
@@ -320,6 +380,9 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
             }
             for arm in ARMS
         }
+        if has_paths:
+            for arm in ARMS:
+                pair[arm]["scores"].update(score_path(case, row[arm], path_guard))
         pairs[case_id, trial] = pair
         phase = edition_phase(case)
         if phase:
@@ -345,6 +408,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         "approved_cases": sum((case.get("human_review") or {}).get("decision") == "approve"
                               for case in cases.values()),
         "conditions": conditions,
+        **({"evidence_path_guard": path_guard} if has_paths else {}),
         **summarize(list(pairs.values())),
         "by_language": {
             lang: summarize([value for (case_id, _), value in pairs.items() if cases[case_id]["language"] == lang])
@@ -359,17 +423,45 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
     }
 
 
+def read_run(path):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as file:
+        return [json.loads(line) for line in file if line.strip()]
+
+
+def compare_path_runs(packet, digest, baseline, candidate):
+    if not baseline or not candidate:
+        raise ValueError("Both path runs are required")
+    before, after = baseline[0], candidate[0]
+    if (before.get("evidence_path_guard") is not False or after.get("evidence_path_guard") is not True
+            or {**before, "evidence_path_guard": True} != after):
+        raise ValueError("Path comparison requires identical conditions with only the path guard changed")
+    reports = [score_run(packet, digest, rows, diagnostic=True) for rows in (baseline, candidate)]
+    for report in reports:
+        for arm in ARMS:
+            if any(report[arm]["forbidden_in_" + stage]
+                   for stage in ("ranking", "edition_evidence", "model_input", "citations")):
+                raise ValueError(f"Forbidden evidence in the {arm} comparison")
+    return dict(zip(("before", "after"), reports))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("packet", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("--diagnostic", action="store_true")
+    parser.add_argument("--path-baseline", type=Path, help="Compare with the same diagnostic with the path guard off")
     parser.add_argument("--development-run", action="append", default=[], type=Path,
                         help="Include an additional diagnostic log in the source isolation check")
     args = parser.parse_args()
     payload = args.packet.read_bytes()
-    with args.run.open(encoding="utf-8") as file:
-        records = [json.loads(line) for line in file if line.strip()]
-    result = score_run(json.loads(payload), hashlib.sha256(payload).hexdigest(), records,
-                       diagnostic=args.diagnostic, development_runs=args.development_run)
+    packet = json.loads(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    records = read_run(args.run)
+    if args.path_baseline:
+        if not args.diagnostic or args.development_run:
+            parser.error("--path-baseline requires --diagnostic and cannot be combined with --development-run")
+        result = compare_path_runs(packet, digest, read_run(args.path_baseline), records)
+    else:
+        result = score_run(packet, digest, records, diagnostic=args.diagnostic, development_runs=args.development_run)
     print(json.dumps(result, ensure_ascii=False, indent=2))

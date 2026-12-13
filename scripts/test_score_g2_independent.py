@@ -1,4 +1,6 @@
 import importlib.util
+import hashlib
+import json
 from pathlib import Path
 import unittest
 from g2_source_isolation import FORMAL_SCHEMA, LIFECYCLE, review_fingerprint
@@ -30,6 +32,49 @@ def manifest():
 
 
 class IndependentScoringTest(unittest.TestCase):
+    def test_path_guard_must_hold_an_incomplete_path_before_dispatch(self):
+        root = dict(reference("root"), evidence_link={"from": "submit", "relation": "returns", "to": "future"})
+        case = dict(id="path", evidence_path={"start": "submit", "relations": ["returns", "result"]},
+                    decision="abstain", expected_sources=[], context_sources=[root], forbidden_sources=[])
+        held = prediction("abstain", None, [root], model_called=False, evidence_path_status="missing",
+                          reason="incomplete_evidence_path", model_response=None)
+        self.assertTrue(scorer.score_path(case, held, True)["incomplete_path_held_without_model"])
+        with self.assertRaisesRegex(ValueError, "reached the generator"):
+            scorer.score_path(case, dict(held, model_called=True), True)
+        with self.assertRaisesRegex(ValueError, "Incorrect path observation"):
+            scorer.score_path(case, dict(held, evidence_path_status="complete"), True)
+        with self.assertRaisesRegex(ValueError, "escaped the path ranking"):
+            scorer.score_path(case, dict(held, citations=[reference("old")]), True)
+
+    def test_path_comparison_rejects_different_model_settings(self):
+        baseline = dict(manifest(), evidence_path_guard=False)
+        candidate = dict(manifest(), evidence_path_guard=True)
+        candidate["conditions"]["sara"]["model_digest"] = "c" * 64
+        with self.assertRaisesRegex(ValueError, "identical conditions"):
+            scorer.compare_path_runs({}, "digest", [baseline], [candidate])
+
+    def test_archived_paths_hold_every_gap_without_dispatch_and_deny_access(self):
+        builder = importlib.util.spec_from_file_location(
+            "path_diagnostic", Path(__file__).with_name("build-g2-evidence-path-diagnostic.py"))
+        diagnostic = importlib.util.module_from_spec(builder)
+        builder.loader.exec_module(diagnostic)
+        packet = diagnostic.make_packet()
+        payload = (json.dumps(packet, ensure_ascii=False, indent=2) + "\n").encode()
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        reports = scorer.compare_path_runs(packet, hashlib.sha256(payload).hexdigest(), *(
+            scorer.read_run(docs / f"g2-evidence-path-{arm}-2026-12-14.jsonl.gz") for arm in ("before", "after")
+        ))
+        for arm in scorer.ARMS:
+            for slice_name in ("corrected-gap", "withdrawn-gap"):
+                held = reports["after"]["diagnostic_slices"][slice_name][arm]
+                self.assertEqual(held["incomplete_path_held_without_model"], 12)
+                self.assertEqual(held["measurements"]["queries_with_model_call"], 0)
+            denied = reports["after"]["diagnostic_slices"]["forbidden"][arm]
+            self.assertEqual(denied["answer_correct"], 12)
+            self.assertEqual(denied["measurements"]["queries_with_model_call"], 0)
+            self.assertEqual(reports["before"][arm]["measurements"]["queries_with_model_call"], 48)
+            self.assertEqual(reports["after"][arm]["measurements"]["queries_with_model_call"], 24)
+
     def test_procedure_lookup_can_recover_counterevidence_and_requires_an_anchor(self):
         first, second = reference("reader"), reference("writer")
         case = dict(id="conflict", intent="csv", decision="abstain", candidate_answer=None,

@@ -16,6 +16,7 @@ Done marks an implemented capability. Production readiness and correctness are e
 **A knowledge database for AI that tracks evidence, versions, verification, corrections, and training use.** Keep PostgreSQL as the storage engine. Start with a shared workspace inside one organization and demonstrate that corrected product specifications and operating procedures reach two types of clients. A general-purpose database engine and successful SNN or RISA research are outside the initial product requirements.
 
 **Decision on December 12, 2026.** Prioritize G2. Both systems scored 90/90 with zero obsolete evidence in the latest diagnostic. Measure how quickly operators can identify affected evidence and training data after a correction. The current SQL met the initial 500 ms search target in three local G3 trials at 205–368 ms p95. Defer further tuning and continue fixing regressions in invalidation, permissions and recovery as they arise. [Diagnostic](g2-csv-conflict-2026-12-09.md) · [Load test](g3-search-plans-2026-12-12.md)
+- 🟢 [Done] Added a two-step evidence path check to the G2 real-model comparison. On 30 trilingual cases over two trials, both systems held all 24 gaps without generation, halved model calls from 48 to 24, and returned zero forbidden references. Complete paths still had missing citations. [Trilingual results](g2-evidence-path-2026-12-14.md)
 
 ## Existing capabilities
 

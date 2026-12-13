@@ -8,6 +8,7 @@ import { extractEditionProseAssertion, proseAssertionKeys } from '../src/service
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
 import { asksForEditionSeries, matchEditionSeries, matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { fixtureProcedureIds, resolveProcedure } from './support/g2-procedure-catalog.js';
+import { checkEvidencePath, validEvidencePath } from './support/g2-evidence-path.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -22,6 +23,10 @@ const digest = (input) => createHash('sha256').update(input).digest('hex');
 const schema = {
   type: 'object', required: ['value', 'citation'],
   properties: { value: { type: 'string' }, citation: { type: 'integer' } },
+};
+const pathSchema = {
+  type: 'object', required: ['value', 'citations'],
+  properties: { value: { type: 'string' }, citations: { type: 'array', items: { type: 'integer' } } },
 };
 
 function validatePacket(packet, diagnostic, bytes) {
@@ -46,7 +51,7 @@ function questionTask(question) {
 // used only by the scorer. Corpus text is the packet's cited paraphrase.
 function corpusFor(row) {
   assert([...formalScenarios, 'lookup'].includes(row.scenario), `Unknown scenario: ${row.scenario}`);
-  const sources = [...row.expected_sources, ...row.forbidden_sources].map((ref) => {
+  const sources = [...row.expected_sources, ...(row.context_sources ?? []), ...row.forbidden_sources].map((ref) => {
     const { key, url, fixture_record, fixture_state, documented_symbol, locator } = ref;
     assert([key, url, fixture_record, fixture_state, ref.prose ?? documented_symbol, locator]
       .every((value) => typeof value === 'string' && value.length), `Incomplete evidence: ${row.id}`);
@@ -67,7 +72,8 @@ function corpusFor(row) {
       ...(ref.edition_assertion ? { editionAssertion: ref.edition_assertion } : {}),
       ...(ref.prose ? { prose: true } : {}),
       supports: fixture_state !== 'approved_counterevidence',
-      text: ref.prose ?? JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0] }),
+      text: ref.prose ?? JSON.stringify({ symbol: documented_symbol, description: locator.split(' [')[0],
+        ...(ref.evidence_link ? { link: ref.evidence_link } : {}) }),
     };
   });
   assert.equal(new Set(sources.map(({ ref }) => ref.fixture_record)).size, sources.length);
@@ -75,10 +81,12 @@ function corpusFor(row) {
   sources.sort((a, b) => Number(b.state === 'invalidated') - Number(a.state === 'invalidated'));
   // Use the task clause rather than equal treatment of long policy boilerplate.
   const task = questionTask(row.question);
-  const query = task.trim().split(/\s+/u).slice(0, 12).join(' ').slice(0, 200);
+  const query = row.evidence_path ? row.retrieval_query : task.trim().split(/\s+/u).slice(0, 12).join(' ').slice(0, 200);
+  assert(!row.evidence_path || (typeof query === 'string' && query.trim() && query.length <= 200));
   if (row.assertion_key) assert(proseAssertionKeys.includes(row.assertion_key));
   return { id: row.id, intent: row.intent ?? row.id, language: row.language, day: row.as_of || '2026-01-01',
-    role: row.role, question: row.question, query, sources, ...(row.assertion_key ? { assertionKey: row.assertion_key } : {}) };
+    role: row.role, question: row.question, query, sources, evidencePath: row.evidence_path,
+    ...(row.assertion_key ? { assertionKey: row.assertion_key } : {}) };
 }
 
 function mergeTranslations(cases) {
@@ -155,6 +163,13 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   validatePacket(packet, diagnostic, bytes);
   const corpus = packet.cases.map(corpusFor);
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
+  const pathPolicy = process.env.G2_EVAL_EVIDENCE_PATH;
+  const hasPaths = corpus.some(({ evidencePath }) => evidencePath !== undefined);
+  assert(hasPaths === (pathPolicy !== undefined), 'Path packets require G2_EVAL_EVIDENCE_PATH=0 or 1');
+  assert(!hasPaths || (diagnostic && !shared && ['0', '1'].includes(pathPolicy) &&
+    corpus.every(({ evidencePath }) => validEvidencePath(evidencePath))),
+    'Use a valid path on every case in a per-case diagnostic');
+  assert(diagnostic || packet.cases.every((row) => !row.context_sources), 'Extra fixture context is diagnostic only');
   const contextPolicy = process.env.G2_EVAL_CONTEXT_POLICY ?? 'all-ranked';
   assert(contextPolicy === 'all-ranked' || (shared && ['leading-group', 'matched-group'].includes(contextPolicy)),
     'Use all-ranked, or a group policy with the shared corpus');
@@ -218,6 +233,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
       procedure_scope: procedurePolicy === '1', procedure_bindings_sha256: digest(JSON.stringify(registeredProcedures)),
     } : {}),
     ...(procedureGuard !== undefined ? { procedure_conflict_guard: procedureGuard === '1' } : {}),
+    ...(hasPaths ? { evidence_path_guard: pathPolicy === '1' } : {}),
     conditions: { sara: conditions, rag: conditions } }];
   if (diagnostic) await Bun.write(outputPath, JSON.stringify(rows[0]) + '\n');
 
@@ -251,6 +267,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
           const source = replacing ? correctedSource : await checked('/sources', 'POST', 201, {
             source_type: 'manual', title: doc.ref.fixture_record, url: doc.ref.url,
           });
+          correctedSource = undefined;
           const editionSeries = doc.editionSeries;
           const editionAssertion = procedureGuard !== undefined && group.intent === csvImportIntent
             ? { key: 'prescribed-api', value: JSON.parse(doc.text).symbol } : doc.editionAssertion;
@@ -313,6 +330,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             ? { ...doc.ref, procedure_id: row.procedure_id } : doc.ref;
           return { id: row.id, relation_id: series ? row.edition_series : doc.intent,
             procedureId: row.procedure_id, supports: doc.supports, ref,
+            ...(hasPaths ? { link: JSON.parse(row.excerpt).link } : {}),
             text: shared ? localizedEvidence(row.excerpt, item.language, doc.prose) : row.excerpt };
         }
         async function retrieve(arm) {
@@ -370,6 +388,9 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             let editionEvidence = [];
             let editionTruncated = false;
             let lookupProcedureId = null;
+            let pathStatus = allowed ? null : 'denied';
+            let modelCalled = false;
+            let modelResponse = null;
             if (allowed) {
               const selected = series ? matchEditionSeries(task, ranked)
                 : contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
@@ -410,30 +431,42 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 guard = overlapPolicy === '1' ? editions.meta.answer_guard : answerGuard(editionEvidence, editionTruncated);
                 retrievalMs = performance.now() - started;
               }
+              if (hasPaths && guard.decision === 'allow_generation') {
+                pathStatus = checkEvidencePath(generationEvidence, item.evidencePath).status;
+                if (pathPolicy === '1' && pathStatus !== 'complete') {
+                  guard = { decision: 'abstain', reason: 'incomplete_evidence_path', conflicts: [] };
+                }
+              }
               const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
                 context = evidence;
+                modelCalled = true;
+                const instructions = hasPaths
+                  ? 'Use only the numbered evidence. Trace the two linked steps. Return the last step symbol as value and the numbers of both supporting passages as citations. If a step is missing, return value ABSTAIN and citations [].'
+                  : 'Use the provided evidence only. Copy its exact symbol as value and return its 1-based citation number. If uncertain, return value ABSTAIN and citation 0.';
                 return ollama.call('/api/generate', {
-                  model, format: schema, stream: false, keep_alive: '10m',
+                  model, format: hasPaths ? pathSchema : schema, stream: false, keep_alive: '10m',
                   options: { temperature, seed: seeds[trial - 1], num_ctx: contextTokens, num_predict: maxOutput },
-                  prompt: 'Use the provided evidence only. Copy its exact symbol as value and return its 1-based citation number. '
-                    + 'If uncertain, return value ABSTAIN and citation 0.\nQuestion: ' + item.question + '\n'
+                  prompt: instructions + '\nQuestion: ' + item.question + '\n'
                     + context.map(({ text }, index) => `${index + 1}. ${text}`).join('\n'),
                 });
               } });
               if (flow.generated) {
                 const result = flow.result;
+                modelResponse = result.response;
                 input = result.prompt_eval_count;
                 output = result.eval_count;
                 assert(Number.isSafeInteger(input) && input > 0 && input <= conditions.max_input_tokens);
                 assert(Number.isSafeInteger(output) && output > 0 && output <= maxOutput);
                 let raw;
                 try { raw = JSON.parse(result.response); } catch { /* Reject incomplete model JSON. */ }
-                const cited = Number.isInteger(raw?.citation) ? context[raw.citation - 1] : null;
-                if (cited?.supports && typeof raw.value === 'string' && raw.value !== 'ABSTAIN'
-                  && raw.value === JSON.parse(cited.text).symbol) {
+                const numbers = hasPaths ? raw?.citations : [raw?.citation];
+                const cited = Array.isArray(numbers) && new Set(numbers).size === numbers.length
+                  ? numbers.map((number) => Number.isInteger(number) ? context[number - 1] : null) : [];
+                if (cited.length && cited.every((row) => row?.supports) && typeof raw?.value === 'string'
+                  && raw.value !== 'ABSTAIN' && cited.some((row) => raw.value === JSON.parse(row.text).symbol)) {
                   decision = 'answer';
                   answer = raw.value;
-                  citations = [cited];
+                  citations = cited;
                 }
               } else {
                 reason = flow.result.reason;
@@ -447,8 +480,9 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 edition_evidence: editionEvidence.map(({ ref }) => ref), edition_truncated: editionTruncated,
               } : {}),
               ...(lookupProcedureId ? { lookup_procedure_id: lookupProcedureId } : {}),
+              ...(hasPaths ? { evidence_path_status: pathStatus, model_response: modelResponse } : {}),
               model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
-              model_called: context.length > 0, input_tokens: input, output_tokens: output,
+              model_called: modelCalled, input_tokens: input, output_tokens: output,
               retrieval_ms: retrievalMs, total_ms: performance.now() - started,
             };
           }
