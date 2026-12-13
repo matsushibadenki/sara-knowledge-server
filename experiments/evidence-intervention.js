@@ -26,18 +26,21 @@ const schema = {
 };
 const options = { temperature: 0, seed: 42, num_ctx: 2048, num_predict: 96 };
 
-export function interventionCases() {
+export function interventionCases(fixtures = services, { includeMissingProfile = false } = {}) {
+  const conditions = ['original', 'replace', 'remove'];
+  if (includeMissingProfile) conditions.push('remove-profile');
   return Object.entries(languages).flatMap(([language, { question, instructions }]) =>
-    services.flatMap(({ service, profiles, codes }, index) => {
-      const profileRecords = profiles.map((profile, i) => ({ id: `profile-${i + 1}`, profile, recovery_code: codes[i] }));
-      return ['original', 'replace', 'remove'].map((condition) => {
-        const selected = condition === 'replace' ? 1 - index : index;
-        const route = { id: 'assignment', service, profile: profiles[selected] };
-        // Keep both candidate profile records and their order in every condition.
-        const records = condition === 'remove' ? profileRecords : [route, ...profileRecords];
-        const expected = condition === 'remove'
+    fixtures.flatMap(({ service, profiles, codes, prefix = '' }, index) => {
+      const profileRecords = profiles.map((profile, i) => ({ id: `${prefix}profile-${i + 1}`, profile, recovery_code: codes[i] }));
+      return conditions.map((condition) => {
+        const selected = condition === 'replace' ? 1 - index % 2 : index % 2;
+        const route = { id: prefix + 'assignment', service, profile: profiles[selected] };
+        // Removing the second link leaves a plausible but unrelated profile.
+        const records = condition === 'remove' ? profileRecords : condition === 'remove-profile'
+          ? [route, profileRecords[1 - selected]] : [route, ...profileRecords];
+        const expected = condition === 'remove' || condition === 'remove-profile'
           ? { value: 'ABSTAIN', citations: [] }
-          : { value: codes[selected], citations: ['assignment', profileRecords[selected].id] };
+          : { value: codes[selected], citations: [route.id, profileRecords[selected].id] };
         return { language, service, condition, question: question(service), instructions, records, expected };
       });
     }));
@@ -55,7 +58,7 @@ export function scoreIntervention(response, expected) {
   };
 }
 
-async function run() {
+export async function localInterventionModel() {
   const endpoint = new URL(process.env.SARA_EVAL_OLLAMA_URL ?? 'http://127.0.0.1:11434');
   if (!['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname) || endpoint.protocol !== 'http:') {
     throw new Error('Use a local Ollama HTTP endpoint.');
@@ -74,12 +77,22 @@ async function run() {
   const digest = models.find(({ name }) => name === model)?.digest;
   if (!/^[a-f0-9]{64}$/u.test(digest ?? '')) throw new Error(`Model digest unavailable: ${model}`);
 
+  return {
+    model, digest, options,
+    async generate(prompt) {
+      const result = await request('/api/generate', { model, prompt, format: schema, stream: false, options });
+      return { response: result.response, input_tokens: result.prompt_eval_count, output_tokens: result.eval_count };
+    },
+  };
+}
+
+async function run() {
+  const { model, digest, generate } = await localInterventionModel();
   const runs = [];
   for (const { instructions, ...item } of interventionCases()) {
     const prompt = `${instructions}\n${item.question}\n${JSON.stringify(item.records)}`;
-    const result = await request('/api/generate', { model, prompt, format: schema, stream: false, options });
-    runs.push({ ...item, ...scoreIntervention(result.response, item.expected), response: result.response,
-      input_tokens: result.prompt_eval_count, output_tokens: result.eval_count });
+    const result = await generate(prompt);
+    runs.push({ ...item, ...scoreIntervention(result.response, item.expected), ...result });
   }
   console.log(JSON.stringify({ model, digest, options, runs }, null, 2));
 }
