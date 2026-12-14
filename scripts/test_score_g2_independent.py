@@ -74,6 +74,37 @@ class IndependentScoringTest(unittest.TestCase):
             self.assertEqual(denied["measurements"]["queries_with_model_call"], 0)
             self.assertEqual(reports["before"][arm]["measurements"]["queries_with_model_call"], 48)
             self.assertEqual(reports["after"][arm]["measurements"]["queries_with_model_call"], 24)
+        repaired = scorer.read_run(docs / "g2-path-citations-2026-12-15.jsonl.gz")
+        repair_report = scorer.score_run(packet, hashlib.sha256(payload).hexdigest(), repaired, diagnostic=True)
+        for arm in scorer.ARMS:
+            metrics = repair_report[arm]
+            self.assertEqual(metrics["path_required_in_model_input"], 24)
+            self.assertEqual(metrics["path_model_citations_exact"], 2)
+            self.assertEqual(metrics["path_required_in_citations"], 18)
+            self.assertEqual(metrics["path_citations_repaired"], 16)
+            self.assertEqual(metrics["measurements"]["queries_with_model_call"], 24)
+            self.assertEqual(metrics["incomplete_path_held_without_model"], 24)
+            self.assertFalse(any(value for key, value in metrics.items() if key.startswith("forbidden_in_")))
+
+    def test_citation_repair_requires_the_model_value_and_the_complete_input_path(self):
+        root = dict(reference("root"), evidence_link={"from": "submit", "relation": "returns", "to": "future"})
+        end = dict(reference("end"), documented_symbol="result",
+                   evidence_link={"from": "future", "relation": "reads", "to": "result"})
+        case = dict(id="path", decision="answer", evidence_path={"start": "submit", "relations": ["returns", "reads"]},
+                    expected_sources=[root, end], forbidden_sources=[])
+        output = prediction("answer", "result", [end, root], [end, root], [root, end], model_called=True,
+                            evidence_path_status="complete", citations_repaired=True,
+                            model_response='{"value":"result","citations":[1]}')
+        stats = scorer.score_path(case, output, True, repair=True)
+        self.assertTrue(stats["path_required_in_model_input"])
+        self.assertTrue(stats["path_citations_repaired"])
+        self.assertFalse(stats["path_model_citations_exact"])
+        with self.assertRaisesRegex(ValueError, "verified path"):
+            scorer.score_path(case, dict(output, model_input=[end]), True, repair=True)
+        with self.assertRaisesRegex(ValueError, "terminal record"):
+            scorer.score_path(case, dict(output, answer="invented"), True, repair=True)
+        with self.assertRaisesRegex(ValueError, "attribution"):
+            scorer.score_path(case, dict(output, citations_repaired=False), True, repair=True)
 
     def test_procedure_lookup_can_recover_counterevidence_and_requires_an_anchor(self):
         first, second = reference("reader"), reference("writer")

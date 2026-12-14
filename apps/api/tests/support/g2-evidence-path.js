@@ -25,3 +25,17 @@ export function checkEvidencePath(evidence, path) {
   }
   return { status: 'complete', ids };
 }
+
+// Only an accepted exact answer can receive citations from the verified path.
+// Resolve those references again in the context that actually reached the model.
+export function verifyPathCitations(path, context, value, cited) {
+  if (path?.status !== 'complete' || !nonempty(value) || value === 'ABSTAIN') return null;
+  const byId = new Map(context.map((item) => [item.id, item]));
+  const required = path.ids.map((id) => byId.get(id));
+  if (!required.every((item) => item?.supports)) return null;
+  const terminal = required.at(-1);
+  if (!cited.some(({ id }) => id === terminal.id) || value !== terminal.link.to ||
+      value !== JSON.parse(terminal.text).symbol) return null;
+  const repaired = cited.length !== required.length || !required.every(({ id }) => cited.some((item) => item.id === id));
+  return { citations: repaired ? required : cited, repaired };
+}

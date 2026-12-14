@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 14, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 15, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -17,6 +17,7 @@ Done marks an implemented capability. Production readiness and correctness are e
 
 **Decision on December 12, 2026.** Prioritize G2. Both systems scored 90/90 with zero obsolete evidence in the latest diagnostic. Measure how quickly operators can identify affected evidence and training data after a correction. The current SQL met the initial 500 ms search target in three local G3 trials at 205–368 ms p95. Defer further tuning and continue fixing regressions in invalidation, permissions and recovery as they arise. [Diagnostic](g2-csv-conflict-2026-12-09.md) · [Load test](g3-search-plans-2026-12-12.md)
 - 🟢 [Done] Added a two-step evidence path check to the G2 real-model comparison. On 30 trilingual cases over two trials, both systems held all 24 gaps without generation, halved model calls from 48 to 24, and returned zero forbidden references. Complete paths still had missing citations. [Trilingual results](g2-evidence-path-2026-12-14.md)
+- 🟢 [Done] Adapted SADL’s stage-wise diagnosis to measure evidence coverage in ranking, model input and citations. The G2 diagnostic runner repaired citations only for exact values verified against the terminal Record. Both retrievers improved joint answer and citation accuracy from 2/24 to 18/24, with 24 model calls and zero forbidden evidence. [Trilingual results](g2-path-citations-2026-12-15.md)
 
 ## Existing capabilities
 

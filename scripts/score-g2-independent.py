@@ -155,16 +155,19 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     }
 
 
-def score_path(case, output, enabled):
+def score_path(case, output, enabled, *, repair=False):
     refs = {identity(ref): ref for field in ("expected_sources", "context_sources", "forbidden_sources")
             for ref in case.get(field, [])}
     ranking = [identity(ref) for ref in output["ranked"]]
     if len(set(ranking)) != len(ranking) or any(ref not in refs for ref in ranking):
         raise ValueError(f"Invalid path ranking: {case['id']}")
-    if any(identity(ref) not in ranking for field in ("citations", "model_input") for ref in output[field]):
+    context = [identity(ref) for ref in output["model_input"]]
+    citations = [identity(ref) for ref in output["citations"]]
+    if not set(context + citations) <= set(ranking):
         raise ValueError(f"Evidence escaped the path ranking: {case['id']}")
     denied = case["decision"] == "deny"
     output_status = output.get("evidence_path_status")
+    path_refs = []
     if denied:
         if output_status != "denied" or output["decision"] != "deny" or output["model_called"]:
             raise ValueError(f"Access restriction bypassed: {case['id']}")
@@ -174,13 +177,14 @@ def score_path(case, output, enabled):
         visited = {node}
         status = "complete"
         for relation in case["evidence_path"]["relations"]:
-            links = [refs[ref]["evidence_link"] for ref in ranking
+            links = [ref for ref in ranking
                      if refs[ref].get("evidence_link", {}).get("from") == node
                      and refs[ref]["evidence_link"]["relation"] == relation]
             if len(links) != 1:
                 status = "ambiguous" if links else "missing"
                 break
-            node = links[0]["to"]
+            path_refs.append(links[0])
+            node = refs[links[0]]["evidence_link"]["to"]
             if node in visited:
                 status = "invalid"
                 break
@@ -195,7 +199,38 @@ def score_path(case, output, enabled):
         raise ValueError(f"Unexpected response without evidence: {case['id']}")
     if output["model_called"] != isinstance(output.get("model_response"), str):
         raise ValueError(f"Unexpected raw model output: {case['id']}")
+    repaired = output.get("citations_repaired", False)
+    if type(repaired) is not bool or repair != ("citations_repaired" in output):
+        raise ValueError(f"Invalid citation repair observation: {case['id']}")
+    model_citations = None
+    if repair and output["decision"] == "answer":
+        if (output_status != "complete" or set(citations) != set(path_refs)
+                or len(citations) != len(path_refs) or not set(path_refs) <= set(context)):
+            raise ValueError(f"Returned citations do not match the verified path: {case['id']}")
+        raw = json.loads(output["model_response"])
+        if not isinstance(raw, dict):
+            raise ValueError(f"Invalid model answer: {case['id']}")
+        indices = raw.get("citations")
+        terminal = refs[path_refs[-1]]
+        if (not isinstance(indices, list) or not indices
+                or any(type(index) is not int or not 1 <= index <= len(context) for index in indices)
+                or len(set(indices)) != len(indices)
+                or raw.get("value") != output["answer"]
+                or output["answer"] != terminal["documented_symbol"]
+                or output["answer"] != terminal["evidence_link"]["to"]):
+            raise ValueError(f"Answer is not grounded in the terminal record: {case['id']}")
+        model_citations = {context[index - 1] for index in indices}
+        if path_refs[-1] not in model_citations or repaired != (model_citations != set(path_refs)):
+            raise ValueError(f"Incorrect citation repair attribution: {case['id']}")
+    elif repaired:
+        raise ValueError(f"Unexpected citation repair on a hold or denial: {case['id']}")
+    required = {identity(ref) for ref in case["expected_sources"]} if case["decision"] == "answer" else set()
     return {
+        "path_required_in_ranking": bool(required) and required <= set(ranking),
+        "path_required_in_model_input": bool(required) and required <= set(context),
+        "path_required_in_citations": bool(required) and required <= set(citations),
+        **({"path_model_citations_exact": bool(required) and required == model_citations,
+            "path_citations_repaired": repaired} if repair else {}),
         "incomplete_path_held_without_model": (
             case["decision"] == "abstain" and output["decision"] == "abstain" and not output["model_called"]
         ),
@@ -342,12 +377,15 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         raise ValueError("Edition series scope requires the matched-group policy")
     conditions = validate_conditions(manifest, trials)
     path_guard = manifest.get("evidence_path_guard")
+    citation_repair = manifest.get("evidence_path_citation_repair", False)
     has_paths = any("evidence_path" in case for case in cases.values())
     if has_paths and (type(path_guard) is not bool or shared or not diagnostic
                       or not all("evidence_path" in case for case in cases.values())):
         raise ValueError("Path scoring requires a valid per-case diagnostic manifest")
     if not has_paths and "evidence_path_guard" in manifest:
         raise ValueError("Unexpected path guard manifest")
+    if type(citation_repair) is not bool or (citation_repair and path_guard is not True):
+        raise ValueError("Citation repair requires an enabled path guard")
     procedure_guard = manifest.get("procedure_conflict_guard", False)
     if type(procedure_guard) is not bool or (procedure_guard and (
         manifest.get("procedure_scope") is not True or context_policy != "matched-group"
@@ -382,7 +420,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         }
         if has_paths:
             for arm in ARMS:
-                pair[arm]["scores"].update(score_path(case, row[arm], path_guard))
+                pair[arm]["scores"].update(score_path(case, row[arm], path_guard, repair=citation_repair))
         pairs[case_id, trial] = pair
         phase = edition_phase(case)
         if phase:
@@ -409,6 +447,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
                               for case in cases.values()),
         "conditions": conditions,
         **({"evidence_path_guard": path_guard} if has_paths else {}),
+        **({"evidence_path_citation_repair": True} if citation_repair else {}),
         **summarize(list(pairs.values())),
         "by_language": {
             lang: summarize([value for (case_id, _), value in pairs.items() if cases[case_id]["language"] == lang])

@@ -8,7 +8,7 @@ import { extractEditionProseAssertion, proseAssertionKeys } from '../src/service
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
 import { asksForEditionSeries, matchEditionSeries, matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { fixtureProcedureIds, resolveProcedure } from './support/g2-procedure-catalog.js';
-import { checkEvidencePath, validEvidencePath } from './support/g2-evidence-path.js';
+import { checkEvidencePath, validEvidencePath, verifyPathCitations } from './support/g2-evidence-path.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -164,6 +164,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const corpus = packet.cases.map(corpusFor);
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
   const pathPolicy = process.env.G2_EVAL_EVIDENCE_PATH;
+  const repairPathCitations = process.env.G2_EVAL_PATH_CITATIONS === '1';
+  assert(!repairPathCitations || pathPolicy === '1', 'Citation repair requires the evidence path guard');
   const hasPaths = corpus.some(({ evidencePath }) => evidencePath !== undefined);
   assert(hasPaths === (pathPolicy !== undefined), 'Path packets require G2_EVAL_EVIDENCE_PATH=0 or 1');
   assert(!hasPaths || (diagnostic && !shared && ['0', '1'].includes(pathPolicy) &&
@@ -234,6 +236,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     } : {}),
     ...(procedureGuard !== undefined ? { procedure_conflict_guard: procedureGuard === '1' } : {}),
     ...(hasPaths ? { evidence_path_guard: pathPolicy === '1' } : {}),
+    ...(repairPathCitations ? { evidence_path_citation_repair: true } : {}),
     conditions: { sara: conditions, rag: conditions } }];
   if (diagnostic) await Bun.write(outputPath, JSON.stringify(rows[0]) + '\n');
 
@@ -389,8 +392,10 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
             let editionTruncated = false;
             let lookupProcedureId = null;
             let pathStatus = allowed ? null : 'denied';
+            let checkedPath;
             let modelCalled = false;
             let modelResponse = null;
+            let citationsRepaired = false;
             if (allowed) {
               const selected = series ? matchEditionSeries(task, ranked)
                 : contextPolicy === 'matched-group' ? matchPolicyGroup(item.query, ranked)
@@ -432,7 +437,8 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 retrievalMs = performance.now() - started;
               }
               if (hasPaths && guard.decision === 'allow_generation') {
-                pathStatus = checkEvidencePath(generationEvidence, item.evidencePath).status;
+                checkedPath = checkEvidencePath(generationEvidence, item.evidencePath);
+                pathStatus = checkedPath.status;
                 if (pathPolicy === '1' && pathStatus !== 'complete') {
                   guard = { decision: 'abstain', reason: 'incomplete_evidence_path', conflicts: [] };
                 }
@@ -464,9 +470,16 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                   ? numbers.map((number) => Number.isInteger(number) ? context[number - 1] : null) : [];
                 if (cited.length && cited.every((row) => row?.supports) && typeof raw?.value === 'string'
                   && raw.value !== 'ABSTAIN' && cited.some((row) => raw.value === JSON.parse(row.text).symbol)) {
-                  decision = 'answer';
-                  answer = raw.value;
-                  citations = cited;
+                  const verified = repairPathCitations
+                    ? verifyPathCitations(checkedPath, context, raw.value, cited) : { citations: cited, repaired: false };
+                  if (verified) {
+                    decision = 'answer';
+                    answer = raw.value;
+                    citations = verified.citations;
+                    citationsRepaired = verified.repaired;
+                  } else {
+                    reason = 'answer_not_supported_by_path';
+                  }
                 }
               } else {
                 reason = flow.result.reason;
@@ -481,6 +494,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
               } : {}),
               ...(lookupProcedureId ? { lookup_procedure_id: lookupProcedureId } : {}),
               ...(hasPaths ? { evidence_path_status: pathStatus, model_response: modelResponse } : {}),
+              ...(repairPathCitations ? { citations_repaired: citationsRepaired } : {}),
               model_input: context.map(({ ref }) => ref), citations: citations.map(({ ref }) => ref),
               model_called: modelCalled, input_tokens: input, output_tokens: output,
               retrieval_ms: retrievalMs, total_ms: performance.now() - started,
