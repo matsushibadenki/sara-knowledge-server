@@ -8,7 +8,9 @@ import { extractEditionProseAssertion, proseAssertionKeys } from '../src/service
 import { encodeSearchText, ENCODER } from '../src/services/search-encoder.js';
 import { asksForEditionSeries, matchEditionSeries, matchPolicyGroup, statedEditionBoundary } from './support/g2-policy-context.js';
 import { fixtureProcedureIds, resolveProcedure } from './support/g2-procedure-catalog.js';
-import { checkEvidencePath, validEvidencePath, verifyPathCitations } from './support/g2-evidence-path.js';
+import {
+  checkEvidencePath, orderedPathEvidence, orderedPathPrompt, validEvidencePath, verifyPathCitations, verifyPathValue,
+} from './support/g2-evidence-path.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
@@ -27,6 +29,9 @@ const schema = {
 const pathSchema = {
   type: 'object', required: ['value', 'citations'],
   properties: { value: { type: 'string' }, citations: { type: 'array', items: { type: 'integer' } } },
+};
+const pathValueSchema = {
+  type: 'object', required: ['value'], properties: { value: { type: 'string' } }, additionalProperties: false,
 };
 
 function validatePacket(packet, diagnostic, bytes) {
@@ -165,7 +170,9 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
   const shared = process.env.G2_EVAL_SHARED_CORPUS === '1';
   const pathPolicy = process.env.G2_EVAL_EVIDENCE_PATH;
   const repairPathCitations = process.env.G2_EVAL_PATH_CITATIONS === '1';
+  const orderedPath = process.env.G2_EVAL_ORDERED_PATH === '1';
   assert(!repairPathCitations || pathPolicy === '1', 'Citation repair requires the evidence path guard');
+  assert(!orderedPath || repairPathCitations, 'Ordered path prompts require the evidence path and citation checks');
   const hasPaths = corpus.some(({ evidencePath }) => evidencePath !== undefined);
   assert(hasPaths === (pathPolicy !== undefined), 'Path packets require G2_EVAL_EVIDENCE_PATH=0 or 1');
   assert(!hasPaths || (diagnostic && !shared && ['0', '1'].includes(pathPolicy) &&
@@ -237,6 +244,7 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
     ...(procedureGuard !== undefined ? { procedure_conflict_guard: procedureGuard === '1' } : {}),
     ...(hasPaths ? { evidence_path_guard: pathPolicy === '1' } : {}),
     ...(repairPathCitations ? { evidence_path_citation_repair: true } : {}),
+    ...(orderedPath ? { evidence_path_ordered_prompt: true } : {}),
     conditions: { sara: conditions, rag: conditions } }];
   if (diagnostic) await Bun.write(outputPath, JSON.stringify(rows[0]) + '\n');
 
@@ -444,16 +452,19 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 }
               }
               const flow = await runAnswerFlow({ guard, evidence: generationEvidence, generate: async (evidence) => {
-                context = evidence;
+                context = orderedPath ? orderedPathEvidence(checkedPath, evidence) : evidence;
+                assert(context, 'Ordered prompt requires a complete, eligible path');
                 modelCalled = true;
                 const instructions = hasPaths
                   ? 'Use only the numbered evidence. Trace the two linked steps. Return the last step symbol as value and the numbers of both supporting passages as citations. If a step is missing, return value ABSTAIN and citations [].'
                   : 'Use the provided evidence only. Copy its exact symbol as value and return its 1-based citation number. If uncertain, return value ABSTAIN and citation 0.';
                 return ollama.call('/api/generate', {
-                  model, format: hasPaths ? pathSchema : schema, stream: false, keep_alive: '10m',
+                  model, format: orderedPath ? pathValueSchema : hasPaths ? pathSchema : schema,
+                  stream: false, keep_alive: '10m',
                   options: { temperature, seed: seeds[trial - 1], num_ctx: contextTokens, num_predict: maxOutput },
-                  prompt: instructions + '\nQuestion: ' + item.question + '\n'
-                    + context.map(({ text }, index) => `${index + 1}. ${text}`).join('\n'),
+                  prompt: orderedPath ? orderedPathPrompt(item.question, context)
+                    : instructions + '\nQuestion: ' + item.question + '\n'
+                      + context.map(({ text }, index) => `${index + 1}. ${text}`).join('\n'),
                 });
               } });
               if (flow.generated) {
@@ -468,7 +479,16 @@ run('G2 independent paired runner logs observed evidence and actual model usage'
                 const numbers = hasPaths ? raw?.citations : [raw?.citation];
                 const cited = Array.isArray(numbers) && new Set(numbers).size === numbers.length
                   ? numbers.map((number) => Number.isInteger(number) ? context[number - 1] : null) : [];
-                if (cited.length && cited.every((row) => row?.supports) && typeof raw?.value === 'string'
+                if (orderedPath) {
+                  const verified = verifyPathValue(checkedPath, context, raw?.value);
+                  if (verified && Object.keys(raw).length === 1) {
+                    decision = 'answer';
+                    answer = raw.value;
+                    citations = verified;
+                  } else {
+                    reason = 'answer_not_supported_by_path';
+                  }
+                } else if (cited.length && cited.every((row) => row?.supports) && typeof raw?.value === 'string'
                   && raw.value !== 'ABSTAIN' && cited.some((row) => raw.value === JSON.parse(row.text).symbol)) {
                   const verified = repairPathCitations
                     ? verifyPathCitations(checkedPath, context, raw.value, cited) : { citations: cited, repaired: false };

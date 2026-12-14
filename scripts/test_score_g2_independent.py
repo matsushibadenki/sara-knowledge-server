@@ -76,6 +76,9 @@ class IndependentScoringTest(unittest.TestCase):
             self.assertEqual(reports["after"][arm]["measurements"]["queries_with_model_call"], 24)
         repaired = scorer.read_run(docs / "g2-path-citations-2026-12-15.jsonl.gz")
         repair_report = scorer.score_run(packet, hashlib.sha256(payload).hexdigest(), repaired, diagnostic=True)
+        ordered = scorer.read_run(docs / "g2-ordered-path-2026-12-15.jsonl.gz")
+        control = scorer.read_run(docs / "g2-ordered-path-control-2026-12-15.jsonl.gz")
+        ordered_reports = scorer.compare_path_runs(packet, hashlib.sha256(payload).hexdigest(), control, ordered)
         for arm in scorer.ARMS:
             metrics = repair_report[arm]
             self.assertEqual(metrics["path_required_in_model_input"], 24)
@@ -85,6 +88,17 @@ class IndependentScoringTest(unittest.TestCase):
             self.assertEqual(metrics["measurements"]["queries_with_model_call"], 24)
             self.assertEqual(metrics["incomplete_path_held_without_model"], 24)
             self.assertFalse(any(value for key, value in metrics.items() if key.startswith("forbidden_in_")))
+            self.assertEqual(metrics["path_invalid_model_json"], 2)
+            self.assertEqual(metrics["path_intermediate_value"], 4)
+            self.assertEqual(ordered_reports["before"][arm]["path_required_in_citations"], 18)
+            candidate = ordered_reports["after"][arm]
+            self.assertEqual(candidate["answer_and_citations_exact"], 60)
+            self.assertEqual(candidate["path_required_in_citations"], 24)
+            self.assertEqual(candidate["incomplete_path_held_without_model"], 24)
+            self.assertEqual(candidate["measurements"]["queries_with_model_call"], 24)
+            denied = ordered_reports["after"]["diagnostic_slices"]["forbidden"][arm]
+            self.assertEqual(denied["answer_correct"], 12)
+            self.assertEqual(denied["measurements"]["queries_with_model_call"], 0)
 
     def test_citation_repair_requires_the_model_value_and_the_complete_input_path(self):
         root = dict(reference("root"), evidence_link={"from": "submit", "relation": "returns", "to": "future"})
@@ -105,6 +119,23 @@ class IndependentScoringTest(unittest.TestCase):
             scorer.score_path(case, dict(output, answer="invented"), True, repair=True)
         with self.assertRaisesRegex(ValueError, "attribution"):
             scorer.score_path(case, dict(output, citations_repaired=False), True, repair=True)
+        ordered = dict(output, model_input=[root, end], citations_repaired=False, model_response='{"value":"result"}')
+        self.assertTrue(scorer.score_path(case, ordered, True, repair=True, ordered=True)["path_required_in_citations"])
+        with self.assertRaisesRegex(ValueError, "path order"):
+            scorer.score_path(case, dict(ordered, model_input=[end, root]), True, repair=True, ordered=True)
+        with self.assertRaisesRegex(ValueError, "Unexpected model citation"):
+            scorer.score_path(case, dict(ordered, model_response=output["model_response"]), True, repair=True, ordered=True)
+
+    def test_path_model_holds_distinguish_invalid_json_from_the_intermediate_value(self):
+        root = dict(reference("root"), evidence_link={"from": "submit", "relation": "returns", "to": "future"})
+        end = dict(reference("end"), evidence_link={"from": "future", "relation": "reads", "to": "result"})
+        case = dict(id="path", decision="answer", evidence_path={"start": "submit", "relations": ["returns", "reads"]},
+                    expected_sources=[root, end], forbidden_sources=[])
+        held = prediction("abstain", None, [end, root], [end, root], model_called=True,
+                          evidence_path_status="complete", model_response="{    ")
+        self.assertTrue(scorer.score_path(case, held, True)["path_invalid_model_json"])
+        intermediate = dict(held, model_response='{"value":"future","citations":[2]}')
+        self.assertTrue(scorer.score_path(case, intermediate, True)["path_intermediate_value"])
 
     def test_procedure_lookup_can_recover_counterevidence_and_requires_an_anchor(self):
         first, second = reference("reader"), reference("writer")

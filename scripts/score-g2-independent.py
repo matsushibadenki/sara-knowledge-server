@@ -155,7 +155,7 @@ def score_case(case, output, *, shared=False, context_policy="all-ranked", editi
     }
 
 
-def score_path(case, output, enabled, *, repair=False):
+def score_path(case, output, enabled, *, repair=False, ordered=False):
     refs = {identity(ref): ref for field in ("expected_sources", "context_sources", "forbidden_sources")
             for ref in case.get(field, [])}
     ranking = [identity(ref) for ref in output["ranked"]]
@@ -199,6 +199,8 @@ def score_path(case, output, enabled, *, repair=False):
         raise ValueError(f"Unexpected response without evidence: {case['id']}")
     if output["model_called"] != isinstance(output.get("model_response"), str):
         raise ValueError(f"Unexpected raw model output: {case['id']}")
+    if ordered and output["model_called"] and (output_status != "complete" or context != path_refs):
+        raise ValueError(f"Model input differs from the verified path order: {case['id']}")
     repaired = output.get("citations_repaired", False)
     if type(repaired) is not bool or repair != ("citations_repaired" in output):
         raise ValueError(f"Invalid citation repair observation: {case['id']}")
@@ -210,25 +212,43 @@ def score_path(case, output, enabled, *, repair=False):
         raw = json.loads(output["model_response"])
         if not isinstance(raw, dict):
             raise ValueError(f"Invalid model answer: {case['id']}")
-        indices = raw.get("citations")
         terminal = refs[path_refs[-1]]
-        if (not isinstance(indices, list) or not indices
-                or any(type(index) is not int or not 1 <= index <= len(context) for index in indices)
-                or len(set(indices)) != len(indices)
-                or raw.get("value") != output["answer"]
+        if (raw.get("value") != output["answer"]
                 or output["answer"] != terminal["documented_symbol"]
                 or output["answer"] != terminal["evidence_link"]["to"]):
             raise ValueError(f"Answer is not grounded in the terminal record: {case['id']}")
-        model_citations = {context[index - 1] for index in indices}
-        if path_refs[-1] not in model_citations or repaired != (model_citations != set(path_refs)):
+        if ordered:
+            if raw.keys() != {"value"} or repaired:
+                raise ValueError(f"Unexpected model citation for an ordered path: {case['id']}")
+        else:
+            indices = raw.get("citations")
+            if (not isinstance(indices, list) or not indices
+                    or any(type(index) is not int or not 1 <= index <= len(context) for index in indices)
+                    or len(set(indices)) != len(indices)):
+                raise ValueError(f"Invalid model citation numbers: {case['id']}")
+            model_citations = {context[index - 1] for index in indices}
+        if not ordered and (path_refs[-1] not in model_citations or repaired != (model_citations != set(path_refs))):
             raise ValueError(f"Incorrect citation repair attribution: {case['id']}")
     elif repaired:
         raise ValueError(f"Unexpected citation repair on a hold or denial: {case['id']}")
     required = {identity(ref) for ref in case["expected_sources"]} if case["decision"] == "answer" else set()
+    invalid_json = intermediate_value = other_model_failure = False
+    if output_status == "complete" and output["model_called"] and output["decision"] != "answer":
+        try:
+            proposed = json.loads(output["model_response"])
+        except json.JSONDecodeError:
+            invalid_json = True
+        else:
+            value = proposed.get("value") if isinstance(proposed, dict) else None
+            intermediate_value = value == refs[path_refs[0]]["evidence_link"]["to"]
+            other_model_failure = not intermediate_value
     return {
         "path_required_in_ranking": bool(required) and required <= set(ranking),
         "path_required_in_model_input": bool(required) and required <= set(context),
         "path_required_in_citations": bool(required) and required <= set(citations),
+        "path_invalid_model_json": invalid_json,
+        "path_intermediate_value": intermediate_value,
+        "path_other_model_failure": other_model_failure,
         **({"path_model_citations_exact": bool(required) and required == model_citations,
             "path_citations_repaired": repaired} if repair else {}),
         "incomplete_path_held_without_model": (
@@ -378,6 +398,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
     conditions = validate_conditions(manifest, trials)
     path_guard = manifest.get("evidence_path_guard")
     citation_repair = manifest.get("evidence_path_citation_repair", False)
+    ordered_path = manifest.get("evidence_path_ordered_prompt", False)
     has_paths = any("evidence_path" in case for case in cases.values())
     if has_paths and (type(path_guard) is not bool or shared or not diagnostic
                       or not all("evidence_path" in case for case in cases.values())):
@@ -386,6 +407,8 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         raise ValueError("Unexpected path guard manifest")
     if type(citation_repair) is not bool or (citation_repair and path_guard is not True):
         raise ValueError("Citation repair requires an enabled path guard")
+    if type(ordered_path) is not bool or (ordered_path and not citation_repair):
+        raise ValueError("An ordered prompt requires citation repair")
     procedure_guard = manifest.get("procedure_conflict_guard", False)
     if type(procedure_guard) is not bool or (procedure_guard and (
         manifest.get("procedure_scope") is not True or context_policy != "matched-group"
@@ -420,7 +443,8 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         }
         if has_paths:
             for arm in ARMS:
-                pair[arm]["scores"].update(score_path(case, row[arm], path_guard, repair=citation_repair))
+                pair[arm]["scores"].update(score_path(
+                    case, row[arm], path_guard, repair=citation_repair, ordered=ordered_path))
         pairs[case_id, trial] = pair
         phase = edition_phase(case)
         if phase:
@@ -448,6 +472,7 @@ def score_run(packet, digest, records, *, diagnostic=False, development_runs=())
         "conditions": conditions,
         **({"evidence_path_guard": path_guard} if has_paths else {}),
         **({"evidence_path_citation_repair": True} if citation_repair else {}),
+        **({"evidence_path_ordered_prompt": True} if ordered_path else {}),
         **summarize(list(pairs.values())),
         "by_language": {
             lang: summarize([value for (case_id, _), value in pairs.items() if cases[case_id]["language"] == lang])
@@ -472,9 +497,14 @@ def compare_path_runs(packet, digest, baseline, candidate):
     if not baseline or not candidate:
         raise ValueError("Both path runs are required")
     before, after = baseline[0], candidate[0]
-    if (before.get("evidence_path_guard") is not False or after.get("evidence_path_guard") is not True
-            or {**before, "evidence_path_guard": True} != after):
-        raise ValueError("Path comparison requires identical conditions with only the path guard changed")
+    guard_comparison = (before.get("evidence_path_guard") is False and after.get("evidence_path_guard") is True
+                        and {**before, "evidence_path_guard": True} == after)
+    ordered_comparison = (before.get("evidence_path_citation_repair") is True
+                          and not before.get("evidence_path_ordered_prompt")
+                          and after.get("evidence_path_ordered_prompt") is True
+                          and {**before, "evidence_path_ordered_prompt": True} == after)
+    if not (guard_comparison or ordered_comparison):
+        raise ValueError("Path comparison requires identical conditions except for the guard or ordered prompt")
     reports = [score_run(packet, digest, rows, diagnostic=True) for rows in (baseline, candidate)]
     for report in reports:
         for arm in ARMS:
@@ -489,7 +519,7 @@ if __name__ == "__main__":
     parser.add_argument("packet", type=Path)
     parser.add_argument("run", type=Path)
     parser.add_argument("--diagnostic", action="store_true")
-    parser.add_argument("--path-baseline", type=Path, help="Compare with the same diagnostic with the path guard off")
+    parser.add_argument("--path-baseline", type=Path, help="Compare with the same diagnostic before enabling the guard or ordered prompt")
     parser.add_argument("--development-run", action="append", default=[], type=Path,
                         help="Include an additional diagnostic log in the source isolation check")
     args = parser.parse_args()
