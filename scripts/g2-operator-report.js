@@ -10,6 +10,25 @@ const threshold = 0.30;
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 const correct = (row) => checks.every((key) => row.checks[key]);
 
+function taskResults(tasks, rows, mode) {
+  return Object.fromEntries(tasks.map((task) => {
+    const byArm = arms.map((arm) => {
+      const group = rows.filter((row) => row.task === task && row.arm === arm);
+      const wait = group.map((row) => row.wait_seconds).sort((a, b) => a - b);
+      const middle = Math.floor(wait.length / 2);
+      const median = wait.length % 2 ? wait[middle] : (wait[middle - 1] + wait[middle]) / 2;
+      return [arm, {
+        attempts: group.length,
+        correct: group.filter(correct).length,
+        active_seconds: mode === 'human' && group.length ? sum(group, 'active_seconds') : null,
+        wait_median_seconds: wait.length ? median : null,
+        ...Object.fromEntries(fields.slice(2).map((field) => [field, sum(group, field)])),
+      }];
+    });
+    return [task, Object.fromEntries(byArm)];
+  }));
+}
+
 function pairedInterval(totals) {
   let random = seed;
   const samples = [];
@@ -107,7 +126,7 @@ export function report(logs, rates) {
   if (interval && interval[0] >= threshold) decision = 'met';
   if (interval && interval[1] < threshold) decision = 'below_target';
   return { study, mode, rates, operators: operators.size, orders: [...orders].sort(), incomplete_operators: incomplete,
-    paired_tasks: pairs.length, correct_pairs: matched.length, totals, time_saved: timeSaved,
+    paired_tasks: pairs.length, correct_pairs: matched.length, totals, by_task: taskResults(tasks, rows, mode), time_saved: timeSaved,
     interval_95: interval, bootstrap: { unit: 'operator', seed, iterations }, threshold, decision };
 }
 

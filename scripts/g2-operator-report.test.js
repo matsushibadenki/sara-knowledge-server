@@ -38,6 +38,21 @@ test('blocks a decision on smoke timing, an incomplete session, or an incorrect 
   expect(result.decision).toBe('inconclusive');
 });
 
+test('separates task sizes, missing observations and machine wait', () => {
+  const compact = session('a', 0, 1, 'smoke');
+  compact[0].tasks.push('correction-many');
+  const [header, sara, rag] = compact;
+  const reportWithPartialTask = report([[
+    header, sara, rag, { ...rag, task: 'correction-many', api_requests: 110, wait_seconds: 4 },
+  ]], rates);
+  expect(reportWithPartialTask.by_task.correction.rag.api_requests).toBe(9);
+  expect(reportWithPartialTask.by_task['correction-many'].rag).toMatchObject({
+    attempts: 1, active_seconds: null, wait_median_seconds: 4, api_requests: 110,
+  });
+  expect(reportWithPartialTask.by_task['correction-many'].sara.wait_median_seconds).toBeNull();
+  expect(reportWithPartialTask.decision).toBe('inconclusive');
+});
+
 test('rejects duplicate operators and runs with mismatched study, measurement mode or order', () => {
   expect(() => report([session('a', 0), session('a', 1)], rates)).toThrow('duplicate operator');
   expect(() => report([session('a', 0), session('b', 1, 60, 'smoke')], rates)).toThrow('same study');

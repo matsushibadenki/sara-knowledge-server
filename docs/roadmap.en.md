@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 15, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 16, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -127,6 +127,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] The model runner and scorer recheck each human review and its SHA-256 against the question, expected result and sources. CI checks that the development inventory leaves at least 100 eligible candidates and all five lifecycle scenarios per language. [Verification](g2-independent-scoring.md#approval-integrity)
 - 🟠 [Next] Reserve the 108 eligible candidates per language for independent evaluation. Seek 100 more approvals in English, 92 in Japanese and 100 in Simplified Chinese, starting with uncovered scenarios. [Resume review](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
 - 🟢 [Done] Implemented paired correction and evidence investigation with correctness checks, operator timing and cost estimation. Both arms completed 2/2 automated tasks correctly with zero stale evidence, including before reindexing. [Trilingual method and results](g2-operator-comparison-2026-12-12.md)
+- 🟢 [Done] Compared correction and withdrawal with 9 and 108 downstream entries in alternating order. Both arms completed 16/16 correctly with zero obsolete passages. The large correction used 117 calls with the deduplicated RAG ledger and 17 with SARA. [Trilingual results](g2-operator-scale-2026-12-16.md)
 - 🟠 [Next] Run the counterbalanced human study and assess whether SARA saves at least 30% of active time at equivalent correctness.
 - ⭕️ [Pending] Decide on a limited production pilot once independent results and measured operator time are available.
 

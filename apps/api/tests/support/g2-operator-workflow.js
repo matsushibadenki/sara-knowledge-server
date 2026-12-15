@@ -12,12 +12,18 @@ export const tasks = [
     query: 'relay retry setting', original: 'relay retry setting 30 seconds', replacement: 'relay retry setting 45 seconds' },
   { id: 'sensor-withdrawal', notice: 'Withdraw the sensor calibration setting. No replacement has been issued.',
     query: 'sensor calibration setting', original: 'sensor calibration setting 12 hours', replacement: null },
+  { id: 'gateway-correction', notice: 'Replace the gateway handshake timeout with 25 seconds.',
+    query: 'gateway handshake timeout', original: 'gateway handshake timeout 15 seconds',
+    replacement: 'gateway handshake timeout 25 seconds', groups: 12 },
+  { id: 'pump-withdrawal', notice: 'Withdraw the pump inspection interval. No replacement has been issued.',
+    query: 'pump inspection interval', original: 'pump inspection interval 48 hours', replacement: null, groups: 12 },
 ];
 const kindNames = ['relation', 'snapshot', 'training_run'];
 const limit = 10;
+const impactPageSize = 10;
 const day = '2026-01-01';
 export const study = createHash('sha256')
-  .update(JSON.stringify({ version: 1, tasks, encoder: ENCODER, limit, day })).digest('hex');
+  .update(JSON.stringify({ version: 2, tasks, encoder: ENCODER, limit, impactPageSize, day })).digest('hex');
 
 export async function prepareWorkflow(fixture, task, arm) {
   const { request, login, scope, roleHeaders } = fixture;
@@ -80,8 +86,11 @@ export async function prepareWorkflow(fixture, task, arm) {
   const model = await insert(trainingModels, { name: tag, createdBy });
   const ledger = [];
   const expectedImpact = [];
-  for (const [ordinal, record] of [old, noise.record, old].entries()) {
-    const relationId = await relationFor(ordinal, record, ordinal === 2 ? noise.record : record);
+  const groups = task.groups ?? 1;
+  for (let ordinal = 0; ordinal < 3 * groups; ordinal++) {
+    const pattern = ordinal % 3;
+    const record = pattern === 1 ? noise.record : old;
+    const relationId = await relationFor(ordinal, record, pattern === 2 ? noise.record : record);
     const snapshot = await insert(datasetSnapshots, {
       definitionId: definition.id, definitionRevision: definition.updatedAt,
       status: 'completed', completedAt: new Date(), filters: {},
@@ -99,7 +108,7 @@ export async function prepareWorkflow(fixture, task, arm) {
     ledger.push({ kind: 'snapshot', id: snapshot.id });
     ledger.push({ kind: 'training_run', id: run.id });
     if (record.id === old.id) expectedImpact.push(snapshot.id, run.id);
-    if (ordinal === 0) expectedImpact.push(relationId);
+    if (pattern === 0) expectedImpact.push(relationId);
   }
   // UUID-based labels are fresh in each arm, including reordered distractors.
   ledger.sort((a, b) => a.id.localeCompare(b.id));
@@ -144,9 +153,13 @@ export async function prepareWorkflow(fixture, task, arm) {
     return rows.map(({ source_url, source_revision, excerpt }) => ({ source_url, source_revision, excerpt }));
   }
 
-  async function recordVersion(recordId, matches) {
+  async function recordVersions(recordId) {
     const { data } = await call(`/records/${recordId}/versions`);
-    const version = data.find(matches);
+    return data;
+  }
+
+  function findVersion(versions, versionId) {
+    const version = versions.find(({ id }) => id === versionId);
     assert(version, 'Historical Record version is missing');
     return version;
   }
@@ -163,6 +176,7 @@ export async function prepareWorkflow(fixture, task, arm) {
         const result = task.replacement
           ? await call(`/sources/${source.id}`, 'PATCH', { expected_revision: 1, title: task.query + ' corrected' }, editor)
           : await call(`/sources/${source.id}`, 'DELETE', undefined, editor);
+        sqlReads++;
         const [retained] = await sql`SELECT 1 FROM dataset.record_search_chunks WHERE record_version_id=${old.current_version.id} LIMIT 1`;
         assert(retained, 'Old index canary is missing');
         phase = 'changed';
@@ -182,21 +196,27 @@ export async function prepareWorkflow(fixture, task, arm) {
       },
       search,
       async history() {
-        const pinned = await recordVersion(old.id, ({ id }) => id === old.current_version.id);
+        const pinned = findVersion(await recordVersions(old.id), old.current_version.id);
         const archived = (await call(`/sources/${source.id}/revisions/1`)).data;
         historyChecked = pinned.source_revision === archived.revision && pinned.plain_text === task.original;
         return { citation: archived.snapshot.url, source_revision: pinned.source_revision, excerpt: pinned.plain_text };
       },
       async ledger() {
         const entries = [];
+        // One read per Record within this command, even if many snapshots pin it.
+        const versionsByRecord = new Map();
+        function cachedVersions(recordId) {
+          if (!versionsByRecord.has(recordId)) versionsByRecord.set(recordId, recordVersions(recordId));
+          return versionsByRecord.get(recordId);
+        }
         for (const { kind, id } of ledger) {
           let pins;
           if (kind === 'relation') {
             pins = (await call(`/memory/relations/${id}/evidence`)).data.map(({ reference_pin }) => reference_pin);
           } else if (kind === 'snapshot') {
             const { records } = (await call(`/datasets/${definition.id}/snapshots/${id}`)).data;
-            pins = await Promise.all(records.map(({ record_id, record_version_id }) =>
-              recordVersion(record_id, ({ id }) => id === record_version_id)));
+            pins = await Promise.all(records.map(async ({ record_id, record_version_id }) =>
+              findVersion(await cachedVersions(record_id), record_version_id)));
           } else {
             const { dataset_snapshot_id } = (await call(`/training/runs/${id}`)).data;
             pins = [{ snapshot: labels.get(dataset_snapshot_id) }];
@@ -211,9 +231,21 @@ export async function prepareWorkflow(fixture, task, arm) {
         async impact() {
           const entries = [];
           for (const kind of kindNames) {
-            const result = await call('/memory/source-impact?' + new URLSearchParams({ kind, source_id: source.id, limit: 100 }));
-            assert(!result.meta.next_after_id);
-            entries.push(...result.data.map(({ id }) => ({ kind, entry: labels.get(id) })));
+            const query = new URLSearchParams({ kind, source_id: source.id, limit: impactPageSize });
+            const seen = new Set();
+            for (;;) {
+              const result = await call('/memory/source-impact?' + query);
+              for (const { id } of result.data) {
+                const entry = labels.get(id);
+                assert(entry && !seen.has(id), 'Unexpected or repeated entry in impact results');
+                seen.add(id);
+                entries.push({ kind, entry });
+              }
+              const after = result.meta.next_after_id;
+              if (!after) break;
+              assert(after === result.data.at(-1)?.id, 'Impact cursor does not match the page');
+              query.set('after_id', after);
+            }
           }
           return entries;
         },

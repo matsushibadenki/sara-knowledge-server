@@ -92,8 +92,10 @@ function writeLog(path, header) {
 
 integration('G2 operator comparison reproduces correct correction and withdrawal journeys', async () => {
   const samples = [];
+  const order = Number(process.env.G2_OPERATOR_ORDER ?? '0');
+  assert(order === 0 || order === 1, 'Set G2_OPERATOR_ORDER to 0 or 1');
   for (const [index, task] of tasks.entries()) {
-    for (const arm of armOrder(0, index)) {
+    for (const arm of armOrder(order, index)) {
       const row = await rehearse(task, arm);
       assert(Object.values(row.checks).every(Boolean), JSON.stringify(row));
       assert.equal(row.invalid_evidence, 0);
@@ -102,7 +104,9 @@ integration('G2 operator comparison reproduces correct correction and withdrawal
   }
   const path = process.env.G2_OPERATOR_SMOKE_LOG;
   if (path) {
-    const log = writeLog(path, { study, operator: 'automation', mode: 'smoke', order: 0, tasks: tasks.map(({ id }) => id) });
+    const operator = process.env.G2_OPERATOR_SMOKE_ID ?? 'automation';
+    assert(/^[a-zA-Z0-9_-]{1,64}$/.test(operator), 'Invalid G2_OPERATOR_SMOKE_ID');
+    const log = writeLog(path, { study, operator, mode: 'smoke', order, tasks: tasks.map(({ id }) => id) });
     samples.forEach(log);
   }
   console.log(JSON.stringify({ g2_operator_smoke: samples.map(({ answer, ...metrics }) => metrics) }));
