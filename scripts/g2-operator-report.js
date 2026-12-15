@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { bulkArms, operatorPlan, orderCount, pairArms } from '../apps/api/tests/support/g2-operator-plan.js';
 
-const arms = ['sara', 'rag'];
 const checks = ['impact', 'current', 'previous', 'pre_index', 'safe'];
 const fields = ['active_seconds', 'wait_seconds', 'actions', 'api_requests', 'sql_reads', 'invalid_evidence'];
 const seed = 42;
@@ -10,18 +10,24 @@ const threshold = 0.30;
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 const correct = (row) => checks.every((key) => row.checks[key]);
 
-function taskResults(tasks, rows, mode) {
+function median(values) {
+  if (!values.length) return null;
+  const ordered = values.toSorted((a, b) => a - b);
+  const mid = Math.floor(ordered.length / 2);
+  return ordered.length % 2 ? ordered[mid] : (ordered[mid - 1] + ordered[mid]) / 2;
+}
+
+function taskResults(tasks, arms, rows, mode) {
   return Object.fromEntries(tasks.map((task) => {
     const byArm = arms.map((arm) => {
       const group = rows.filter((row) => row.task === task && row.arm === arm);
-      const wait = group.map((row) => row.wait_seconds).sort((a, b) => a - b);
-      const middle = Math.floor(wait.length / 2);
-      const median = wait.length % 2 ? wait[middle] : (wait[middle - 1] + wait[middle]) / 2;
+      const investigation = group.map((row) => row.investigation_wait_seconds);
       return [arm, {
         attempts: group.length,
         correct: group.filter(correct).length,
         active_seconds: mode === 'human' && group.length ? sum(group, 'active_seconds') : null,
-        wait_median_seconds: wait.length ? median : null,
+        wait_median_seconds: median(group.map((row) => row.wait_seconds)),
+        investigation_wait_median_seconds: investigation.every((value) => value !== undefined) ? median(investigation) : null,
         ...Object.fromEntries(fields.slice(2).map((field) => [field, sum(group, field)])),
       }];
     });
@@ -47,36 +53,66 @@ function pairedInterval(totals) {
   return [ranked[Math.ceil(0.025 * iterations) - 1], ranked[Math.ceil(0.975 * iterations) - 1]];
 }
 
+function compare(sessions, comparator, comparable) {
+  const pairs = sessions.flatMap(({ operator, rows }) => Array.from(Map.groupBy(rows, (row) => row.task).values())
+    .flatMap((taskRows) => {
+      const sara = taskRows.find(({ arm }) => arm === 'sara');
+      const rag = taskRows.find(({ arm }) => arm === comparator);
+      return sara && rag ? [{ operator, sara, rag }] : [];
+    }));
+  const matched = pairs.filter(({ sara, rag }) => correct(sara) && correct(rag));
+  let timeSaved = null;
+  let interval = null;
+  if (comparable.mode === 'human' && matched.length) {
+    timeSaved = 1 - sum(matched.map((pair) => pair.sara), 'active_seconds')
+      / sum(matched.map((pair) => pair.rag), 'active_seconds');
+    if (comparable.complete && matched.length === pairs.length) {
+      const operatorTotals = Array.from(Map.groupBy(matched, (pair) => pair.operator).values(), (group) =>
+        Object.fromEntries(['sara', 'rag'].map((arm) => [arm, sum(group.map((pair) => pair[arm]), 'active_seconds')])));
+      interval = pairedInterval(operatorTotals);
+    }
+  }
+  let decision = 'inconclusive';
+  if (interval && interval[0] >= threshold) decision = 'met';
+  if (interval && interval[1] < threshold) decision = 'below_target';
+  return { paired_tasks: pairs.length, correct_pairs: matched.length,
+    time_saved: timeSaved, interval_95: interval, decision };
+}
+
 export function report(logs, rates) {
   assert(logs.length, 'Supply at least one session log');
   const { currency, labor_per_hour, stack_per_hour } = rates;
   assert(/^[A-Z]{3}$/.test(currency), 'Use a three-letter currency code');
   assert([labor_per_hour, stack_per_hour].every((rate) => Number.isFinite(rate) && rate >= 0), 'Use nonnegative hourly rates');
 
-  const [{ study, mode, tasks }] = logs[0];
+  const [{ study, mode, tasks, arms = pairArms }] = logs[0];
+  assert([pairArms, bulkArms].some((set) => JSON.stringify(set) === JSON.stringify(arms)), 'Invalid comparison arms');
   assert(/^[a-f0-9]{64}$/.test(study) && ['human', 'smoke'].includes(mode), 'Invalid study header');
   assert(Array.isArray(tasks) && tasks.length && new Set(tasks).size === tasks.length
     && tasks.every((task) => typeof task === 'string' && task.length), 'Invalid task list');
   const operators = new Set();
-  const pairs = [];
+  const sessions = [];
   const incomplete = [];
   const orders = new Set();
   const rows = [];
   for (const [header, ...session] of logs) {
-    assert(header.study === study && header.mode === mode && JSON.stringify(header.tasks) === JSON.stringify(tasks),
-      'Logs must use the same study, task list and measurement mode');
+    assert(header.study === study && header.mode === mode && JSON.stringify(header.tasks) === JSON.stringify(tasks)
+      && JSON.stringify(header.arms ?? pairArms) === JSON.stringify(arms),
+    'Logs must use the same study, task list, comparison arms and measurement mode');
     assert(/^[a-zA-Z0-9_-]{1,64}$/.test(header.operator) && !operators.has(header.operator), 'Invalid or duplicate operator ID');
-    assert(header.order === 0 || header.order === 1, 'Invalid study order');
+    assert(Number.isInteger(header.order) && header.order >= 0 && header.order < orderCount(arms), 'Invalid study order');
     operators.add(header.operator);
-    const plan = tasks.flatMap((task, index) => (
-      ((header.order + index) % 2 ? ['rag', 'sara'] : arms).map((arm) => ({ task, arm }))
-    ));
+    const plan = operatorPlan(tasks, arms, header.order);
     assert(session.length <= plan.length, 'Unexpected repeated task');
     for (const [index, row] of session.entries()) {
       assert(row.task === plan[index].task && row.arm === plan[index].arm, 'Unexpected task or execution order');
       assert(fields.every((field) => Number.isFinite(row[field]) && row[field] >= 0)
         && row.active_seconds > 0 && fields.slice(2).every((field) => Number.isSafeInteger(row[field])),
       'Invalid timing or counters');
+      const investigation = row.investigation_wait_seconds;
+      assert(investigation === undefined ? arms.length === 2
+        : Number.isFinite(investigation) && investigation >= 0 && investigation <= row.wait_seconds,
+      'Invalid investigation wait');
       assert(checks.every((key) => typeof row.checks?.[key] === 'boolean')
         && Array.isArray(row.missed) && Array.isArray(row.extra)
         && row.checks.impact === (row.missed.length === 0 && row.extra.length === 0)
@@ -85,9 +121,7 @@ export function report(logs, rates) {
     }
     if (session.length < plan.length) incomplete.push(header.operator);
     else orders.add(header.order);
-    for (let i = 0; i + 1 < session.length; i += 2) {
-      pairs.push({ operator: header.operator, [session[i].arm]: session[i], [session[i + 1].arm]: session[i + 1] });
-    }
+    sessions.push({ operator: header.operator, rows: session });
   }
 
   const totals = Object.fromEntries(arms.map((arm) => {
@@ -107,27 +141,13 @@ export function report(logs, rates) {
     }];
   }));
 
-  const matched = pairs.filter((pair) => correct(pair.sara) && correct(pair.rag));
-  const comparable = mode === 'human' && incomplete.length === 0 && orders.size === 2 && matched.length === pairs.length;
-  let timeSaved = null;
-  let interval = null;
-  if (mode === 'human' && matched.length) {
-    timeSaved = 1 - sum(matched.map((pair) => pair.sara), 'active_seconds')
-      / sum(matched.map((pair) => pair.rag), 'active_seconds');
-    if (comparable) {
-      const operatorTotals = Array.from(operators, (operator) => {
-        const group = matched.filter((pair) => pair.operator === operator);
-        return Object.fromEntries(arms.map((arm) => [arm, sum(group.map((pair) => pair[arm]), 'active_seconds')]));
-      });
-      interval = pairedInterval(operatorTotals);
-    }
-  }
-  let decision = 'inconclusive';
-  if (interval && interval[0] >= threshold) decision = 'met';
-  if (interval && interval[1] < threshold) decision = 'below_target';
+  const comparable = { mode, complete: incomplete.length === 0 && orders.size === orderCount(arms) };
+  const comparisons = Object.fromEntries(arms.slice(1).map((arm) => [arm, compare(sessions, arm, comparable)]));
+  const primary = arms.at(-1);
   return { study, mode, rates, operators: operators.size, orders: [...orders].sort(), incomplete_operators: incomplete,
-    paired_tasks: pairs.length, correct_pairs: matched.length, totals, by_task: taskResults(tasks, rows, mode), time_saved: timeSaved,
-    interval_95: interval, bootstrap: { unit: 'operator', seed, iterations }, threshold, decision };
+    totals, by_task: taskResults(tasks, arms, rows, mode),
+    ...comparisons[primary], primary_comparator: primary, comparisons,
+    bootstrap: { unit: 'operator', seed, iterations }, threshold };
 }
 
 if (import.meta.main) {

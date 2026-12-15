@@ -2,6 +2,8 @@
 
 2026-12-16 · [Operator protocol / 人手試験の手順 / 人工试验流程](g2-operator-comparison-2026-12-12.md) · [G2 criteria / 成功基準 / 成功标准](success-criteria.md#g2-operations)
 
+[Bulk-ledger follow-up / 台帳一括取得の追加試験 / 批量台账后续试验](g2-bulk-ledger-2026-12-16.md)
+
 ## English
 
 The original two exercises had nine downstream entries each. This study adds a gateway timeout correction and a pump inspection withdrawal, each with 108 entries across Relations, Snapshots and Training Runs. The larger tasks each have 60 affected entries. The other 48 include Relations whose targets use the old Record but whose Evidence points elsewhere. Both arms use the same scenarios, roles, version history, search corpus, encoder and result cap. The automation applies the change, verifies that strict search excludes the old passage while the old index chunk still exists, obtains the replacement if applicable, and submits the historical citation and exact impact set.

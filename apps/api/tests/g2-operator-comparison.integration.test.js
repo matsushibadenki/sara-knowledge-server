@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { test } from 'bun:test';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 import { prepareWorkflow, study, tasks } from './support/g2-operator-workflow.js';
+import { bulkArms, operatorPlan, orderCount, pairArms } from './support/g2-operator-plan.js';
 
 const integration = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
 const human = process.env.G2_OPERATOR_ID ? test : test.skip;
-const armOrder = (order, taskIndex) => (order + taskIndex) % 2 ? ['rag', 'sara'] : ['sara', 'rag'];
+const paired = { study, tasks, arms: pairArms };
+const bulkTasks = tasks.filter(({ groups }) => groups === 12);
+const bulk = {
+  tasks: bulkTasks,
+  arms: bulkArms,
+  study: createHash('sha256').update(JSON.stringify({
+    study, bulkLedgerVersion: 1,
+    plans: Array.from({ length: orderCount(bulkArms) }, (_, order) =>
+      operatorPlan(bulkTasks.map(({ id }) => id), bulkArms, order)),
+  })).digest('hex'),
+};
+const suite = process.env.G2_OPERATOR_SUITE;
+assert(suite === undefined || suite === 'bulk-ledger', 'G2_OPERATOR_SUITE must be bulk-ledger when set');
 const answerFields = ['affected', 'current', 'current_revision', 'previous', 'previous_revision', 'citation'];
 
 function validAnswer(answer) {
@@ -21,10 +35,11 @@ function validAnswer(answer) {
     && typeof answer.citation === 'string';
 }
 
-async function runArm(task, arm, respond) {
+async function runArm(task, arm, respond, { verifyLedger = false } = {}) {
   return withWorkspaceFixture(async (fixture) => {
     const workflow = await prepareWorkflow(fixture, task, arm);
     let wait = 0;
+    let investigationWait = 0;
     let paused = 0;
     let actions = 0;
     const started = performance.now();
@@ -49,8 +64,11 @@ async function runArm(task, arm, respond) {
           continue;
         }
         const elapsed = performance.now() - started - paused;
-        return { task: task.id, arm, actions, active_seconds: (elapsed - wait) / 1000, wait_seconds: wait / 1000,
+        const observation = { task: task.id, arm, actions, active_seconds: (elapsed - wait) / 1000, wait_seconds: wait / 1000,
+          investigation_wait_seconds: investigationWait / 1000,
           answer, ...workflow.score(answer) };
+        if (verifyLedger) await workflow.verifyBulkLedger();
+        return observation;
       }
       if (!Object.hasOwn(workflow.commands, command)) {
         previous = 'Commands: ' + [...Object.keys(workflow.commands), 'submit', 'pause', 'abort'].join(', ');
@@ -58,7 +76,9 @@ async function runArm(task, arm, respond) {
       }
       const begin = performance.now();
       previous = await workflow.commands[command]();
-      wait += performance.now() - begin;
+      const commandWait = performance.now() - begin;
+      wait += commandWait;
+      if (command === 'ledger' || command === 'impact') investigationWait += commandWait;
     }
   });
 }
@@ -77,12 +97,12 @@ async function rehearse(task, arm) {
     const affected = arm === 'sara' ? result.map(({ entry }) => entry) : result
       .filter(({ pins }) => pins.some(({ source, source_revision }) => source === workflow.sourceUrl && source_revision === 1))
       .map(({ entry }) => entry);
-    if (arm === 'rag') affected.push(...result
+    if (arm !== 'sara') affected.push(...result
       .filter(({ pins }) => pins.some(({ snapshot }) => affected.includes(snapshot))).map(({ entry }) => entry));
     return 'submit ' + JSON.stringify({ affected, current: current?.excerpt ?? null,
       current_revision: current?.source_revision ?? null, previous: history.excerpt,
       previous_revision: history.source_revision, citation: history.citation });
-  });
+  }, { verifyLedger: arm === 'rag_bulk' });
 }
 
 function writeLog(path, header) {
@@ -90,54 +110,68 @@ function writeLog(path, header) {
   return (row) => appendFileSync(path, JSON.stringify(row) + '\n');
 }
 
-integration('G2 operator comparison reproduces correct correction and withdrawal journeys', async () => {
+function sessionPlan(config, rawOrder) {
+  const order = Number(rawOrder);
+  assert(/^\d+$/.test(rawOrder) && order < orderCount(config.arms), 'Invalid G2_OPERATOR_ORDER for the selected study');
+  const taskIds = config.tasks.map(({ id }) => id);
+  const header = {
+    study: config.study, order, tasks: taskIds,
+    ...(config.arms.length === 3 && { arms: config.arms }),
+  };
+  const steps = operatorPlan(taskIds, config.arms, order)
+    .map(({ task, arm }) => ({ task: config.tasks.find(({ id }) => id === task), arm }));
+  return { header, steps };
+}
+
+async function runSmoke(config, path) {
   const samples = [];
-  const order = Number(process.env.G2_OPERATOR_ORDER ?? '0');
-  assert(order === 0 || order === 1, 'Set G2_OPERATOR_ORDER to 0 or 1');
-  for (const [index, task] of tasks.entries()) {
-    for (const arm of armOrder(order, index)) {
-      const row = await rehearse(task, arm);
-      assert(Object.values(row.checks).every(Boolean), JSON.stringify(row));
-      assert.equal(row.invalid_evidence, 0);
-      samples.push(row);
-    }
+  const { header, steps } = sessionPlan(config, process.env.G2_OPERATOR_ORDER ?? '0');
+  for (const { task, arm } of steps) {
+    const row = await rehearse(task, arm);
+    assert(Object.values(row.checks).every(Boolean), JSON.stringify(row));
+    assert.equal(row.invalid_evidence, 0);
+    samples.push(row);
   }
-  const path = process.env.G2_OPERATOR_SMOKE_LOG;
   if (path) {
     const operator = process.env.G2_OPERATOR_SMOKE_ID ?? 'automation';
     assert(/^[a-zA-Z0-9_-]{1,64}$/.test(operator), 'Invalid G2_OPERATOR_SMOKE_ID');
-    const log = writeLog(path, { study, operator, mode: 'smoke', order, tasks: tasks.map(({ id }) => id) });
+    const log = writeLog(path, { ...header, operator, mode: 'smoke' });
     samples.forEach(log);
   }
   console.log(JSON.stringify({ g2_operator_smoke: samples.map(({ answer, ...metrics }) => metrics) }));
-}, 120_000);
+}
+
+(suite ? test.skip : integration)('G2 operator comparison reproduces correct correction and withdrawal journeys',
+  () => runSmoke(paired, process.env.G2_OPERATOR_SMOKE_LOG), 120_000);
+integration('G2 operator comparison compares the bulk ledger on both 108-entry tasks',
+  () => runSmoke(bulk, suite ? process.env.G2_OPERATOR_SMOKE_LOG : undefined), 120_000);
 
 human('G2 operator records a timed paired session', async () => {
   assert(stdin.isTTY && stdout.isTTY, 'Run the timed session in an interactive terminal');
   const { G2_OPERATOR_ID: operator, G2_OPERATOR_LOG: path, G2_OPERATOR_ORDER: group } = process.env;
-  assert(path && /^[a-zA-Z0-9_-]{1,64}$/.test(operator) && ['0', '1'].includes(group),
-    'Set G2_OPERATOR_LOG, G2_OPERATOR_ID (pseudonym) and G2_OPERATOR_ORDER (0 or 1)');
-  const order = Number(group);
-  const log = writeLog(path, { study, operator, mode: 'human', order, tasks: tasks.map(({ id }) => id) });
+  assert(path && /^[a-zA-Z0-9_-]{1,64}$/.test(operator), 'Set G2_OPERATOR_LOG and G2_OPERATOR_ID (pseudonym)');
+  const { header, steps } = sessionPlan(suite ? bulk : paired, group);
+  const log = writeLog(path, { ...header, operator, mode: 'human' });
   const terminal = createInterface({ input: stdin, output: stdout });
   terminal.on('SIGINT', () => terminal.close());
   try {
-    for (const [index, task] of tasks.entries()) {
-      for (const arm of armOrder(order, index)) {
-        await terminal.question(`\n${task.id} · ${arm.toUpperCase()} · Enter to show the notice when ready. `);
-        const row = await runArm(task, arm, async (previous, { commands, sourceUrl }) => {
-          if (previous === undefined) {
-            console.log(task.notice, '\nSource:', sourceUrl);
-            console.log('Apply the notice, search before indexing, publish a replacement if requested, then search again.');
-            console.log('Report affected entry labels, current and previous passages and revisions, and the earlier citation URL.');
-            console.log('Commands:', [...Object.keys(commands), 'pause', 'abort'].join(', '));
-            console.log('submit {"affected":["1"],"current":null,"current_revision":null,"previous":"text","previous_revision":1,"citation":"url"}');
-          } else console.log(JSON.stringify(previous, null, 2));
-          return terminal.question('> ');
-        });
-        log(row);
-        console.log('Submission recorded.');
-      }
+    for (const { task, arm } of steps) {
+      await terminal.question(`\n${task.id} · ${arm.toUpperCase()} · Enter to show the notice when ready. `);
+      const row = await runArm(task, arm, async (previous, { commands, sourceUrl }) => {
+        if (previous === undefined) {
+          console.log(task.notice, '\nSource:', sourceUrl);
+          console.log('Apply the notice, search before indexing, publish a replacement if requested, then search again.');
+          console.log('Report affected entry labels, current and previous passages and revisions, and the earlier citation URL.');
+          console.log('Commands:', [...Object.keys(commands), 'pause', 'abort'].join(', '));
+          console.log('submit {"affected":["1"],"current":null,"current_revision":null,"previous":"text","previous_revision":1,"citation":"url"}');
+        } else if (Array.isArray(previous)) {
+          for (const entry of previous) console.log(JSON.stringify(entry));
+          if (!previous.length) console.log('[]');
+        } else console.log(JSON.stringify(previous, null, 2));
+        return terminal.question('> ');
+      });
+      log(row);
+      console.log('Submission recorded.');
     }
   } finally { terminal.close(); }
 }, 3_600_000);

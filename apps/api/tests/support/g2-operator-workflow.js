@@ -164,6 +164,75 @@ export async function prepareWorkflow(fixture, task, arm) {
     return version;
   }
 
+  const sourceUrls = new Map([[source.id, source.url], [noise.source.id, noise.source.url]]);
+  function formatLedgerEntry(kind, id, pins) {
+    return {
+      entry: labels.get(id), kind,
+      pins: pins.map(({ source_id, source_revision, dataset_snapshot_id }) => {
+        if (dataset_snapshot_id) {
+          const snapshot = labels.get(dataset_snapshot_id);
+          assert(snapshot, 'Run references a snapshot outside the exercise');
+          return { snapshot };
+        }
+        const url = sourceUrls.get(source_id);
+        assert(url && Number.isInteger(source_revision), 'Missing or out-of-scope source pin');
+        return { source: url, source_revision };
+      }),
+    };
+  }
+
+  // One statement over fixture-owned IDs. Return every pin for the operator
+  // to inspect without filtering by the changed Source or its revision.
+  async function readBulkLedger() {
+    sqlReads++;
+    const ids = (kind) => ledger.filter((entry) => entry.kind === kind).map(({ id }) => id);
+    const rows = await sql`
+      SELECT 'relation' AS kind, e.relation_id AS id, e.reference_snapshot->'pin' AS pin
+      FROM memory.relation_evidence e
+      WHERE e.relation_id = ANY(${ids('relation')}::uuid[])
+      UNION ALL
+      SELECT 'snapshot', m.snapshot_id, jsonb_build_object(
+        'source_id', v.source_id, 'source_revision', v.source_revision)
+      FROM dataset.dataset_snapshot_records m
+      JOIN dataset.record_versions v ON v.id = m.record_version_id AND v.record_id = m.record_id
+      WHERE m.snapshot_id = ANY(${ids('snapshot')}::uuid[])
+      UNION ALL
+      SELECT 'training_run', r.id, jsonb_build_object('dataset_snapshot_id', r.dataset_snapshot_id)
+      FROM training.runs r
+      WHERE r.id = ANY(${ids('training_run')}::uuid[])`;
+    const rowsById = Map.groupBy(rows, ({ id }) => id);
+    return ledger.map(({ kind, id }) => {
+      const group = rowsById.get(id);
+      assert(group?.length && group.every((row) => row.kind === kind && row.pin), 'Missing ledger entry or pin');
+      return formatLedgerEntry(kind, id, group.map(({ pin }) => pin));
+    });
+  }
+
+  async function readLedger() {
+    const entries = [];
+    // One read per Record within this command, even if many snapshots pin it.
+    const versionsByRecord = new Map();
+    function cachedVersions(recordId) {
+      if (!versionsByRecord.has(recordId)) versionsByRecord.set(recordId, recordVersions(recordId));
+      return versionsByRecord.get(recordId);
+    }
+    for (const { kind, id } of ledger) {
+      let pins;
+      if (kind === 'relation') {
+        pins = (await call(`/memory/relations/${id}/evidence`)).data.map(({ reference_pin }) => reference_pin);
+      } else if (kind === 'snapshot') {
+        const { records } = (await call(`/datasets/${definition.id}/snapshots/${id}`)).data;
+        pins = await Promise.all(records.map(async ({ record_id, record_version_id }) =>
+          findVersion(await cachedVersions(record_id), record_version_id)));
+      } else {
+        const { dataset_snapshot_id } = (await call(`/training/runs/${id}`)).data;
+        pins = [{ dataset_snapshot_id }];
+      }
+      entries.push(formatLedgerEntry(kind, id, pins));
+    }
+    return entries;
+  }
+
   const initial = (await search()).filter(({ source_url }) => source_url === source.url);
   assert.deepEqual(initial.map(({ source_revision, excerpt }) => [source_revision, excerpt]), [[1, task.original]]);
   requests = 0;
@@ -201,32 +270,7 @@ export async function prepareWorkflow(fixture, task, arm) {
         historyChecked = pinned.source_revision === archived.revision && pinned.plain_text === task.original;
         return { citation: archived.snapshot.url, source_revision: pinned.source_revision, excerpt: pinned.plain_text };
       },
-      async ledger() {
-        const entries = [];
-        // One read per Record within this command, even if many snapshots pin it.
-        const versionsByRecord = new Map();
-        function cachedVersions(recordId) {
-          if (!versionsByRecord.has(recordId)) versionsByRecord.set(recordId, recordVersions(recordId));
-          return versionsByRecord.get(recordId);
-        }
-        for (const { kind, id } of ledger) {
-          let pins;
-          if (kind === 'relation') {
-            pins = (await call(`/memory/relations/${id}/evidence`)).data.map(({ reference_pin }) => reference_pin);
-          } else if (kind === 'snapshot') {
-            const { records } = (await call(`/datasets/${definition.id}/snapshots/${id}`)).data;
-            pins = await Promise.all(records.map(async ({ record_id, record_version_id }) =>
-              findVersion(await cachedVersions(record_id), record_version_id)));
-          } else {
-            const { dataset_snapshot_id } = (await call(`/training/runs/${id}`)).data;
-            pins = [{ snapshot: labels.get(dataset_snapshot_id) }];
-          }
-          entries.push({ entry: labels.get(id), kind, pins: pins.map(({ source_id, source_revision, snapshot }) =>
-            ({ ...(source_id && { source: source_id === source.id ? source.url : noise.source.url, source_revision }),
-              ...(snapshot && { snapshot }) })) });
-        }
-        return entries;
-      },
+      ledger: arm === 'rag_bulk' ? readBulkLedger : readLedger,
       ...(arm === 'sara' && {
         async impact() {
           const entries = [];
@@ -252,6 +296,9 @@ export async function prepareWorkflow(fixture, task, arm) {
       }),
     },
     sourceUrl: source.url,
+    async verifyBulkLedger() {
+      assert.deepEqual(await readBulkLedger(), await readLedger());
+    },
     score(answer) {
       const expected = new Set(expectedImpact.map((id) => labels.get(id)));
       const submitted = new Set(answer.affected);

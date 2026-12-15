@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { report } from './g2-operator-report.js';
+import { bulkArms, operatorPlan } from '../apps/api/tests/support/g2-operator-plan.js';
 
 const rates = { currency: 'JPY', labor_per_hour: 3600, stack_per_hour: 36 };
 function session(operator, order, saraSeconds = 60, mode = 'human') {
@@ -61,4 +62,32 @@ test('rejects duplicate operators and runs with mismatched study, measurement mo
   expect(() => report([session('a', 0), changed], rates)).toThrow('same study');
   const [header, first, second] = session('a', 0);
   expect(() => report([[header, second, first]], rates)).toThrow('execution order');
+});
+
+test('treats bulk RAG as the primary control and requires all six human order groups', () => {
+  const tasks = ['correction-many', 'withdrawal-many'];
+  const sample = session('example', 0)[1];
+  const logs = Array.from({ length: 6 }, (_, order) => [{
+    study: 'b'.repeat(64), mode: 'human', operator: `p${order}`, order, tasks, arms: bulkArms,
+  }, ...operatorPlan(tasks, bulkArms, order).map(({ task, arm }) => ({
+    ...sample, task, arm, active_seconds: { sara: 60, rag: 100, rag_bulk: 75 }[arm],
+    investigation_wait_seconds: 0.4,
+  }))]);
+  for (const task of tasks) {
+    const orders = logs.map(([, ...rows]) => rows.filter((row) => row.task === task).map(({ arm }) => arm).join(','));
+    expect(new Set(orders).size).toBe(6);
+  }
+  const result = report(logs, rates);
+  expect(result.primary_comparator).toBe('rag_bulk');
+  expect(result.decision).toBe('below_target');
+  expect(result.time_saved).toBeCloseTo(0.2);
+  expect(result.comparisons.rag.decision).toBe('met');
+  expect(result.by_task['correction-many'].rag_bulk.investigation_wait_median_seconds).toBe(0.4);
+  expect(report(logs.slice(0, 5), rates).decision).toBe('inconclusive');
+  const wrong = logs[0].find(({ arm }) => arm === 'rag_bulk');
+  wrong.checks = { ...wrong.checks, safe: false };
+  wrong.invalid_evidence = 1;
+  expect(report(logs, rates).decision).toBe('inconclusive');
+  wrong.investigation_wait_seconds = 2;
+  expect(() => report(logs, rates)).toThrow('Invalid investigation wait');
 });
