@@ -134,3 +134,18 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 **日本語。** 実施順0の元のログを使い、ゲートウェイ訂正の逐次取得RAGから再開した。端末は計時開始前の待機画面に到達した。提出済みのSARA行がバイト単位で変わっていないこと、集計で正解を保持しながらチャット待ちを含む時間が除外されることを確認した。この時点で2件目の提出と有効な対比較時間はまだない。
 
 **简体中文。** 使用顺序组 0 的原始日志，从网关更正的逐项 RAG 恢复试验。终端已到达未开始计时的准备提示。确认已提交的 SARA 记录逐字节保持一致，报告保留其正确结果并排除受聊天等待影响的时间。本次检查时尚无第二次提交，也无有效配对计时。
+
+## Automated terminal rerun / 端末での自動再検証 / 终端自动复测
+
+2026-12-17
+
+**English.** Starting with per-entry RAG, the local Terminal reran all six order groups in automated mode in the isolated database. Each arm passed 12/12 attempts. Each submission matched all 60 affected entries, and all 18 post-change searches in each arm excluded obsolete revisions, including the 12 searches before any replacement indexing. Bulk RAG again had the lowest median command wait on both tasks. The human checkpoint remained unchanged at the first SARA submission, and the automated report contained no eligible hands-on time pairs.
+
+**日本語。** ローカルのTerminalで逐次取得RAGから開始し、隔離DBで6通りの実施順を自動再検証した。各方式で12/12件が合格し、毎回影響先60件が完全一致した。各方式の変更後18回の検索で旧版返却は0件で、そのうち12回は新版の索引登録前に実施した。応答待ち中央値は両課題で再び一括取得RAGが最短だった。人手試験のログは先のSARA提出1件のままで、自動試験の集計に有効な人手時間の対は含まれない。
+
+**简体中文。** 在隔离数据库中，从逐项 RAG 开始通过本地终端按六种顺序自动复测。各方案均通过 12/12 次，每次均精确匹配 60 条受影响记录。每种方案变更后的 18 次检索均未返回失效版本，其中 12 次发生在替换版本建立索引前。两项任务中，批量 RAG 的响应等待中位数仍然最短。人工日志保持已有的一次 SARA 提交，自动报告没有有效的人工计时配对。
+
+| Median command wait / 応答待ち中央値 / 等待中位数 | SARA | Per-entry RAG / 逐次RAG / 逐项 RAG | Bulk RAG / 一括RAG / 批量 RAG |
+| --- | ---: | ---: | ---: |
+| Correction / 訂正 / 更正 | 87.7 ms | 426.6 ms | 60.4 ms |
+| Withdrawal / 撤回 / 撤回 | 47.7 ms | 413.4 ms | 16.2 ms |
