@@ -87,3 +87,16 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 **日本語。** 実施順0のSARAによるゲートウェイ訂正は、5項目すべてに合格した。影響先60件の見落とし・過剰抽出は各0件で、訂正版と旧版の引用を確認し、確定検索で失効版の返却は0件だった。ログの実作業欄は280.608秒、別計上されたコマンド応答待ちは0.181秒だった。提出内容の整形にチャット支援を使い、ログではチャット待ちと実作業を分けられない。正確性は支援付きの結果として保存し、この計時値は30%削減の比較から除外する。RAGの2方式は未計測。
 
 **简体中文。** 顺序组 0 的 SARA 网关更正提交通过全部五项检查。60 条受影响记录无漏报、无误报，已确认更正版本和历史引用，确认检索返回失效版本为零。日志中的操作时间原值为 280.608 秒，另计命令等待 0.181 秒。参与者借助聊天整理提交内容，日志无法分离聊天等待与实际操作时间。正确性作为有辅助的结果保留，该计时不纳入 30% 降幅对照。两种 RAG 方案尚未测量。
+
+## Follow-up terminal run / 端末での追加試験 / 终端补充试验
+
+**English.** An automated run in a separate terminal started with per-entry RAG and completed the correction and withdrawal in all three arms. All six submissions passed the five checks. Each identified all 60 affected entries, with zero obsolete search results. The original human log still contains one SARA submission. The automated run logged system wait and produced no estimates of hands-on savings.
+
+**日本語。** 別の端末で逐次取得RAGから自動試験を開始し、3方式で訂正と撤回を完了した。6件とも5項目に合格し、影響先60件が完全一致、失効版の検索返却は0件だった。人手試験のログには既存のSARA提出1件が残っている。追加試験では応答待ちを記録し、人手時間の削減率は算出していない。
+
+**简体中文。** 在独立终端从逐项 RAG 开始自动试验，三种方案均完成更正和撤回。六次提交均通过全部五项检查，每次准确找出 60 条受影响记录，检索返回失效版本为零。人工日志仍保留已有的一次 SARA 提交。补充试验记录系统等待时间，未估算人工用时降幅。
+
+| Task / 課題 / 任务 | Per-entry RAG / 逐次RAG / 逐项 RAG | Bulk RAG / 一括RAG / 批量 RAG | SARA |
+| --- | ---: | ---: | ---: |
+| Correction wait, ms / 訂正待ち / 更正等待 | 212.5 | 20.4 | 37.2 |
+| Withdrawal wait, ms / 撤回待ち / 撤回等待 | 154.6 | 6.1 | 14.1 |
