@@ -22,6 +22,27 @@ test('scores counterbalanced human pairs, prices work and computes the 30% decis
   expect(report([session('a', 0, 60), session('b', 1, 90)], rates).decision).toBe('inconclusive');
 });
 
+test('retains correctness and labels excluded time without claiming that the threshold was met', () => {
+  const first = session('a', 0);
+  const second = session('b', 1);
+  const annotation = { study: first[0].study, operator: 'a', task: 'correction', arm: 'sara', reason: 'Chat wait' };
+  const results = report([first, second], rates, { timingExclusions: [annotation] });
+  expect(results.decision).toBe('inconclusive');
+  expect(results.correct_pairs).toBe(2);
+  expect(results.timed_correct_pairs).toBe(1);
+  expect(results.totals.sara.correct).toBe(2);
+  expect(results.totals.sara.raw_active_seconds).toBe(120);
+  expect(results.totals.sara.active_seconds).toBe(60);
+  expect(results.totals.sara.cost.total).toBeNull();
+  expect(results.interval_95).toBeNull();
+  expect(results.timing_exclusions).toEqual([{ operator: 'a', task: 'correction', arm: 'sara', reason: 'Chat wait' }]);
+  expect(first[1]).not.toHaveProperty('timing_exclusion');
+  second[2].timing_exclusion = 'restarted_task';
+  expect(report([first, second], rates, { timingExclusions: [annotation] }).time_saved).toBeNull();
+  expect(() => report([first], rates, { timingExclusions: [{ ...annotation, operator: 'unknown' }] }))
+    .toThrow('does not match a submitted task');
+});
+
 test('blocks a decision on smoke timing, an incomplete session, or an incorrect result', () => {
   const automated = report([session('a', 0, 1, 'smoke'), session('b', 1, 1, 'smoke')], rates);
   expect(automated.time_saved).toBeNull();

@@ -9,6 +9,17 @@ const iterations = 10_000;
 const threshold = 0.30;
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 const correct = (row) => checks.every((key) => row.checks[key]);
+const timed = (row) => !row.timing_exclusion;
+const timingKey = (operator, task, arm) => JSON.stringify([operator, task, arm]);
+
+function timeTotals(group, mode) {
+  const eligible = group.filter(timed);
+  return {
+    timed_attempts: mode === 'human' ? eligible.length : 0,
+    raw_active_seconds: mode === 'human' && group.length ? sum(group, 'active_seconds') : null,
+    active_seconds: mode === 'human' && eligible.length ? sum(eligible, 'active_seconds') : null,
+  };
+}
 
 function median(values) {
   if (!values.length) return null;
@@ -25,7 +36,7 @@ function taskResults(tasks, arms, rows, mode) {
       return [arm, {
         attempts: group.length,
         correct: group.filter(correct).length,
-        active_seconds: mode === 'human' && group.length ? sum(group, 'active_seconds') : null,
+        ...timeTotals(group, mode),
         wait_median_seconds: median(group.map((row) => row.wait_seconds)),
         investigation_wait_median_seconds: investigation.every((value) => value !== undefined) ? median(investigation) : null,
         ...Object.fromEntries(fields.slice(2).map((field) => [field, sum(group, field)])),
@@ -61,13 +72,14 @@ function compare(sessions, comparator, comparable) {
       return sara && rag ? [{ operator, sara, rag }] : [];
     }));
   const matched = pairs.filter(({ sara, rag }) => correct(sara) && correct(rag));
+  const timedPairs = comparable.mode === 'human' ? matched.filter(({ sara, rag }) => timed(sara) && timed(rag)) : [];
   let timeSaved = null;
   let interval = null;
-  if (comparable.mode === 'human' && matched.length) {
-    timeSaved = 1 - sum(matched.map((pair) => pair.sara), 'active_seconds')
-      / sum(matched.map((pair) => pair.rag), 'active_seconds');
-    if (comparable.complete && matched.length === pairs.length) {
-      const operatorTotals = Array.from(Map.groupBy(matched, (pair) => pair.operator).values(), (group) =>
+  if (timedPairs.length) {
+    timeSaved = 1 - sum(timedPairs.map((pair) => pair.sara), 'active_seconds')
+      / sum(timedPairs.map((pair) => pair.rag), 'active_seconds');
+    if (comparable.complete && timedPairs.length === pairs.length) {
+      const operatorTotals = Array.from(Map.groupBy(timedPairs, (pair) => pair.operator).values(), (group) =>
         Object.fromEntries(['sara', 'rag'].map((arm) => [arm, sum(group.map((pair) => pair[arm]), 'active_seconds')])));
       interval = pairedInterval(operatorTotals);
     }
@@ -76,10 +88,11 @@ function compare(sessions, comparator, comparable) {
   if (interval && interval[0] >= threshold) decision = 'met';
   if (interval && interval[1] < threshold) decision = 'below_target';
   return { paired_tasks: pairs.length, correct_pairs: matched.length,
+    timed_correct_pairs: timedPairs.length,
     time_saved: timeSaved, interval_95: interval, decision };
 }
 
-export function report(logs, rates) {
+export function report(logs, rates, { timingExclusions = [] } = {}) {
   assert(logs.length, 'Supply at least one session log');
   const { currency, labor_per_hour, stack_per_hour } = rates;
   assert(/^[A-Z]{3}$/.test(currency), 'Use a three-letter currency code');
@@ -91,6 +104,14 @@ export function report(logs, rates) {
   assert(Array.isArray(tasks) && tasks.length && new Set(tasks).size === tasks.length
     && tasks.every((task) => typeof task === 'string' && task.length), 'Invalid task list');
   const operators = new Set();
+  const annotations = new Map();
+  for (const { study: annotatedStudy, operator, task, arm, reason } of timingExclusions) {
+    const key = timingKey(operator, task, arm);
+    assert(mode === 'human' && annotatedStudy === study && !annotations.has(key)
+      && typeof reason === 'string' && reason.trim(), 'Invalid or duplicate timing exclusion');
+    annotations.set(key, reason.trim());
+  }
+  const exclusions = [];
   const sessions = [];
   const incomplete = [];
   const orders = new Set();
@@ -104,7 +125,7 @@ export function report(logs, rates) {
     operators.add(header.operator);
     const plan = operatorPlan(tasks, arms, header.order);
     assert(session.length <= plan.length, 'Unexpected repeated task');
-    for (const [index, row] of session.entries()) {
+    const scored = session.map((row, index) => {
       assert(row.task === plan[index].task && row.arm === plan[index].arm, 'Unexpected task or execution order');
       assert(fields.every((field) => Number.isFinite(row[field]) && row[field] >= 0)
         && row.active_seconds > 0 && fields.slice(2).every((field) => Number.isSafeInteger(row[field])),
@@ -117,25 +138,35 @@ export function report(logs, rates) {
         && Array.isArray(row.missed) && Array.isArray(row.extra)
         && row.checks.impact === (row.missed.length === 0 && row.extra.length === 0)
         && row.checks.safe === (row.invalid_evidence === 0), 'Invalid correctness results');
-      rows.push(row);
-    }
+      assert(row.timing_exclusion === undefined ||
+        (mode === 'human' && ['operator_excluded', 'restarted_task'].includes(row.timing_exclusion)), 'Invalid timing exclusion in log');
+      const key = timingKey(header.operator, row.task, row.arm);
+      const reason = annotations.get(key) ?? row.timing_exclusion;
+      annotations.delete(key);
+      const result = reason ? { ...row, timing_exclusion: reason } : row;
+      if (reason) exclusions.push({ operator: header.operator, task: row.task, arm: row.arm, reason });
+      rows.push(result);
+      return result;
+    });
     if (session.length < plan.length) incomplete.push(header.operator);
     else orders.add(header.order);
-    sessions.push({ operator: header.operator, rows: session });
+    sessions.push({ operator: header.operator, rows: scored });
   }
+  assert(annotations.size === 0, 'Timing exclusion does not match a submitted task');
 
   const totals = Object.fromEntries(arms.map((arm) => {
     const group = rows.filter((row) => row.arm === arm);
-    const active = mode === 'human' ? sum(group, 'active_seconds') : null;
-    const labor = active === null ? null : active * labor_per_hour / 3600;
-    const stack = ((active ?? 0) + sum(group, 'wait_seconds')) * stack_per_hour / 3600;
+    const time = timeTotals(group, mode);
+    const missingHumanTime = mode === 'human' && time.timed_attempts !== group.length;
+    const labor = time.active_seconds === null || missingHumanTime ? null : time.active_seconds * labor_per_hour / 3600;
+    const stack = missingHumanTime ? null : ((time.active_seconds ?? 0) + sum(group, 'wait_seconds')) * stack_per_hour / 3600;
     const total = labor === null ? null : labor + stack;
     return [arm, { attempts: group.length, correct: group.filter(correct).length,
       check_failures: Object.fromEntries(checks.map((key) => [key, group.filter((row) => !row.checks[key]).length])),
       missed_entries: group.reduce((total, row) => total + row.missed.length, 0),
       extra_entries: group.reduce((total, row) => total + row.extra.length, 0),
       ...Object.fromEntries(fields.map((field) => [field, sum(group, field)])),
-      active_seconds: active,
+      ...time,
       cost: { labor, stack, model: 0, total,
         per_1000_attempts: group.length && total !== null ? total * 1000 / group.length : null },
     }];
@@ -145,6 +176,7 @@ export function report(logs, rates) {
   const comparisons = Object.fromEntries(arms.slice(1).map((arm) => [arm, compare(sessions, arm, comparable)]));
   const primary = arms.at(-1);
   return { study, mode, rates, operators: operators.size, orders: [...orders].sort(), incomplete_operators: incomplete,
+    timing_exclusions: exclusions,
     totals, by_task: taskResults(tasks, arms, rows, mode),
     ...comparisons[primary], primary_comparator: primary, comparisons,
     bootstrap: { unit: 'operator', seed, iterations }, threshold };
@@ -155,5 +187,16 @@ if (import.meta.main) {
   assert(ratePath && paths.length, 'Usage: bun scripts/g2-operator-report.js rates.json session.jsonl [session.jsonl …]');
   const rates = JSON.parse(readFileSync(ratePath, 'utf8'));
   const logs = paths.map((path) => readFileSync(path, 'utf8').trim().split('\n').map((line) => JSON.parse(line)));
-  console.log(JSON.stringify(report(logs, rates), null, 2));
+  const timingExclusions = paths.flatMap((path, index) => {
+    let contents;
+    try {
+      contents = readFileSync(path + '.timing-exclusions.json', 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+    const [{ study, operator }] = logs[index];
+    return JSON.parse(contents).map(({ task, arm, reason }) => ({ study, operator, task, arm, reason }));
+  });
+  console.log(JSON.stringify(report(logs, rates, { timingExclusions }), null, 2));
 }

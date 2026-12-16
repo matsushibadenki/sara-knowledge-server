@@ -100,3 +100,27 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 | --- | ---: | ---: | ---: |
 | Correction wait, ms / 訂正待ち / 更正等待 | 212.5 | 20.4 | 37.2 |
 | Withdrawal wait, ms / 撤回待ち / 撤回等待 | 154.6 | 6.1 | 14.1 |
+
+## Resuming and excluding time / 試験の再開と計時除外 / 恢复试验与排除计时
+
+**English.** Close the previous session, then run the same command with `G2_OPERATOR_RESUME=1` and the original study, participant ID, order and log path. The runner verifies the completed prefix and continues at the first unfinished task. If the unfinished task had started, it gets a fresh fixture and the new time is marked as excluded. One runner can hold the log at a time. After a forced termination, verify that the PID in the log’s `.lock` file has exited before removing that lock. The runner releases it when it exits normally or is interrupted from the terminal.
+
+**日本語。** 前の実行を終了し、試験・匿名ID・実施順・出力先をそろえた上で、同じ起動コマンドに `G2_OPERATOR_RESUME=1` を付ける。提出済みの順序を検証し、未提出の課題から再開する。開始済みの課題で中断した場合は、新しい試験データでその課題を再実行し、時間比較から外す。同じログを同時に開ける実行は1つ。強制終了後に `.lock` が残った場合は、中に記録されたPIDが終了したことを確認してからロックを解除する。通常終了と端末からの中断では自動で解除する。
+
+**简体中文。** 关闭上一会话后，保持试验、匿名 ID、顺序及日志路径一致，在同一命令中加上 `G2_OPERATOR_RESUME=1`。运行器核对已提交的顺序，从首个未提交任务继续。已开始但中断的任务会重新生成数据，重做时间排除在对照外。同一日志只允许一个进程写入。进程被强制终止后若残留 `.lock` 文件，确认文件中的 PID 已退出后再解除锁。正常退出或从终端中断会自动释放锁。
+
+**English.** Before submission, enter `exclude-time` when assistance or untracked waiting affects a task. For a saved result, put a file beside the log named `<log>.timing-exclusions.json` with the content below. The reporter retains raw time and correctness, excludes flagged times from cost and time comparisons, and lists the reason. A task with an excluded or missing time cannot support the 30% decision. Use `pause` for a break that can be timed explicitly.
+
+**日本語。** 支援や未記録の待ちが混ざった課題では、提出前に `exclude-time` と入力する。提出済みの場合はログの隣に `<ログ名>.timing-exclusions.json` を作成する。下記が記入例。集計器は元の時間と採点を保持し、除外理由を表示する。除外した時間は工数比較や費用推計に使わず、時刻が不足する課題で30%達成の判定は出さない。明示的な休憩には `pause` を使う。
+
+**简体中文。** 任务受到协助或含未记录等待时，在提交前输入 `exclude-time`。对已提交的结果，在日志旁添加 `<日志名>.timing-exclusions.json`，格式见下。报告保留原始时间和正确性，列出排除原因，并将这些时间排除在人工耗时及成本比较之外。被排除或缺失的计时不能用于 30% 判定。可以明确计量的休息请用 `pause`。
+
+```json
+[{"task":"gateway-correction","arm":"sara","reason":"Chat assistance and untracked wait"}]
+```
+
+**English.** A local terminal rehearsal preserved a submitted line byte for byte across an interrupt. Restarting an unfinished task and explicitly excluding another produced six unique, correct submissions and two timing exclusions. In the existing human log, the SARA result still has one correct submission. The annotation excludes the recorded 280.608 s and leaves zero eligible timed attempts for SARA.
+
+**日本語。** 端末の自動リハーサルで、中断前の提出行がバイト単位で一致することを確認した。実行途中の課題をやり直し、別課題は明示的に計時除外した結果、重複なしで6件が合格し、2件が時間比較から外れた。既存の人手ログではSARAの正解1件を保持し、記録値280.608秒は除外理由付きで集計対象から外した。SARAの有効な人手計測は0件。
+
+**简体中文。** 本地终端自动演练确认中断前的提交行逐字节保留。重做一个中断任务，并主动排除另一任务的计时，得到六条互不重复的正确提交及两条计时排除。现有人工日志保留一条 SARA 正确提交，记录的 280.608 秒连同原因标记排除。SARA 有效人工计时为零。

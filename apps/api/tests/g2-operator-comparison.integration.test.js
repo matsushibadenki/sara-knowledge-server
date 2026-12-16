@@ -6,6 +6,7 @@ import { stdin, stdout } from 'node:process';
 import { test } from 'bun:test';
 import { decodeJwt } from 'jose';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
+import { openHumanLog } from './support/g2-operator-log.js';
 import { prepareWorkflow, study, tasks } from './support/g2-operator-workflow.js';
 import { bulkArms, operatorPlan, orderCount, pairArms } from './support/g2-operator-plan.js';
 
@@ -55,18 +56,26 @@ async function guidedAnswer(read) {
   };
 }
 
-async function runArm(task, arm, respond, { verifyLedger = false } = {}) {
+async function runArm(task, arm, respond, { verifyLedger = false, startAttempt } = {}) {
   return withWorkspaceFixture(async (fixture) => {
     const workflow = await prepareWorkflow(fixture, task, arm);
     let wait = 0;
     let investigationWait = 0;
     let paused = 0;
     let actions = 0;
+    let timingExclusion = startAttempt?.() ? 'restarted_task' : null;
     const started = performance.now();
     async function read(display) {
       for (;;) {
         const input = (await respond(display, workflow)).trim();
         if (input === 'abort') throw new Error('Operator aborted the session');
+        if (input === 'exclude-time') {
+          timingExclusion ??= 'operator_excluded';
+          display = typeof display === 'string'
+            ? 'Timing excluded. ' + display
+            : 'Timing excluded. Continue the task.';
+          continue;
+        }
         if (input !== 'pause') return input;
         const stopped = performance.now();
         await respond('Paused. Press Enter to resume.', workflow);
@@ -93,12 +102,13 @@ async function runArm(task, arm, respond, { verifyLedger = false } = {}) {
         const elapsed = performance.now() - started - paused;
         const observation = { task: task.id, arm, actions, active_seconds: (elapsed - wait) / 1000, wait_seconds: wait / 1000,
           investigation_wait_seconds: investigationWait / 1000,
+          ...(timingExclusion && { timing_exclusion: timingExclusion }),
           answer, ...workflow.score(answer) };
         if (verifyLedger) await workflow.verifyBulkLedger();
         return observation;
       }
       if (!Object.hasOwn(workflow.commands, command)) {
-        previous = 'Commands: ' + [...Object.keys(workflow.commands), 'submit', 'pause', 'abort'].join(', ');
+        previous = 'Commands: ' + [...Object.keys(workflow.commands), 'submit', 'pause', 'exclude-time', 'abort'].join(', ');
         continue;
       }
       const begin = performance.now();
@@ -198,27 +208,44 @@ human('G2 operator records a timed paired session', async () => {
   const { G2_OPERATOR_ID: operator, G2_OPERATOR_LOG: path, G2_OPERATOR_ORDER: group } = process.env;
   assert(path && /^[a-zA-Z0-9_-]{1,64}$/.test(operator), 'Set G2_OPERATOR_LOG and G2_OPERATOR_ID (pseudonym)');
   const { header, steps } = sessionPlan(suite ? bulk : paired, group);
-  const log = writeLog(path, { ...header, operator, mode: 'human' });
+  const log = openHumanLog(path, { ...header, operator, mode: 'human' }, steps,
+    { resume: process.env.G2_OPERATOR_RESUME === '1' });
   const terminal = createInterface({ input: stdin, output: stdout });
-  terminal.on('SIGINT', () => terminal.close());
+  const stop = new AbortController();
+  terminal.on('SIGINT', () => stop.abort());
+  terminal.on('close', () => stop.abort());
+  const question = (prompt) => terminal.question(prompt, { signal: stop.signal });
   try {
-    for (const { task, arm } of steps) {
-      await terminal.question(`\n${task.id} · ${arm.toUpperCase()} · Enter to show the notice when ready. `);
+    for (const { task, arm } of log.remaining) {
+      await question(`\n${task.id} · ${arm.toUpperCase()} · Enter to show the notice when ready. `);
       const row = await runArm(task, arm, async (previous, { commands, sourceUrl }) => {
         if (previous === undefined) {
           console.log(task.notice, '\nSource:', sourceUrl);
           console.log('Apply the notice, search before indexing, publish a replacement if requested, then search again.');
           console.log('Report affected entry labels, current and previous passages and revisions, and the earlier citation URL.');
-          console.log('Commands:', [...Object.keys(commands), 'submit', 'pause', 'abort'].join(', '));
+          console.log('Commands:', [...Object.keys(commands), 'submit', 'pause', 'exclude-time', 'abort'].join(', '));
           console.log('Type submit to answer one field at a time. / submit で項目ごとに入力。 / 输入 submit 逐项填写。');
+          console.log('Use exclude-time after untracked waiting or help. / 待ちや支援が混じったら exclude-time。 / 有未计等待或协助时输入 exclude-time。');
         } else if (Array.isArray(previous)) {
           for (const entry of previous) console.log(JSON.stringify(entry));
           if (!previous.length) console.log('[]');
         } else console.log(JSON.stringify(previous, null, 2));
-        return terminal.question('> ');
+        return question('> ');
+      }, {
+        startAttempt() {
+          const restarted = log.begin();
+          if (restarted) console.log('Interrupted task restarted. Timing excluded. / 中断した課題を再実行。時間比較から除外します。 / 重做中断的任务，时间不纳入比较。');
+          return restarted;
+        },
       });
-      log(row);
+      log.append(row);
       console.log('Submission recorded.');
     }
-  } finally { terminal.close(); }
+  } catch (error) {
+    if (!stop.signal.aborted || error.name !== 'AbortError') throw error;
+    console.log('Session stopped. Saved submissions are retained. / 中断しました。提出済みの記録は保持されます。 / 会话已停止，已提交记录保留。');
+  } finally {
+    terminal.close();
+    log.close();
+  }
 }, 3_600_000);
