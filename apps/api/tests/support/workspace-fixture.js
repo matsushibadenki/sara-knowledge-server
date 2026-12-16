@@ -1,5 +1,6 @@
 import { expect } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
+import { decodeJwt } from 'jose';
 import app from '../../src/app.js';
 import { db } from '../../src/db/client.js';
 import * as schema from '../../src/db/schema/index.js';
@@ -91,15 +92,26 @@ export async function withWorkspaceFixture(run) {
     }
     return { response, body };
   }
-  async function roleHeaders(role) {
+  async function roleSession(role) {
     const id = crypto.randomUUID();
     const email = `${role}-${id}@example.com`;
     scope.defer(() => db.delete(schema.users).where(eq(schema.users.id, id)));
     scope.defer(() => db.delete(schema.workspaceMemberships).where(eq(schema.workspaceMemberships.userId, id)));
     await db.insert(schema.users).values({ id, email, displayName: `Independent ${role}`, status: 'active', role, passwordHash: await hashPassword('fixture-password') });
     await db.insert(schema.workspaceMemberships).values({ workspaceId, userId: id, role });
-    const token = await signAccessToken({ id, email, role, locale: 'ja' });
-    return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    let token;
+    let expiresAt = 0;
+    return async () => {
+      if (Date.now() >= expiresAt) {
+        token = await signAccessToken({ id, email, role, locale: 'ja' });
+        expiresAt = decodeJwt(token).exp * 1000;
+      }
+      return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    };
+  }
+  async function roleHeaders(role) {
+    const headersForRole = await roleSession(role);
+    return headersForRole();
   }
   try {
     const login = await request('/api/v1/auth/login', {
@@ -109,6 +121,6 @@ export async function withWorkspaceFixture(run) {
     if (login.body.data?.refresh_token) scope.defer(async () => db.delete(schema.refreshTokens).where(eq(schema.refreshTokens.tokenHash, await hashSecret(login.body.data.refresh_token))));
     expect(login.response.status).toBe(200);
     headers = { Authorization: `Bearer ${login.body.data.access_token}`, 'Content-Type': 'application/json' };
-    return await run({ request, headers, login, roleHeaders, scope });
+    return await run({ request, headers, login, roleHeaders, roleSession, scope });
   } finally { await scope.cleanup(); }
 }

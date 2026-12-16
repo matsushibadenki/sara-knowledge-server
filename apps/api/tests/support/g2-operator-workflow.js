@@ -23,20 +23,20 @@ const limit = 10;
 const impactPageSize = 10;
 const day = '2026-01-01';
 export const study = createHash('sha256')
-  .update(JSON.stringify({ version: 2, tasks, encoder: ENCODER, limit, impactPageSize, day })).digest('hex');
+  .update(JSON.stringify({ version: 3, tasks, encoder: ENCODER, limit, impactPageSize, day })).digest('hex');
 
 export async function prepareWorkflow(fixture, task, arm) {
-  const { request, login, scope, roleHeaders } = fixture;
-  const editor = await roleHeaders('editor');
-  const reviewer = await roleHeaders('reviewer');
-  const viewer = await roleHeaders('viewer');
+  const { request, login, scope, roleSession } = fixture;
+  const editor = await roleSession('editor');
+  const reviewer = await roleSession('reviewer');
+  const viewer = await roleSession('viewer');
   const createdBy = login.body.data.user.id;
   const tag = crypto.randomUUID();
   let requests = 0;
   const call = async (path, method = 'GET', body, actor = viewer) => {
     requests++;
     const result = await request('/api/v1' + path, {
-      method, headers: actor, ...(body !== undefined && { body: JSON.stringify(body) }),
+      method, headers: await actor(), ...(body !== undefined && { body: JSON.stringify(body) }),
     });
     assert(result.response.ok, `${method} ${path} returned ${result.response.status}: ${result.body.error?.code}`);
     return result.body;

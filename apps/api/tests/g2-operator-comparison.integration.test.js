@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import { test } from 'bun:test';
+import { decodeJwt } from 'jose';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 import { prepareWorkflow, study, tasks } from './support/g2-operator-workflow.js';
 import { bulkArms, operatorPlan, orderCount, pairArms } from './support/g2-operator-plan.js';
@@ -35,6 +36,25 @@ function validAnswer(answer) {
     && typeof answer.citation === 'string';
 }
 
+function revisionInput(value) {
+  if (value === '') return null;
+  return /^\d+$/.test(value) ? Number(value) : NaN;
+}
+
+async function guidedAnswer(read) {
+  const labels = await read('Affected labels / 影響先の番号 / 受影响编号 (space or comma separated)');
+  const current = await read('Current passage / 新版の本文 / 当前段落 (blank when withdrawn)');
+  const currentRevision = await read('Current revision / 新版の版番号 / 当前版本号 (blank when withdrawn)');
+  const previous = await read('Historical passage / 旧版の本文 / 历史段落');
+  const previousRevision = await read('Historical revision / 旧版の版番号 / 历史版本号');
+  const citation = await read('Historical citation URL / 旧版のURL / 历史引用 URL');
+  return {
+    affected: labels.split(/[\s,]+/u).filter(Boolean), current: current || null,
+    current_revision: revisionInput(currentRevision), previous,
+    previous_revision: revisionInput(previousRevision), citation,
+  };
+}
+
 async function runArm(task, arm, respond, { verifyLedger = false } = {}) {
   return withWorkspaceFixture(async (fixture) => {
     const workflow = await prepareWorkflow(fixture, task, arm);
@@ -43,22 +63,29 @@ async function runArm(task, arm, respond, { verifyLedger = false } = {}) {
     let paused = 0;
     let actions = 0;
     const started = performance.now();
-    let previous;
-    for (;;) {
-      const input = (await respond(previous, workflow)).trim();
-      const command = input.split(/\s/, 1)[0];
-      if (command === 'pause') {
+    async function read(display) {
+      for (;;) {
+        const input = (await respond(display, workflow)).trim();
+        if (input === 'abort') throw new Error('Operator aborted the session');
+        if (input !== 'pause') return input;
         const stopped = performance.now();
         await respond('Paused. Press Enter to resume.', workflow);
         paused += performance.now() - stopped;
-        previous = 'Resumed.';
-        continue;
+        if (typeof display !== 'string') display = 'Resumed.';
       }
-      if (command === 'abort') throw new Error('Operator aborted the session');
+    }
+    let previous;
+    for (;;) {
+      const input = await read(previous);
+      const command = input.split(/\s/, 1)[0];
       actions++;
       if (command === 'submit') {
         let answer;
-        try { answer = JSON.parse(input.slice(command.length)); } catch { /* Allow the operator to fix the JSON. */ }
+        if (input === 'submit') {
+          answer = await guidedAnswer(read);
+        } else {
+          try { answer = JSON.parse(input.slice(command.length)); } catch { /* Allow the operator to fix the JSON. */ }
+        }
         if (!validAnswer(answer)) {
           previous = 'Invalid submission. Expected ' + answerFields.join(', ') + '.';
           continue;
@@ -146,6 +173,26 @@ async function runSmoke(config, path) {
 integration('G2 operator comparison compares the bulk ledger on both 108-entry tasks',
   () => runSmoke(bulk, suite ? process.env.G2_OPERATOR_SMOKE_LOG : undefined), 120_000);
 
+integration('G2 timed operator roles reissue expired fixture credentials', async () => {
+  await withWorkspaceFixture(async ({ roleSession, request }) => {
+    const previous = process.env.JWT_ACCESS_EXPIRES_IN;
+    try {
+      process.env.JWT_ACCESS_EXPIRES_IN = '2s';
+      const viewer = await roleSession('viewer');
+      const headers = await viewer();
+      const initial = decodeJwt(headers.Authorization.slice(7));
+      await Bun.sleep(Math.max(0, initial.exp * 1000 - Date.now()) + 50);
+      assert.equal((await request('/api/v1/sources', { headers })).response.status, 401);
+      const renewed = await viewer();
+      assert.equal(decodeJwt(renewed.Authorization.slice(7)).sub, initial.sub);
+      assert.equal((await request('/api/v1/sources', { headers: renewed })).response.status, 200);
+    } finally {
+      if (previous === undefined) delete process.env.JWT_ACCESS_EXPIRES_IN;
+      else process.env.JWT_ACCESS_EXPIRES_IN = previous;
+    }
+  });
+}, 20_000);
+
 human('G2 operator records a timed paired session', async () => {
   assert(stdin.isTTY && stdout.isTTY, 'Run the timed session in an interactive terminal');
   const { G2_OPERATOR_ID: operator, G2_OPERATOR_LOG: path, G2_OPERATOR_ORDER: group } = process.env;
@@ -162,8 +209,8 @@ human('G2 operator records a timed paired session', async () => {
           console.log(task.notice, '\nSource:', sourceUrl);
           console.log('Apply the notice, search before indexing, publish a replacement if requested, then search again.');
           console.log('Report affected entry labels, current and previous passages and revisions, and the earlier citation URL.');
-          console.log('Commands:', [...Object.keys(commands), 'pause', 'abort'].join(', '));
-          console.log('submit {"affected":["1"],"current":null,"current_revision":null,"previous":"text","previous_revision":1,"citation":"url"}');
+          console.log('Commands:', [...Object.keys(commands), 'submit', 'pause', 'abort'].join(', '));
+          console.log('Type submit to answer one field at a time. / submit で項目ごとに入力。 / 输入 submit 逐项填写。');
         } else if (Array.isArray(previous)) {
           for (const entry of previous) console.log(JSON.stringify(entry));
           if (!previous.length) console.log('[]');

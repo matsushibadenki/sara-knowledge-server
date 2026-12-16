@@ -68,4 +68,14 @@ G2_OPERATOR_SUITE=bulk-ledger G2_OPERATOR_ORDER=0 G2_OPERATOR_ID=operator-a \
 bun scripts/g2-operator-report.js rates.json operator-[a-f].jsonl
 ```
 
-Study SHA-256 `5bc4a0d7a4dc3772f4558b3e941042e0a69e0ae8a50cf6e283983625b8a55528`
+## Submitting from the terminal / 端末での提出 / 终端提交
+
+**English.** At the prompt, `submit` opens six entry fields. Separate affected labels with spaces or commas. Enter the current passage and revision after searching the published correction. For a withdrawal, leave those two fields blank. Use `history` for the earlier passage, revision and citation URL. The one-line `submit {…}` format is also available. Use `pause` when stepping away, including while filling a field. The test runner reissues expired fixture credentials for the same test role before a request. A controlled expiration test verified that the old credential was rejected and that a new one for the same identity worked. The first two human starts stopped before submission and contributed no observations. Keep logs from the updated harness separate from the original study.
+
+**日本語。** 端末で `submit` と入力すると、6項目を一つずつ入力できる。影響先の番号は空白かカンマで区切る。新しい本文と版番号は、訂正版の公開後に検索して確認する。撤回の場合はその2項目を空欄にする。旧版の本文・版番号・引用URLは `history` で確認する。従来の1行の `submit {…}` も使える。作業を中断する場合は、回答欄でも `pause` を使える。試験用の認証が期限切れになった場合は、次の要求前に同じユーザー・役割の認証を再発行する。期限切れの認証が拒否され、同じユーザーの再発行後は操作できることを実DBで確認した。人手試験の最初の2回は提出前に停止しており、集計対象は0件。変更後の試験ログは旧方式のログと分ける。
+
+**简体中文。** 在终端输入 `submit` 后逐项填写六个字段。受影响编号用空格或逗号分隔。发布更正后检索当前段落及版本号。撤回任务的这两项留空。通过 `history` 查看历史段落、版本号和引用网址。原有的单行 `submit {…}` 仍可使用。需要中断时可输入 `pause`，包括填写字段期间。试验运行器会在请求前为同一试验用户和角色重发已经过期的凭证。实际数据库测试验证了过期凭证被拒绝，同一用户重发凭证后可正常操作。最初两次人工试验均在提交前停止，无可计入的记录。更新后的试验日志与旧版日志分开统计。
+
+Automated measurements above / 上記自動計測 / 上述自动测量 SHA-256 `5bc4a0d7a4dc3772f4558b3e941042e0a69e0ae8a50cf6e283983625b8a55528`
+
+Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演练 SHA-256 `16690e60d6dad300b9279334b99350614195625f742dff5a4b890c39cce9567f`. Six automated terminal attempts passed. 自動端末試験で6件通過。六次自动终端试验均通过。
