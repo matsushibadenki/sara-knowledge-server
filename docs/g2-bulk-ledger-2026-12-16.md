@@ -79,3 +79,11 @@ bun scripts/g2-operator-report.js rates.json operator-[a-f].jsonl
 Automated measurements above / 上記自動計測 / 上述自动测量 SHA-256 `5bc4a0d7a4dc3772f4558b3e941042e0a69e0ae8a50cf6e283983625b8a55528`
 
 Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演练 SHA-256 `16690e60d6dad300b9279334b99350614195625f742dff5a4b890c39cce9567f`. Six automated terminal attempts passed. 自動端末試験で6件通過。六次自动终端试验均通过。
+
+## First human submission / 人手試験の初回提出 / 首次人工提交
+
+**English.** In order group 0, the SARA gateway correction submission passed all five checks. It identified all 60 affected entries, missed none, added none, retrieved the replacement and the earlier citation, and returned zero obsolete items from confirmed search. The raw time marked active was 280.608 s, with 0.181 s of command wait recorded separately. The participant used chat help to format the submission. The log cannot separate chat wait from hands-on time. Retain the correctness result as an assisted observation and exclude this timing from the 30% comparison. The two RAG observations are pending.
+
+**日本語。** 実施順0のSARAによるゲートウェイ訂正は、5項目すべてに合格した。影響先60件の見落とし・過剰抽出は各0件で、訂正版と旧版の引用を確認し、確定検索で失効版の返却は0件だった。ログの実作業欄は280.608秒、別計上されたコマンド応答待ちは0.181秒だった。提出内容の整形にチャット支援を使い、ログではチャット待ちと実作業を分けられない。正確性は支援付きの結果として保存し、この計時値は30%削減の比較から除外する。RAGの2方式は未計測。
+
+**简体中文。** 顺序组 0 的 SARA 网关更正提交通过全部五项检查。60 条受影响记录无漏报、无误报，已确认更正版本和历史引用，确认检索返回失效版本为零。日志中的操作时间原值为 280.608 秒，另计命令等待 0.181 秒。参与者借助聊天整理提交内容，日志无法分离聊天等待与实际操作时间。正确性作为有辅助的结果保留，该计时不纳入 30% 降幅对照。两种 RAG 方案尚未测量。
