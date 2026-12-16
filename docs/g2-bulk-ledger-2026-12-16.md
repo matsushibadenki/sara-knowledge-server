@@ -124,3 +124,13 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 **日本語。** 端末の自動リハーサルで、中断前の提出行がバイト単位で一致することを確認した。実行途中の課題をやり直し、別課題は明示的に計時除外した結果、重複なしで6件が合格し、2件が時間比較から外れた。既存の人手ログではSARAの正解1件を保持し、記録値280.608秒は除外理由付きで集計対象から外した。SARAの有効な人手計測は0件。
 
 **简体中文。** 本地终端自动演练确认中断前的提交行逐字节保留。重做一个中断任务，并主动排除另一任务的计时，得到六条互不重复的正确提交及两条计时排除。现有人工日志保留一条 SARA 正确提交，记录的 280.608 秒连同原因标记排除。SARA 有效人工计时为零。
+
+## Human session resumed / 人手試験の再開 / 人工试验恢复
+
+2026-12-17
+
+**English.** The original order-group 0 log resumed at the per-entry RAG gateway correction. The terminal reached the ready prompt without starting the task clock. The completed SARA entry remained byte for byte unchanged, and the report kept its correct result while excluding the contaminated time. No second submission or eligible paired time was available at this checkpoint.
+
+**日本語。** 実施順0の元のログを使い、ゲートウェイ訂正の逐次取得RAGから再開した。端末は計時開始前の待機画面に到達した。提出済みのSARA行がバイト単位で変わっていないこと、集計で正解を保持しながらチャット待ちを含む時間が除外されることを確認した。この時点で2件目の提出と有効な対比較時間はまだない。
+
+**简体中文。** 使用顺序组 0 的原始日志，从网关更正的逐项 RAG 恢复试验。终端已到达未开始计时的准备提示。确认已提交的 SARA 记录逐字节保持一致，报告保留其正确结果并排除受聊天等待影响的时间。本次检查时尚无第二次提交，也无有效配对计时。
