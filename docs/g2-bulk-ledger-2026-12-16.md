@@ -149,3 +149,18 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 | --- | ---: | ---: | ---: |
 | Correction / 訂正 / 更正 | 87.7 ms | 426.6 ms | 60.4 ms |
 | Withdrawal / 撤回 / 撤回 | 47.7 ms | 413.4 ms | 16.2 ms |
+
+## Assistant-operated correction submissions / AIが操作した訂正課題の提出 / AI 操作的更正提交
+
+2026-12-17
+
+**English.** The assistant used a working copy of the checkpoint to submit the gateway correction through the interactive terminal, first with per-entry RAG and then with bulk RAG. Both submissions passed all five checks. Each matched all 60 affected entries, excluded the old revision from confirmed search, and returned the original historical citation. Each used seven commands. Both new rows carry timing exclusions for assistant operation. The working copy stops before the withdrawal task, and the original human log and SARA entry remained byte for byte unchanged. The timing report has zero eligible pairs, so the 30% decision remains open.
+
+**日本語。** 保存済みログの作業用コピーを使い、ゲートウェイ訂正を逐次取得RAG、一括取得RAGの順にAIが対話端末で提出した。両方式とも5項目に合格し、影響先60件が完全一致した。確定検索で失効した旧版を除外し、旧版の引用を確認した。操作は各7回。追加した2行はAI操作のため、人手時間の集計から除外した。作業用ログは撤回課題の開始前で停止した。元の人手ログとSARAの採点はバイト単位で変わっていない。有効な計時の対は0件で、30%削減の判定は保留。
+
+**简体中文。** AI 使用原检查点的工作副本，在交互终端依次提交逐项 RAG 和批量 RAG 的网关更正。两次均通过全部五项检查，精确匹配 60 条受影响记录，确认检索排除了失效版本，并核对了历史引用。两种方案各执行七条命令。两条新增记录均标记为 AI 操作，耗时排除在人工计时之外。工作副本在撤回任务开始前停止，原人工日志与 SARA 评分逐字节保持一致。有效配对计时为零，30% 降幅仍待判定。
+
+| Correction workflow / 訂正方式 / 更正方式 | Correct / 合格 / 通过 | Command wait / 応答待ち / 响应等待 | Eligible human time / 有効な人手時間 / 有效人工用时 |
+| --- | ---: | ---: | --- |
+| Per-entry RAG / 逐次取得RAG / 逐项 RAG | 5/5 | 396.7 ms | Excluded / 除外 / 排除 |
+| Bulk RAG / 一括取得RAG / 批量 RAG | 5/5 | 72.5 ms | Excluded / 除外 / 排除 |
