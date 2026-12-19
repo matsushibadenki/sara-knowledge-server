@@ -2,7 +2,7 @@
 
 **日本語** · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 
-更新日 2026-12-16。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+更新日 2026-12-19。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
 
 - 🟢 `[Done]` 現行コードに実装済み
 - 🟠 `[Next]` 優先度の高い未完了項目
@@ -125,6 +125,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] Universal Brain Modelの評価分離を参考に、同じ版・ページのPython公式リファレンスの翻訳も出典の重複照合に追加。翻訳版の開発利用を模擬した試験で27問を除外し、実際の独立候補324問と有効な承認8問を再確認。 [三言語の検証](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 独立評価の設問・期待判定・採用／除外する根拠を、同じCSVのIDと指紋で三言語のレビューカードに表示。各言語の次の5問を出力。 [三言語の手順](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
 - 🟢 [Done] 実モデル比較と採点の両方で、承認時の設問・期待結果・出典のSHA-256とレビュー記録を再照合。開発資料を追加した後も独立候補が各言語100問以上と必須5分類を維持できるかCIで検査する。 [検証記録](g2-independent-scoring.md#approval-integrity)
+- 🟢 [Done] 端末に次の適格な独立評価の候補を1問表示し、判定・理由・実作業秒数から提出CSVを作成。既存指紋と判定を保持し、同じ設問の上書きを拒否。 [三言語の手順](g2-independent-review-supplement-2026-12-09.md#guided-submission--端末でのレビュー提出--终端引导提交)
 - 🟠 [Next] 各言語108問の独立候補を保護し、英語100問、日本語92問、簡体字中国語100問の追加承認を目指す。各言語で未承認の分類を先に確認する。 [レビューの再開](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
 - 🟢 [Done] 同一課題で訂正・撤回と影響調査を比較し、実作業時間・正確性・費用を対で集計する試験を実装。自動試験は両方式とも2/2、索引更新前を含む旧根拠返却0件。 [三言語の方法と結果](g2-operator-comparison-2026-12-12.md)
 - 🟢 [Done] 下流9件と108件の訂正・撤回を交互順で比較。両方式とも16/16件正しく完了し、旧版返却0件。台帳の重複読取を除いた単純RAGに対し、大規模訂正のAPI呼出は117→17回。 [三言語の実測](g2-operator-scale-2026-12-16.md)

@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · [English](roadmap.en.md) · **简体中文**
 
-更新于 2026 年 12 月 16 日。参见[设计评估与方向](database-direction-review-2026-09-05.md)。本路线图记录当前进度和实施顺序。早期进展报告与[旧版路线图](roadmap-archive-2026-09-05.md)用于查阅历史。
+更新于 2026 年 12 月 19 日。参见[设计评估与方向](database-direction-review-2026-09-05.md)。本路线图记录当前进度和实施顺序。早期进展报告与[旧版路线图](roadmap-archive-2026-09-05.md)用于查阅历史。
 
 - 🟢 `[Done]` 当前代码已实现。
 - 🟠 `[Next]` 高优先级未完成事项。
@@ -125,6 +125,7 @@ G1 已实现 Source 修订、来源版本绑定和 Evidence 引用版本固定�
 - 🟢 [Done] 参考 Universal Brain Model 的评估分离，将 Python 官方参考手册同版本、同页面的译本纳入来源重叠检查。模拟译本暴露时排除 27 道题，实际记录仍有 324 道候选和八道有效批准。 [三语结果](g2-independent-review-supplement-2026-12-09.md)
 - 🟢 [Done] 逐题导出三语审核卡片，展示问题、预期判定、应展示及排除的证据，并沿用 CSV 的编号与指纹。每种语言已生成五道待审题。 [三语流程](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
 - 🟢 [Done] 模型运行器和评分器均复核人工审核记录，并用批准时的 SHA-256 校验题目、预期结果和来源。CI 检查新增开发资料后每种语言能否保留至少 100 道独立候选题并覆盖所有五类生命周期场景。 [验证记录](g2-independent-scoring.md#approval-integrity)
+- 🟢 [Done] 终端逐题展示合格的独立评估候选，按判定、理由和实际用时生成提交 CSV。保留题目指纹和已有判定，拒绝覆盖。 [三语流程](g2-independent-review-supplement-2026-12-09.md#guided-submission--端末でのレビュー提出--终端引导提交)
 - 🟠 [Next] 为独立评估保留每种语言的 108 道合格候选题。英语还需批准 100 道，日语 92 道，简体中文 100 道，优先审核尚未覆盖的场景。 [继续审核](g2-independent-review-supplement-2026-12-09.md#review-cards--レビューカード--审核卡片)
 - 🟢 [Done] 已实现配对更正与证据调查，核验正确性并统计人工时间和费用。自动试验两种方案均正确完成 2/2，重建索引前后返回旧证据均为零。 [三语方法与结果](g2-operator-comparison-2026-12-12.md)
 - 🟢 [Done] 交替比较含 9 条与 108 条下游条目的更正和撤回。两种方案均正确完成 16/16 个任务，旧版返回为零。大型更正中去重读取的简单 RAG 调用 API 117 次，SARA 调用 17 次。 [三语结果](g2-operator-scale-2026-12-16.md)

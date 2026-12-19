@@ -156,3 +156,30 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
   docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
   docs/g2-independent-review-ja-conflict.csv > ja-next.md
 ```
+
+## Guided submission / 端末でのレビュー提出 / 终端引导提交
+
+**English.** `heldout-review` displays one eligible pending card, prioritizing missing lifecycle categories. Read the listed source passages and enter an explicit decision, reason and actual hands-on seconds. Use `approve`, `revise` or `reject`. Enter `skip` to exit without saving. The command takes the case ID, source references and fingerprint from the displayed card and creates one CSV in `--review-dir`. It rejects a competing submission for the same case and leaves the first file intact. Existing review CSVs stay in the input list so previously submitted decisions and revisions remain visible. Use the same directory with `check`, `heldout-pending` and `freeze-heldout`.
+
+**日本語。** `heldout-review` は、承認が不足する分類を優先して、適格な未判定候補を1問表示する。出典の該当箇所を確認し、判定 `approve`・`revise`・`reject`、理由、実作業秒数を入力する。`skip` は保存せず終了する。画面と同じ設問ID・出典・指紋を使い、`--review-dir` に1問分のCSVを作成する。同じ設問の提出が競合した場合は先に保存されたファイルを保持する。既存のCSVも引き続き指定し、過去の判定と再提出を照合する。集計・候補の表示・確定には、同じディレクトリを `check`・`heldout-pending`・`freeze-heldout` へ渡す。
+
+**简体中文。** `heldout-review` 优先展示缺少批准的生命周期类别中一道合格的待审题目。查阅出处后输入判定 `approve`、`revise` 或 `reject`，以及理由和实际操作秒数。输入 `skip` 即退出且不保存。命令使用卡片中的题号、出处及指纹，在 `--review-dir` 中写入单题 CSV。同一题的提交发生竞争时保留先保存的文件。继续传入已有 CSV，以核对先前的判定及重新提交。检查、显示待审题目和冻结评估集时，将相同目录传给 `check`、`heldout-pending` 和 `freeze-heldout`。
+
+```sh
+base=docs/g2-independent-review-candidates-2026-12-05.json
+supplement=docs/g2-independent-review-supplement-2026-12-09.json
+review_dir=tmp/g2-reviews
+reviewed_on=$(TZ=Asia/Tokyo date +%F)
+mkdir -p "$review_dir"
+
+python3 scripts/g2-review.py heldout-review "$base" --supplement "$supplement" \
+  --review-dir "$review_dir" --language ja --reviewer reviewer-a --reviewed-on "$reviewed_on" \
+  docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
+  docs/g2-independent-review-ja-conflict.csv
+```
+
+**English.** The three-language dry run displayed eligible cards without saving a decision. The existing packet still has 324 eligible candidates and valid approvals of 0 English, 8 Japanese and 0 Simplified Chinese. Synthetic tests verified submission, resumption, invalid time rejection and preservation of the first submission.
+
+**日本語。** 三言語の試行では実際の適格なカードを表示し、判定を保存せず終了した。独立候補は324問、有効な人手承認は英語0問・日本語8問・簡体字中国語0問。合成データで、判定の保存、次の候補への再開、無効な時間の拒否、最初の提出の保持を確認した。
+
+**简体中文。** 在三种语言中分别试运行，均显示合格卡片并在退出时未保存判定。合格候选题仍为 324 道，有效人工批准为英语 0 道、日语 8 道、简体中文 0 道。合成数据测试验证了保存、继续下一题、拒绝无效时长及保留首次提交。

@@ -2,10 +2,13 @@
 import argparse
 import collections
 import csv
+import hashlib
 import json
+import os
 import re
 import statistics
 import sys
+import tempfile
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -21,6 +24,7 @@ FIELDS = (*CONTEXT, "sources", *REVIEW)
 EVIDENCE = ("evidence_to_show", "evidence_to_exclude")
 TIME = "active_seconds"
 HELDOUT = "held-out"
+DECISIONS = ("approve", "revise", "reject")
 
 
 def readable_refs(refs):
@@ -73,6 +77,63 @@ def row_for(case, packet):
         "sources": json.dumps(refs, ensure_ascii=False),
         **dict.fromkeys(REVIEW, ""),
     }
+
+
+def validate_decision(entry):
+    key = entry["id"]
+    if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in DECISIONS:
+        raise ValueError(f"Invalid or incomplete decision: {key}")
+    if date.fromisoformat(entry["reviewed_on"]) > date.today():
+        raise ValueError(f"Review date is in the future: {key}")
+    seconds = (entry.get(TIME) or "").strip()
+    if (entry["split"] == HELDOUT or entry["scenario"] in LIFECYCLE) and not seconds:
+        raise ValueError(f"Missing active review time: {key}")
+    if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
+        raise ValueError(f"Review time must be a positive integer in seconds: {key}")
+    return int(seconds) if seconds else None
+
+
+def record_review(row, directory, reviewer, reviewed_on):
+    prompts = {
+        "en": ("Decision (approve/revise/reject, or skip)", "Reason", "Hands-on seconds"),
+        "ja": ("判定 (approve/revise/reject、見送る場合は skip)", "理由", "実作業秒数"),
+        "zh-CN": ("判定（approve/revise/reject，跳过请输入 skip）", "理由", "实际操作秒数"),
+    }
+    print(review_card(row))
+    decision_prompt, reason_prompt, time_prompt = prompts[row["language"]]
+    try:
+        decision = input(decision_prompt + " > ").strip()
+        if decision in {"", "skip"}:
+            return
+        if decision not in DECISIONS:
+            raise ValueError(f"Invalid decision: {decision}")
+        rationale = input(reason_prompt + " > ").strip()
+        seconds = input(time_prompt + " > ").strip()
+    except EOFError:
+        return
+    entry = {**row, "reviewer": reviewer, "reviewed_on": reviewed_on, "decision": decision,
+             "rationale": rationale, TIME: seconds}
+    validate_decision(entry)
+    # A deterministic filename makes a competing decision for the same case
+    # fail at publication. Only a complete CSV becomes visible to readers.
+    filename = hashlib.sha256(row["id"].encode("utf-8")).hexdigest() + ".csv"
+    destination = directory / filename
+    stream = tempfile.NamedTemporaryFile(dir=directory, prefix=".review-", mode="w", newline="",
+                                         encoding="utf-8", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            writer = csv.DictWriter(stream, (*FIELDS, TIME), lineterminator="\n")
+            writer.writeheader()
+            writer.writerow(entry)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary, destination)
+    except FileExistsError as exc:
+        raise ValueError(f"Review already recorded: {row['id']}") from exc
+    finally:
+        temporary.unlink(missing_ok=True)
+    print(destination)
 
 
 def heldout_readiness(packet, approvals, completed=(), used_sources=(), replacements=None):
@@ -213,7 +274,7 @@ def main():
     pending_modes = {"pending", "lifecycle-pending", "heldout-pending"}
     export_modes = queue_modes | pending_modes
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=sorted(export_modes | {"check", "freeze", "freeze-heldout"}))
+    parser.add_argument("mode", choices=sorted(export_modes | {"check", "freeze", "freeze-heldout", "heldout-review"}))
     parser.add_argument("packet", type=Path)
     parser.add_argument("submissions", nargs="*", type=Path)
     parser.add_argument("--language", choices=LANGUAGES)
@@ -228,12 +289,29 @@ def main():
                         help="Include an additional diagnostic JSONL or JSONL.gz")
     parser.add_argument("--supplement", action="append", default=[], type=Path,
                         help="Include a supplemental candidate packet without changing existing review rows")
+    parser.add_argument("--review-dir", type=Path, help="Include saved one-case CSV submissions from this directory")
+    parser.add_argument("--reviewer", help="Reviewer ID for heldout-review")
+    parser.add_argument("--reviewed-on", help="Human review date (YYYY-MM-DD) for heldout-review")
     options = parser.parse_intermixed_args()
     mode = options.mode
-    if bool(options.submissions) == (mode in queue_modes):
-        parser.error("queue modes take no review CSVs; other modes require at least one")
-    if (options.language or options.scenario) and mode not in {"heldout-queue", "heldout-pending"}:
-        parser.error("--language and --scenario filter only heldout-queue and heldout-pending")
+    interactive = mode == "heldout-review"
+    if options.review_dir:
+        if mode in queue_modes or not options.review_dir.is_dir():
+            parser.error("--review-dir requires an existing submission directory and a non-queue mode")
+        options.submissions.extend(sorted(options.review_dir.glob("*.csv")))
+    if mode in queue_modes and options.submissions:
+        parser.error("queue modes take no review CSVs")
+    if not interactive and mode not in queue_modes and not (options.submissions or options.review_dir):
+        parser.error("supply review CSVs or a submission directory")
+    if interactive:
+        if not options.review_dir or not (options.reviewer or "").strip() or not options.reviewed_on:
+            parser.error("heldout-review requires --review-dir, --reviewer and --reviewed-on")
+        if date.fromisoformat(options.reviewed_on) > date.today():
+            parser.error("Review date is in the future")
+    elif options.reviewer is not None or options.reviewed_on is not None:
+        parser.error("--reviewer and --reviewed-on require heldout-review")
+    if (options.language or options.scenario) and mode not in {"heldout-queue", "heldout-pending", "heldout-review"}:
+        parser.error("--language and --scenario filter only held-out review modes")
     if options.limit is not None and (options.limit < 1 or mode not in {"heldout-queue", "heldout-pending"}):
         parser.error("--limit requires a positive count and a held-out queue or pending mode")
     if options.format == "markdown" and mode not in {"heldout-queue", "heldout-pending"}:
@@ -242,7 +320,7 @@ def main():
         parser.error("--prioritize-missing requires heldout-pending and --eligible-only")
     if options.eligible_only and mode not in {"heldout-queue", "heldout-pending"}:
         parser.error("--eligible-only filters only heldout-queue and heldout-pending")
-    if options.development_run and not (options.eligible_only or mode in {"check", "freeze-heldout"}):
+    if options.development_run and not (options.eligible_only or mode in {"check", "freeze-heldout", "heldout-review"}):
         parser.error("--development-run requires an independence check")
     packet, *supplements = (json.loads(path.read_text(encoding="utf-8"))
                             for path in (options.packet, *options.supplement))
@@ -272,33 +350,27 @@ def main():
                     continue
                 if key in completed:
                     raise ValueError(f"Multiple completed decisions for {key}")
-                if not all((entry.get(field) or "").strip() for field in REVIEW) or entry["decision"] not in ("approve", "revise", "reject"):
-                    raise ValueError(f"Invalid or incomplete decision: {key}")
-                if date.fromisoformat(entry["reviewed_on"]) > date.today():
-                    raise ValueError(f"Review date is in the future: {key}")
-                seconds = (entry.get(TIME) or "").strip()
-                if (entry["split"] == HELDOUT or entry["scenario"] in LIFECYCLE) and not seconds:
-                    raise ValueError(f"Missing active review time: {key}")
-                if seconds and (not seconds.isascii() or not seconds.isdecimal() or int(seconds) < 1):
-                    raise ValueError(f"Review time must be a positive integer in seconds: {key}")
+                seconds = validate_decision(entry)
                 completed[key] = entry["decision"]
                 group = (entry["split"], entry["language"], entry["scenario"], entry["decision"])
                 counts[group] += 1
-                timing = {TIME: int(seconds)} if seconds else {}
+                timing = {TIME: seconds} if seconds else {}
                 if seconds:
-                    work[group].append(int(seconds))
+                    work[group].append(seconds)
                 if entry["decision"] == "approve":
                     approvals[key] = {**{field: entry[field] for field in ("fingerprint", *REVIEW)}, **timing}
     replacements = reviewed_replacements(packet, rows, completed)
     readiness = None
     excluded_rows = set()
-    if mode in {"check", "freeze-heldout"} or options.eligible_only:
+    if mode in {"check", "freeze-heldout", "heldout-review"} or options.eligible_only:
         readiness = heldout_readiness(packet, approvals, completed,
                                       diagnostic_sources(options.development_run), replacements)
         excluded_rows.update(readiness["overlap_case_ids"])
         excluded_rows.update(readiness["missing_source_case_ids"])
         excluded_rows.update(readiness["duplicate_question_or_intent_case_ids"])
-    if mode in export_modes:
+    if interactive and not readiness["development_sources_declared"]:
+        raise ValueError("Independent review requires a declared development source inventory")
+    if mode in export_modes or interactive:
         lifecycle = mode.startswith("lifecycle-")
         heldout = mode.startswith("heldout-")
         with_evidence = lifecycle or heldout
@@ -314,7 +386,7 @@ def main():
             if options.scenario and row["scenario"] != options.scenario:
                 continue
             selected.append(row)
-        if options.prioritize_missing:
+        if options.prioritize_missing or interactive:
             gaps = {(lang, scenario) for lang, state in readiness["by_language"].items()
                     for scenario in state["missing_lifecycle_scenarios"]}
             first_by_gap = {}
@@ -325,6 +397,12 @@ def main():
             priority_ids = {row["id"] for row in first_by_gap.values()}
             selected = [*first_by_gap.values(), *(row for row in selected if row["id"] not in priority_ids)]
         selected = selected[:options.limit]
+        if interactive:
+            if selected:
+                record_review(selected[0], options.review_dir, options.reviewer, options.reviewed_on)
+            else:
+                print("No eligible review candidates / 確認待ちの適格候補なし / 无待审合格候选")
+            return
         if options.format == "markdown":
             for row in selected:
                 print(review_card(row))

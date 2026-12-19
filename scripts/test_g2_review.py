@@ -1,12 +1,15 @@
 import csv
+import contextlib
 import gzip
 import importlib.util
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from g2_source_isolation import expand_development_sources, source_url_identity, validate_frozen_sources
 
 spec = importlib.util.spec_from_file_location("g2_review", Path(__file__).with_name("g2-review.py"))
@@ -248,6 +251,58 @@ class HeldoutReadinessTest(unittest.TestCase):
                 self.assertIn(row["fingerprint"], cards)
             self.assertIn("Evidence to show", cards)
             self.assertIn("Evidence to exclude", cards)
+
+    def test_guided_review_saves_one_eligible_case_and_resumes_in_each_language(self):
+        for case in self.cases:
+            case.update(question=f"Question {case['id']}", candidate_answer="Fixture", intent=case["id"])
+        exposed = dict(self.cases[0], id="exposed", question="Used in pilot", intent="exposed", source_family="pilot")
+        self.cases.insert(0, exposed)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp, "reviews")
+            directory.mkdir()
+            packet = Path(tmp, "packet.json")
+            packet.write_text(json.dumps(self.packet), encoding="utf-8")
+            command = [sys.executable, str(review.__file__)]
+            shared = [str(packet), "--review-dir", str(directory)]
+            for language in review.LANGUAGES:
+                run = [*command, "heldout-review", *shared, "--language", language,
+                       "--reviewer", "test", "--reviewed-on", "2020-01-01"]
+                with self.subTest(language=language):
+                    previous_files = set(directory.glob("*.csv"))
+                    skip = subprocess.check_output(run, input="skip\n", text=True)
+                    self.assertIn(f"## {language}-0", skip)
+                    self.assertNotIn("## exposed", skip)
+                    self.assertEqual(set(directory.glob("*.csv")), previous_files)
+                    rejected = subprocess.run(run, input="approve\nSynthetic check\n0\n", text=True, capture_output=True)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("positive integer", rejected.stderr)
+                    self.assertEqual(set(directory.glob("*.csv")), previous_files)
+                    completed = subprocess.check_output(run, input="approve\nSynthetic check\n30\n", text=True)
+                    self.assertIn(f"## {language}-0", completed)
+                    self.assertEqual(len(set(directory.glob("*.csv")) - previous_files), 1)
+                    pending = subprocess.check_output([*command, "heldout-pending", *shared, "--language", language,
+                                                       "--eligible-only", "--prioritize-missing", "--limit", "1"], text=True)
+                    first, = csv.DictReader(io.StringIO(pending))
+                    self.assertEqual(first["id"], f"{language}-1")
+            summary = json.loads(subprocess.check_output([*command, "check", *shared], text=True))
+            self.assertEqual(summary["total_active_seconds"], 90)
+            for state in summary["heldout_readiness"]["by_language"].values():
+                self.assertEqual(state["approved"], 1)
+
+    def test_guided_review_never_replaces_a_saved_review(self):
+        case = dict(self.cases[0], question="Unique case", candidate_answer="Fixture")
+        row = review.row_for(case, self.packet)
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            directory = Path(tmp)
+            with patch("builtins.input", side_effect=["revise", "Needs clarification", "30"]):
+                review.record_review(row, directory, "test", "2020-01-01")
+            file, = directory.glob("*.csv")
+            saved = file.read_bytes()
+            with patch("builtins.input", side_effect=["approve", "New reason", "60"]):
+                with self.assertRaisesRegex(ValueError, "already recorded"):
+                    review.record_review(row, directory, "test", "2020-01-01")
+            self.assertEqual(file.read_bytes(), saved)
+            self.assertEqual(list(directory.iterdir()), [file])
 
     def test_flags_candidate_and_scenario_shortages_after_review_decisions(self):
         withdrawn = [case for case in self.cases
