@@ -33,7 +33,7 @@ Use `--supplement` with the original packet when checking, queuing or freezing. 
 ```sh
 base=docs/g2-independent-review-candidates-2026-12-05.json
 supplement=docs/g2-independent-review-supplement-2026-12-09.json
-python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" --review-dir docs/g2-independent-review-submissions \
   --eligible-only --language ja docs/g2-independent-review-ja-correction.csv \
   docs/g2-independent-review-ja-withdrawal.csv docs/g2-independent-review-ja-conflict.csv > ja-pending.csv
 ```
@@ -63,7 +63,7 @@ python3 scripts/build-g2-independent-review-packet.py "$capture_directory" \
 ```
 
 ```sh
-python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" --review-dir docs/g2-independent-review-submissions \
   --supplement revisions.json --eligible-only returned.csv > pending.csv
 ```
 
@@ -82,7 +82,7 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
 **简体中文。** 在合格待审队列上添加 `--prioritize-missing`，将每种语言和生命周期场景中尚无合格批准的首道候选题提前。`--limit` 可限制行数。当前日语队列会先安排冲突、生效时间及权限题，再安排普通查询。来源重叠和已审核的行仍会被排除，原审核表可以逐字节重现。
 
 ```sh
-python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" --review-dir docs/g2-independent-review-submissions \
   --eligible-only --language ja --prioritize-missing --limit 5 \
   docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
   docs/g2-independent-review-ja-conflict.csv > ja-next.csv
@@ -151,7 +151,7 @@ The ConfigMap and Horizontal Pod Autoscaling language editions add six more page
 ```sh
 base=docs/g2-independent-review-candidates-2026-12-05.json
 supplement=docs/g2-independent-review-supplement-2026-12-09.json
-python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" \
+python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" --review-dir docs/g2-independent-review-submissions \
   --eligible-only --language ja --prioritize-missing --limit 5 --format markdown \
   docs/g2-independent-review-ja-correction.csv docs/g2-independent-review-ja-withdrawal.csv \
   docs/g2-independent-review-ja-conflict.csv > ja-next.md
@@ -168,7 +168,7 @@ python3 scripts/g2-review.py heldout-pending "$base" --supplement "$supplement" 
 ```sh
 base=docs/g2-independent-review-candidates-2026-12-05.json
 supplement=docs/g2-independent-review-supplement-2026-12-09.json
-review_dir=tmp/g2-reviews
+review_dir=docs/g2-independent-review-submissions
 reviewed_on=$(TZ=Asia/Tokyo date +%F)
 mkdir -p "$review_dir"
 
