@@ -1,37 +1,8 @@
-// Resolve a caller-declared path using only eligible evidence for this query.
+import { checkEvidencePath, orderedPathEvidence, validEvidencePath } from '../../src/services/evidence-path.js';
+
+export { checkEvidencePath, orderedPathEvidence, validEvidencePath } from '../../src/services/evidence-path.js';
+
 const nonempty = (value) => typeof value === 'string' && value.trim().length > 0;
-
-export function validEvidencePath(path) {
-  return nonempty(path?.start) && Array.isArray(path.relations) &&
-    path.relations.length === 2 &&
-    path.relations.every(nonempty);
-}
-
-export function checkEvidencePath(evidence, path) {
-  if (!validEvidencePath(path)) throw new Error('Invalid evidence path');
-  let node = path.start;
-  const visited = new Set([node]);
-  const ids = [];
-  for (const relation of path.relations) {
-    const matches = evidence.filter(({ supports, link }) =>
-      supports && link?.from === node && link?.relation === relation);
-    if (!matches.length) return { status: 'missing', ids };
-    if (matches.length > 1) return { status: 'ambiguous', ids };
-    const { id, link } = matches[0];
-    if (!nonempty(link.to) || visited.has(link.to) || ids.includes(id)) return { status: 'invalid', ids };
-    ids.push(id);
-    visited.add(link.to);
-    node = link.to;
-  }
-  return { status: 'complete', ids };
-}
-
-export function orderedPathEvidence(path, context) {
-  if (path?.status !== 'complete') return null;
-  const byId = new Map(context.map((item) => [item.id, item]));
-  const required = path.ids.map((id) => byId.get(id));
-  return required.every((item) => item?.supports) ? required : null;
-}
 
 export function verifyPathValue(path, context, value) {
   const required = orderedPathEvidence(path, context);
@@ -56,4 +27,27 @@ export function orderedPathPrompt(question, evidence) {
     'Method evidence: ' + terminal.description,
     'Method: ' + terminal.symbol,
   ].join('\n');
+}
+
+const identifier = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/u;
+const isSymbol = (value) => typeof value === 'string' && value !== 'ABSTAIN' && identifier.test(value);
+
+// This route is for an explicit terminal-symbol request. The caller supplies
+// only evidence already admitted for the request's access and lifecycle scope.
+export function resolveTerminalSymbol(path, evidence) {
+  const hold = (reason) => ({ decision: 'abstain', reason, answer: null, citations: [] });
+  if (!validEvidencePath(path) || new Set(evidence.map(({ id }) => id)).size !== evidence.length) {
+    return hold('invalid');
+  }
+  const checked = checkEvidencePath(evidence, path);
+  if (checked.status !== 'complete') return hold(checked.status);
+
+  const ordered = orderedPathEvidence(checked, evidence);
+  const [root, terminal] = ordered;
+  if (!isSymbol(root.symbol) || root.symbol !== path.start ||
+      !isSymbol(terminal.symbol) || terminal.symbol !== terminal.link.to ||
+      ordered.some(({ ref }) => !ref?.key || !ref.url || !ref.fixture_record)) {
+    return hold('invalid');
+  }
+  return { decision: 'answer', reason: null, answer: terminal.symbol, citations: ordered.map(({ ref }) => ref) };
 }

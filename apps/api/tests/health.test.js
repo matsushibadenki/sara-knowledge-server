@@ -28,6 +28,10 @@ test('publishes the retrieval and asynchronous bundle contracts', async () => {
   const response = await app.request('/openapi.json');
   expect(response.status).toBe(200);
   const { paths } = await response.json();
+  const exact = paths['/api/v1/search/exact-path'].post;
+  expect(exact['x-required-scopes']).toEqual(['records:read', 'sources:read']);
+  expect(exact.requestBody.content['application/json'].schema.required).toEqual(['procedure_id', 'as_of', 'path']);
+  expect(exact.responses[503]).toBeDefined();
   const hybrid = paths['/api/v1/search/hybrid'].get;
   expect(hybrid.parameters.find(({ name }) => name === 'as_of')?.schema.format).toBe('date');
   expect(hybrid.responses[403]).toBeDefined();

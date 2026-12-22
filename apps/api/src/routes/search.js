@@ -1,3 +1,7 @@
+import {
+  editionBoundaryMatches, editionEligibility, editionFrom, editionSeries, editionUntil,
+  procedureIdentifier, procedureIdSchema, procedureMatches, recordEligibility, registeredEdition,
+} from '../services/record-search-eligibility.js';
 import { confirmedEvidence } from '../services/confirmed-evidence.js';
 import { answerGuard, editionAnswerGuard } from '../services/answer-flow.js';
 import { extractEditionProseAssertion, normalizeProseValue, proseAssertionKeys } from '../services/edition-prose.js';
@@ -61,14 +65,6 @@ function literalMatches(document, terms) {
 }
 
 const recordDocument = sql`lower(normalize(coalesce(v.context_snapshot->>'title','') || ' ' || coalesce(v.plain_text,'') || ' ' || v.content::text, NFKC))`;
-
-function recordEligibility(confirmed) {
-  const state = confirmed ? sql`r.status='approved' AND (
-    v.source_pin_state='none' OR
-    (v.source_pin_state='pinned' AND s.deleted_at IS NULL AND s.revision=v.source_revision)
-  )` : sql`r.status IN ('draft','pending_review')`;
-  return sql`r.deleted_at IS NULL AND v.deleted_at IS NULL AND v.is_current AND ${state}`;
-}
 
 search.get('/', requireAuth, requireScopes('records:read', 'memory:read'), requireRoles('admin', 'editor', 'reviewer', 'viewer'), async (c) => {
   const parsed = querySchema.safeParse(c.req.query());
@@ -149,28 +145,6 @@ search.put('/records/:id/versions/:versionId/index',
     }
     return c.json({ data: { record_version_id: ids.data.versionId, encoder: ENCODER, chunk_count: chunkCount }, meta: {}, error: null });
   });
-
-// Edition applicability is recorded on the immutable Record version. Unknown
-// or malformed dates never qualify. The current approval and source pin still apply.
-const editionFrom = sql`v.context_snapshot->'metadata'->>'effective_from'`;
-const editionUntil = sql`v.context_snapshot->'metadata'->>'effective_until'`;
-const editionSeries = sql`v.context_snapshot->'metadata'->>'edition_series'`;
-const procedureIdentifier = sql`v.context_snapshot->'metadata'->'procedure_id'`;
-const procedureIdSchema = z.string().max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/u);
-const procedureMatches = (procedureId) => sql`${procedureIdentifier} = to_jsonb(${procedureId}::text)`;
-const registeredEdition = sql`jsonb_typeof(v.context_snapshot->'metadata'->'edition_series') = 'string'
-  AND ${editionSeries} ~ '[^[:space:]]'`;
-const editionBoundaryMatches = (boundary) => sql`(${editionFrom} = ${boundary} OR ${editionUntil} = ${boundary})`;
-function editionEligibility(day) {
-  return sql`v.source_pin_state='pinned'
-    AND CASE WHEN ${editionFrom} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-      AND pg_input_is_valid(${editionFrom}, 'date')
-      THEN (${editionFrom})::date <= ${day}::date ELSE false END
-    AND CASE WHEN ${editionUntil} IS NULL THEN true
-      WHEN ${editionUntil} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-        AND pg_input_is_valid(${editionUntil}, 'date')
-      THEN ${day}::date < (${editionUntil})::date ELSE false END`;
-}
 
 const editionAssertion = z.object({ key: z.string().trim().min(1).max(200), value: z.string().trim().min(1).max(200) });
 

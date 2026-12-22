@@ -1,4 +1,5 @@
 import { proseAssertionKeys } from './services/edition-prose.js';
+import { exactPathRequest, pathRecordLimit, pathRoles, pathScopes } from './services/exact-path-answer.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const string = { type: 'string' };
@@ -83,6 +84,28 @@ const job = json(envelope(object({
 })));
 const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
 export const retrievalPaths = {
+  '/api/v1/search/exact-path': {
+    post: {
+      summary: 'Return an exact terminal symbol with two verified citations',
+      description: `Resolves two approved path edges in one procedure as of the requested date. Holds if the path cannot be verified or the scope exceeds ${pathRecordLimit} eligible marked Records. The response is buffered and never cached.`,
+      ...auth(pathScopes),
+      'x-allowed-user-roles': pathRoles,
+      requestBody: { required: true, content: { 'application/json': { schema: exactPathRequest.toJSONSchema() } } },
+      responses: {
+        200: json(envelope({ oneOf: [
+          object({ decision: { const: 'answer' }, reason: { type: 'null' }, value: string,
+            citations: { ...array(object({
+              record_id: uuid, record_version_id: uuid, source_id: uuid,
+              source_revision: { type: 'integer' }, source_url: { ...string, format: 'uri' },
+            })), minItems: 2, maxItems: 2 } }),
+          object({ decision: { const: 'abstain' }, reason: {
+            enum: ['candidate_limit', 'missing_path', 'ambiguous_path', 'invalid_path', 'invalid_evidence', 'evidence_changed'],
+          }, value: { type: 'null' }, citations: { ...array({}), maxItems: 0 } }),
+        ] }, object({ as_of: { ...string, format: 'date' }, procedure_id: string }))),
+        ...errors(400, 401, 403, 413, 503),
+      },
+    },
+  },
   '/api/v1/search/editions': {
     get: {
       summary: 'Read effective editions of one series or procedure and check their assertions',
