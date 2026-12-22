@@ -180,6 +180,8 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 
 ## Research track — independent of the database release
 
+- 🟢 [Done] Replayed the G2 ordered-path diagnostic with direct return of the verified terminal Record field. SARA and simple RAG each kept 24/24 correct answers with both citations, zero excluded references, and reduced generation calls from 24 to zero. [Trilingual results](g2-verified-path-answer.md)
+- 🟠 [Next] For direct terminal-field answers, test unseen procedure families and recheck cited versions and access at response time during live corrections and permission changes.
 - 🟢 [Done] Tested WhiteMatter-inspired sharing of revision- and profile-pinned evidence fragments. All 300 synthetic packs matched uncached rendering. [Trilingual results](evidence-fragment-pool.md)
 - 🟢 [Done] Tested PHOTON-inspired hierarchical evidence filtering with final checks on original entries. Seven synthetic cases matched a flat scan. [Trilingual results](hierarchical-evidence.md)
 - 🟢 [Done] Offline experiment resumes bounded follow-ups for topics affected by corrections, withdrawals, or conflicts. Matched the full scan on three affected topics out of 100. [Design and verification](evidence-followups.md)
