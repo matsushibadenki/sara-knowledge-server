@@ -12,6 +12,7 @@ import {
   checkEvidencePath, orderedPathEvidence, orderedPathPrompt, validEvidencePath, verifyPathCitations, verifyPathValue,
 } from './support/g2-evidence-path.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
+import { ollamaClient } from './support/g2-ollama.js';
 
 const run = process.env.RUN_G2_INDEPENDENT === '1' ? test : test.skip;
 const limit = 10;
@@ -134,27 +135,6 @@ function localizedEvidence(text, language, prose) {
   return JSON.stringify({ symbol, description: descriptions[language] ?? Object.values(descriptions)[0] });
 }
 
-
-function ollamaClient(endpoint, model) {
-  const url = new URL(endpoint);
-  assert(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'Use a local Ollama endpoint');
-  return {
-    async call(path, body) {
-      const response = await fetch(new URL(path, url), {
-        ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(120_000),
-      });
-      assert(response.ok, `Ollama returned HTTP ${response.status}`);
-      return response.json();
-    },
-    async identify() {
-      const { models } = await this.call('/api/tags');
-      const id = models.find(({ name }) => name === model)?.digest;
-      assert.match(id ?? '', /^[0-9a-f]{64}$/, `Model digest unavailable: ${model}`);
-      return id;
-    },
-  };
-}
 
 run('G2 independent paired runner logs observed evidence and actual model usage', async () => {
   const { G2_EVAL_PACKET: packetPath, G2_EVAL_OUTPUT: outputPath, SARA_EVAL_OLLAMA_URL: endpoint } = process.env;

@@ -181,7 +181,8 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 ## Research track — independent of the database release
 
 - 🟢 [Done] Replayed the G2 ordered-path diagnostic with direct return of the verified terminal Record field. SARA and simple RAG each kept 24/24 correct answers with both citations, zero excluded references, and reduced generation calls from 24 to zero. [Trilingual results](g2-verified-path-answer.md)
-- 🟠 [Next] For direct terminal-field answers, test unseen procedure families and recheck cited versions and access at response time during live corrections and permission changes.
+- 🟢 [Done] Compared direct return and a real model on three previously unused manual families in three languages. Both delivered 18/18 correct stable answers with both citations and excluded invalid responses in all 72 late-change trials per arm. Stable request p95 was 53.2 ms direct and 746.5 ms with the model. [Trilingual results](g2-live-path-answer-2026-12-22.md)
+- 🟠 [Next] Test the typed exact-value contract at the API boundary with more document domains, including changes near final response serialization.
 - 🟢 [Done] Tested WhiteMatter-inspired sharing of revision- and profile-pinned evidence fragments. All 300 synthetic packs matched uncached rendering. [Trilingual results](evidence-fragment-pool.md)
 - 🟢 [Done] Tested PHOTON-inspired hierarchical evidence filtering with final checks on original entries. Seven synthetic cases matched a flat scan. [Trilingual results](hierarchical-evidence.md)
 - 🟢 [Done] Offline experiment resumes bounded follow-ups for topics affected by corrections, withdrawals, or conflicts. Matched the full scan on three affected topics out of 100. [Design and verification](evidence-followups.md)
