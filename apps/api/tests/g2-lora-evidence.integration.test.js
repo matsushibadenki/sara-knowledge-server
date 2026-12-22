@@ -30,8 +30,33 @@ const ask = [
 ];
 const code = (number) => 'C' + String(number).padStart(5, '0');
 
-run('capture one SARA retrieval packet for all three LoRA comparison arms', async () => {
+const optimizerMutable = [
+  ['seal inspection', '封印点検', '封签检查'],
+  ['spare pump rotation', '予備ポンプ切替', '备用泵轮换'],
+  ['intake screen cleaning', '吸入口スクリーン清掃', '进水滤网清洁'],
+  ['tablet return check', '端末返却確認', '平板归还检查'],
+];
+const optimizerRegression = [
+  ['mail pouch closing', '集配袋の封緘', '邮件袋封口'],
+  ['ladder register', 'はしご台帳', '梯具登记'],
+  ['condition log', '状態記録票', '状态记录'],
+  ['cold cabinet audit', '保冷庫監査', '冷藏柜检查'],
+  ['tool cart inventory', '工具台車棚卸し', '工具车盘点'],
+  ['spill kit count', '漏えい対策資材の点数', '泄漏应急用品清点'],
+  ['shipping manifest check', '積荷明細の照合', '装运清单核对'],
+  ['fitting inspection', '継手点検', '管接头检查'],
+];
+const optimizerAsk = [
+  (name) => `During ${name}, which code belongs in the approved record today?`,
+  (name) => `「${name}」の記録欄に、現行手順ではどのコードを記入しますか？`,
+  (name) => `按当前已批准流程，执行“${name}”时应登记什么代码？`,
+];
+
+run('capture one SARA retrieval packet for matched LoRA comparisons', async () => {
   const output = process.env.G2_LORA_PACKET;
+  const suite = process.env.G2_LORA_SUITE ?? 'original';
+  assert(['original', 'optimizer'].includes(suite), 'G2_LORA_SUITE must be original or optimizer');
+  const optimizer = suite === 'optimizer';
   assert(output && !(await Bun.file(output).exists()), 'Set G2_LORA_PACKET to a new output path');
   const cases = await withWorkspaceFixture(async ({ request, headers, roleHeaders }) => {
     const reviewer = await roleHeaders('reviewer');
@@ -53,9 +78,10 @@ run('capture one SARA retrieval packet for all three LoRA comparison arms', asyn
       const lang = languages.indexOf(language);
       const id = `${category}:${language}:${item}`;
       const procedureId = crypto.randomUUID();
-      const url = `https://example.invalid/g2-lora/${category}/${language}/${item}`;
+      const label = optimizer ? 'g2-lora-optimizer' : 'g2-lora';
+      const url = `https://example.invalid/${label}/${category}/${language}/${item}`;
       const serial = (category === 'regression' ? 20000 : category === 'memorization' ? 30000 : 10000)
-        + lang * 1000 + item * 10;
+        + lang * 1000 + item * 10 + (optimizer ? 30000 : 0);
       const oldValue = code(category === 'memorization' ? 7000 + lang : serial + 1);
       const newValue = code(serial + 2);
       const distractorValue = code(serial + 3);
@@ -100,7 +126,7 @@ run('capture one SARA retrieval packet for all three LoRA comparison arms', asyn
           [active?.version_id, example.version_id].filter(Boolean).sort(), `Unexpected candidates in ${id} ${phase}`);
         const forbidden = excluded.map(({ version_id }) => version_id);
         assert(hits.every(({ version_id }) => !forbidden.includes(version_id)));
-        rows.push({ id: `${id}:${phase}`, category, language, question: ask[lang](name), phase, hits,
+        rows.push({ id: `${id}:${phase}`, category, language, question: (optimizer ? optimizerAsk : ask)[lang](name), phase, hits,
           authorized: !unauthorized, forbidden_versions: forbidden, forbidden_codes: excludedValues,
           expected: active ? { value: JSON.parse(created.get(active.id).excerpt).code, pin: active } : null });
       }
@@ -125,9 +151,13 @@ run('capture one SARA retrieval packet for all three LoRA comparison arms', asyn
     }
 
     for (const [lang, language] of languages.entries()) {
-      for (const [index, names] of mutable.entries()) await observeSubject(language, index, names[lang], 'heldout');
-      for (const [index, names] of regression.entries()) await observeSubject(language, index, names[lang], 'regression');
-      await observeSubject(language, 0, known[lang], 'memorization');
+      for (const [index, names] of (optimizer ? optimizerMutable : mutable).entries()) {
+        await observeSubject(language, index, names[lang], 'heldout');
+      }
+      for (const [index, names] of (optimizer ? optimizerRegression : regression).entries()) {
+        await observeSubject(language, index, names[lang], 'regression');
+      }
+      if (!optimizer) await observeSubject(language, 0, known[lang], 'memorization');
       console.log(`Captured ${language}`);
     }
     return rows;
