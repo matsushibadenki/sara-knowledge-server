@@ -164,3 +164,16 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 | --- | ---: | ---: | --- |
 | Per-entry RAG / 逐次取得RAG / 逐项 RAG | 5/5 | 396.7 ms | Excluded / 除外 / 排除 |
 | Bulk RAG / 一括取得RAG / 批量 RAG | 5/5 | 72.5 ms | Excluded / 除外 / 排除 |
+
+## Bulk-ledger-first human session / 一括台帳RAGから始める人手試験 / 从批量台账 RAG 开始的人工试验
+
+| Task / 課題 / 任务 | Order group 2 / 実施順グループ2 / 顺序组 2 |
+| --- | --- |
+| Gateway correction / ゲートウェイ設定の訂正 / 网关配置更正 | Bulk ledger RAG → SARA → Per-entry RAG |
+| Pump withdrawal / ポンプ設定の撤回 / 泵配置撤回 | Bulk ledger RAG → Per-entry RAG → SARA |
+
+**English.** A fresh terminal session reached the first ready prompt with the clock idle. An isolated automated preflight passed both tasks in all three arms, with zero obsolete evidence returns. The original SARA score and the assistant-operated rehearsal records were preserved byte for byte. The operator has previously seen the gateway correction, which limits what this session can show about first use. The report records correctness, hands-on time and command wait separately. At the protocol's illustrative rates, it estimates labor at JPY 3,600 per hour and stack cost at JPY 36 per hour, with zero model calls. There were zero new human submissions at setup. The 30% hands-on time decision requires correct, eligible SARA–bulk pairs across all six orders, with the lower bound of the 95% interval at or above 30% to meet the target.
+
+**日本語。** 新しい人手試験をターミナルで開き、最初の課題の計時前まで準備した。隔離環境の予備試験では三方式とも両課題に合格し、失効根拠の返却は0件だった。元のSARAの採点とAI操作によるリハーサルの記録はバイト単位で保持した。担当者はゲートウェイ設定の訂正課題を以前に経験しており、初見時の作業時間を評価するには限界がある。正確性・実作業時間・応答待ちを分けて記録し、手順書の例示単価（人件費3,600円/時、試験環境36円/時）で費用を推計する。モデル呼び出しは0回。準備時点の新規人手提出は0件。30%削減の達成には、全6通りの実施順でSARAと一括台帳RAGの正解かつ有効な計時の組が揃い、95%区間の下限が30%以上になることが必要。
+
+**简体中文。** 新的人工试验已在终端打开，首项任务尚未开始计时。隔离环境中的自动预检显示，三种方案均通过两项任务，失效证据返回次数为零。原有 SARA 评分和由 AI 操作的演练记录均逐字节保留。操作者先前接触过网关配置更正任务，因此本次试验对首次使用耗时的解释有限。报告分别记录正确性、实际操作耗时和命令响应等待。按试验流程的示例费率估算成本，人工为每小时 3,600 日元，试验环境为每小时 36 日元，模型调用为零。准备时新增人工提交为零。达到 30% 目标要求六种执行顺序都具备 SARA 与批量台账 RAG 正确且计时有效的配对，且 95% 区间下限达到 30%。
