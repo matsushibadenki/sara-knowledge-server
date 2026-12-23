@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { report } from './g2-operator-report.js';
+import { publicSummary, report } from './g2-operator-report.js';
 import { bulkArms, operatorPlan } from '../apps/api/tests/support/g2-operator-plan.js';
 
 const rates = { currency: 'JPY', labor_per_hour: 3600, stack_per_hour: 36 };
@@ -41,6 +41,24 @@ test('retains correctness and labels excluded time without claiming that the thr
   expect(report([first, second], rates, { timingExclusions: [annotation] }).time_saved).toBeNull();
   expect(() => report([first], rates, { timingExclusions: [{ ...annotation, operator: 'unknown' }] }))
     .toThrow('does not match a submitted task');
+});
+
+test('publishes aggregate readiness and suppresses incomplete human timing and private fields', () => {
+  const first = session('private-id', 0);
+  const result = report([first, session('unfinished-id', 1).slice(0, 1)], rates);
+  expect(result.time_saved).toBeCloseTo(0.4);
+  const summary = publicSummary(result);
+  expect(summary.readiness).toEqual({ required_orders: 2, missing_completed_orders: [1],
+    incomplete_sessions: 1, missing_primary_pairs: 1, incorrect_primary_pairs: 0, excluded_correct_primary_pairs: 0 });
+  expect(summary.time_saved).toBeNull();
+  expect(summary.decision).toBe('inconclusive');
+  expect(summary.totals.sara).toEqual({ attempts: 1, correct: 1, missed_entries: 0, extra_entries: 0, invalid_evidence: 0 });
+  expect(JSON.stringify(summary)).not.toMatch(/private-id|unfinished-id|active_seconds|rates/);
+  first[1].timing_exclusion = 'operator_excluded';
+  const excluded = publicSummary(report([first], rates));
+  expect(excluded.readiness.excluded_correct_primary_pairs).toBe(1);
+  expect(excluded.timed_correct_pairs).toBe(0);
+  expect(publicSummary(report([session('a', 0), session('b', 1)], rates)).time_saved).toBeCloseTo(0.4);
 });
 
 test('blocks a decision on smoke timing, an incomplete session, or an incorrect result', () => {

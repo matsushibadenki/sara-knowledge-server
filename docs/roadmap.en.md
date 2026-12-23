@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 19, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 23, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -49,7 +49,7 @@ Done marks an implemented capability. Production readiness and correctness are e
 - 🟢 [Done] **G0.5b1 Asset reconciliation.** Report unowned object keys and distinguish missing or corrupt ready originals from storage errors. For objects reappearing after deletion, recheck retention, references, bucket/key, and state before reopening an existing job. Default to read-only and leave unknown objects intact. [Details](asset-reconciliation-progress-2026-10-15.md)
 - 🟢 [Done] **G0.5b2 Coordinated backup and restore.** Pause the API and Worker, bundle the DB dump and all current objects in the configured bucket, then restore to DB and MinIO in a separate Compose project. Verify table counts and hashes, all object hashes, version references, and polymorphic references. Reject missing or tampered data and overwriting an existing environment. Attempt to restart original services on failures or coordinated interruption. [Details](coordinated-backup-restore-progress-2026-10-15.md)
 - 🟢 [Done] **G0.4b Worker termination tests.** Sent SIGKILL during the Import row transaction, the Export completion update after object upload, and bulk Memory Event insertion. Verified partial rollback, reclaim after natural lease expiry, no gaps or duplicates, and final references, bytes, and hashes using isolated storage and a real Worker. Added to CI. [Details](worker-crash-recovery-progress-2026-10-22.md)
-- ⭕️ [Pending] Measure DB and object restore, RPO, and RTO at production volume with production privileges, provider, and a physically separate host.
+- ⭕️ [Pending] Measure DB and object restore, RPO, and RTO at production volume with production privileges, provider, and a physically separate host. [Restore drill measurement plan](g2-correction-value.md#pilot-recovery--パイロットの復元--试点恢复)
 
 Source revisions, provenance pins, and Evidence reference pins are implemented in G1. G0 development checks include Worker termination tests. Provider and off-host restore verification remains pending. Add regression tests alongside each fix. Back up existing data and verify restoration before modifying it.
 
@@ -131,7 +131,9 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Compared correction and withdrawal with 9 and 108 downstream entries in alternating order. Both arms completed 16/16 correctly with zero obsolete passages. The large correction used 117 calls with the deduplicated RAG ledger and 17 with SARA. [Trilingual results](g2-operator-scale-2026-12-16.md)
 - 🟢 [Done] Added bulk-ledger RAG to the 108-entry correction and withdrawal comparison. All three arms completed 12/12 correctly with zero obsolete returns. Bulk RAG had the shortest median command wait in both tasks. [Trilingual results and timing protocol](g2-bulk-ledger-2026-12-16.md)
 - 🟢 [Done] Resume the human G2 study at the first unfinished task. Preserve correctness and raw measurements while excluding timing affected by restarts, assistance or untracked wait. A terminal rehearsal verified six unique submissions and two timing exclusions. [Trilingual protocol](g2-bulk-ledger-2026-12-16.md#resuming-and-excluding-time--試験の再開と計時除外--恢复试验与排除计时)
-- 🟠 [Next] Use bulk-ledger RAG as the primary control in the human study and assess whether SARA saves at least 30% of active time at equivalent correctness.
+- 🟢 [Done] Added coverage of missing orders and pairs, timing exclusions, and a public aggregate to the G2 operator report. The available logs have zero eligible human timing pairs. [Measurement status and reproduction](g2-correction-value.md)
+- 🟠 [Next] Cover all six orders in fresh human sessions with bulk-ledger RAG as the primary control and measure the 30% hands-on target at equivalent correctness. Once the independent set passes approval, package the set, method, aggregate measurements, and failure examples. [Measurement and publication procedure](g2-correction-value.md)
+- 🔴 [Later] After the operator comparison, build one view for a Source revision’s correction history, affected items, revalidation status, and eligible replacement or abstention. [Minimum scope](g2-correction-value.md#the-next-product-slice--次の製品実装--下一步产品范围)
 - ⭕️ [Pending] Decide on a limited production pilot once independent results and measured operator time are available.
 
 **Acceptance.** Measure the [G2 success criteria](success-criteria.md). Compare with simple PostgreSQL + pgvector RAG using identical corpus, model, and budget. Include Graphiti under comparable conditions where feasible and rank only executed configurations. Strict reads must exclude invalid knowledge during index rebuilds.
@@ -166,7 +168,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🔴 [Later] Verify XServer VPS Cloud extensions, connectivity, and backup capabilities. Implement the HTTPS boundary between App VPS + Managed PostgreSQL + NFS and standard VPS Workers.
 - 🔴 [Later] Select an object storage approach. NFS, backups, and S3 APIs have separate roles.
 - 🔴 [Later] Run a two-week pilot with at least two independent users and measure onboarding, correction, and investigation time.
-- 🔴 [Later] Finalize distribution licensing, external data terms, and deletion, withdrawal, and retention policies.
+- 🔴 [Later] Finalize external data use and redistribution terms and deletion, withdrawal, and retention policies.
 
 **Acceptance.** Meet the SLO and recovery objectives in a fixed environment. Users continue to use corrections and evidence tracing. Document costs, incident response, and limitations. If the pilot shows insufficient value, narrow the scope to a storage API or data-management platform and stop expanding the standalone database feature set.
 
@@ -229,6 +231,7 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🟢 [Done] Tested review candidate selection with fixed anchors on synthetic data. [Details](platonic-anchor-selection.md)
 - 🔴 [Later] Compare against random and stratified selection at equal budgets on real cross-modal data split by original source. Measure which attributes anchor-based selection misses.
 - 🔴 [Later] Fractal Canopy FC-0–5, HLC-0–4, ICP-0–5, SNN-L0–5, and RISA/SARA Engine.
+- 🔴 [Later] After demonstrating value, test SNN-assisted candidate generation against regular retrieval with the same corpus and budget. Measure recall and latency and verify version, invalidation, and access in PostgreSQL before admitting candidates.
 
 See the [archived roadmap](roadmap-archive-2026-09-05.md) and research documents for detailed tasks and stage names. Define one hypothesis, a simple baseline, a held-out split, a compute budget, and failure criteria before each study. Add a production schema only after a small experiment demonstrates value. G0–G3 must remain viable if research fails.
 

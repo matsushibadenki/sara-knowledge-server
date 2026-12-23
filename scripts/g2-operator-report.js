@@ -175,16 +175,42 @@ export function report(logs, rates, { timingExclusions = [] } = {}) {
   const comparable = { mode, complete: incomplete.length === 0 && orders.size === orderCount(arms) };
   const comparisons = Object.fromEntries(arms.slice(1).map((arm) => [arm, compare(sessions, arm, comparable)]));
   const primary = arms.at(-1);
+  const primaryPairs = comparisons[primary];
+  const requiredOrders = Array.from({ length: orderCount(arms) }, (_, index) => index);
+  const readiness = {
+    required_orders: requiredOrders.length,
+    missing_completed_orders: requiredOrders.filter((order) => !orders.has(order)),
+    incomplete_sessions: incomplete.length,
+    missing_primary_pairs: sessions.length * tasks.length - primaryPairs.paired_tasks,
+    incorrect_primary_pairs: primaryPairs.paired_tasks - primaryPairs.correct_pairs,
+    excluded_correct_primary_pairs: mode === 'human' ? primaryPairs.correct_pairs - primaryPairs.timed_correct_pairs : 0,
+  };
   return { study, mode, rates, operators: operators.size, orders: [...orders].sort(), incomplete_operators: incomplete,
-    timing_exclusions: exclusions,
+    readiness, timing_exclusions: exclusions,
     totals, by_task: taskResults(tasks, arms, rows, mode),
-    ...comparisons[primary], primary_comparator: primary, comparisons,
+    ...primaryPairs, primary_comparator: primary, comparisons,
     bootstrap: { unit: 'operator', seed, iterations }, threshold };
 }
 
+export function publicSummary(result) {
+  const { study, mode, operators, readiness, primary_comparator, totals, paired_tasks, correct_pairs,
+    timed_correct_pairs, interval_95, threshold, decision, bootstrap } = result;
+  return {
+    study, mode, operators, readiness, primary_comparator, paired_tasks, correct_pairs, timed_correct_pairs,
+    time_saved: interval_95 === null ? null : result.time_saved,
+    interval_95, threshold, decision, bootstrap,
+    totals: Object.fromEntries(Object.entries(totals).map(([arm, group]) => [arm, {
+      attempts: group.attempts, correct: group.correct, missed_entries: group.missed_entries,
+      extra_entries: group.extra_entries, invalid_evidence: group.invalid_evidence,
+    }])),
+  };
+}
+
 if (import.meta.main) {
-  const [ratePath, ...paths] = process.argv.slice(2);
-  assert(ratePath && paths.length, 'Usage: bun scripts/g2-operator-report.js rates.json session.jsonl [session.jsonl …]');
+  const args = process.argv.slice(2);
+  const publish = args[0] === '--public-summary';
+  const [ratePath, ...paths] = publish ? args.slice(1) : args;
+  assert(ratePath && paths.length, 'Usage: bun scripts/g2-operator-report.js [--public-summary] rates.json session.jsonl [session.jsonl …]');
   const rates = JSON.parse(readFileSync(ratePath, 'utf8'));
   const logs = paths.map((path) => readFileSync(path, 'utf8').trim().split('\n').map((line) => JSON.parse(line)));
   const timingExclusions = paths.flatMap((path, index) => {
@@ -198,5 +224,6 @@ if (import.meta.main) {
     const [{ study, operator }] = logs[index];
     return JSON.parse(contents).map(({ task, arm, reason }) => ({ study, operator, task, arm, reason }));
   });
-  console.log(JSON.stringify(report(logs, rates, { timingExclusions }), null, 2));
+  const result = report(logs, rates, { timingExclusions });
+  console.log(JSON.stringify(publish ? publicSummary(result) : result, null, 2));
 }

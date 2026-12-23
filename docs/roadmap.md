@@ -2,7 +2,7 @@
 
 **日本語** · [English](roadmap.en.md) · [简体中文](roadmap.zh-CN.md)
 
-更新日 2026-12-19。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
+更新日 2026-12-23。[設計評価と方針](database-direction-review-2026-09-05.md)に基づく。進捗と実装順序の正本は本書。過去のprogress文書と[改訂前の全項目](roadmap-archive-2026-09-05.md)は履歴であり、そこにあるNextは現在の着手指示ではない。
 
 - 🟢 `[Done]` 現行コードに実装済み
 - 🟠 `[Next]` 優先度の高い未完了項目
@@ -49,7 +49,7 @@ Doneは機能の存在を示し、本番品質・全経路の正しさを保証�
 - 🟢 [Done] **G0.5b1 Asset照合:** Asset namespaceのDB未所有objectを報告し、ready原本の欠損・size／hash不一致とストレージ障害を区別する運用コマンドを追加。削除完了後に再出現した一時upload／削除済み原本は、保持期限・参照・bucket／key・状態を再検査して既存Jobだけを再開する。既定は読み取り専用、未知objectは自動削除しない。[操作・検証](asset-reconciliation-progress-2026-10-15.md)。
 - 🟢 [Done] **G0.5b2 協調backup／restore:** API・Worker停止中にDB dumpと設定済みbucketの全現行objectをbundle化し、別Compose projectのDB／MinIOへ復元。全アプリテーブルの件数・内容hash、全object hash、版・polymorphic参照を検証する。欠損・改変・既存環境への上書きを拒否し、通常失敗・協調中断時は元サービスの復帰を試みる。[操作・検証](coordinated-backup-restore-progress-2026-10-15.md)。
 - 🟢 [Done] **G0.4b 実kill試験:** 隔離DB／object storeと実Workerを使い、Importの行transaction、Exportのobject保存後の完了UPDATE、Memory Eventの一括INSERT中にSIGKILL。部分結果のrollback、自然なlease切れからの再claim、欠落・重複防止、最終参照・byte／hashを検証。CIへ追加。[検証記録](worker-crash-recovery-progress-2026-10-22.md)。
-- ⭕️ [Pending] 本番provider・別物理host・実権限・実データ量でのDB＋object復元とRPO／RTO測定。
+- ⭕️ [Pending] 本番provider・別物理host・実権限・実データ量でのDB＋object復元とRPO／RTO測定。 [復元ドリルの測定計画](g2-correction-value.md#pilot-recovery--パイロットの復元--试点恢复)
 
 G1のSource revisionと出典版固定は完了し、Evidenceの参照revision固定も完了。G0の開発環境検証は実kill試験を含め完了した。本番provider・別物理hostの確認は引き続きPendingであり、G1の開発とは分けて扱う。各修正に必要な回帰試験はその修正と同時に追加する。既存データの変更前にbackupと復元確認を行う。
 
@@ -131,7 +131,9 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 下流9件と108件の訂正・撤回を交互順で比較。両方式とも16/16件正しく完了し、旧版返却0件。台帳の重複読取を除いた単純RAGに対し、大規模訂正のAPI呼出は117→17回。 [三言語の実測](g2-operator-scale-2026-12-16.md)
 - 🟢 [Done] 下流108件の訂正・撤回に一括取得の単純RAGを追加。全方式12/12件正しく完了し、旧版返却0件。一括RAGの応答待ち中央値が両課題で最短。 [三言語の実測と計時手順](g2-bulk-ledger-2026-12-16.md)
 - 🟢 [Done] G2の人手試験を提出済み行の次から再開。中断した課題の再実行と、支援・未記録の待ちを含む時間を除外し、採点と元の時間は保持。実端末の自動試験で重複なしの6件と時間除外2件を確認。 [三言語の手順](g2-bulk-ledger-2026-12-16.md#resuming-and-excluding-time--試験の再開と計時除外--恢复试验与排除计时)
-- 🟠 [Next] 一括取得の単純RAGを主対照とする人手試験で、同等の正確性で実作業時間を30%以上削減できるかを判定する。
+- 🟢 [Done] G2運用レポートに不足している実施順・対・計時除外の集計と公開用の出力を追加。既存ログの有効な人手計時は0組と確認した。 [測定状況と再現手順](g2-correction-value.md)
+- 🟠 [Next] 一括台帳RAGを主対照に、新規の人手試験で6通りの実施順を揃え、同等の正確性で実作業時間30%以上の削減を判定する。独立評価の承認後は評価セット・再現手順・集計・失敗例をまとめる。 [計測と公開の手順](g2-correction-value.md)
+- 🔴 [Later] 人手比較の後、一つのSource版から訂正履歴、影響先、再検証状態、代替根拠または保留を確認できる画面を実装する。 [最小実装の範囲](g2-correction-value.md#the-next-product-slice--次の製品実装--下一步产品范围)
 - ⭕️ [Pending] 独立評価と運用時間の実測がそろうまで限定本番pilotへの移行判断を保留する。
 
 **完了条件:** [成功基準](success-criteria.md)のG2指標を実測する。同じコーパス・モデル・予算で、PostgreSQL + pgvectorの単純RAGと比較する。Graphitiも可能な同条件で比較し、動かしていない構成を順位付けしない。検索index再構築中でも厳格な読取から失効知識が漏れない。
@@ -166,7 +168,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🔴 [Later] XServer VPS Cloudの拡張・接続・backup能力検証。App VPS + Managed PostgreSQL + NFSと通常VPS WorkerのHTTPS境界を実装
 - 🔴 [Later] object保管方式を確定。NFSをbackupやS3 APIの代替とみなさない
 - 🔴 [Later] 独立した利用者2名以上による2週間のpilotと、導入・訂正・調査時間の測定
-- 🔴 [Later] 配布ライセンス、外部データ利用条件、削除・撤回・保持policyの確定
+- 🔴 [Later] 外部データの利用・再配布条件、削除・撤回・保持policyの確定
 
 **完了条件:** 固定環境のSLOと復元目標を満たし、利用者が訂正・根拠追跡を継続利用する。費用、障害時対応、制限を明文化する。利点がなければ保存API／データ管理基盤へ範囲を縮小し、独自DBとしての機能拡張を止める。
 
@@ -229,6 +231,7 @@ G1のSource revisionと出典版固定は完了し、Evidenceの参照revision�
 - 🟢 [Done] 固定アンカーを使うレビュー候補選択を合成データで試験。[実験結果](platonic-anchor-selection.md)。
 - 🔴 [Later] 原出典単位で分割した実クロスモーダルデータで、同予算の無作為・層化選択と比較し、アンカーが欠落させる属性を測る。
 - 🔴 [Later] Fractal Canopy FC-0〜5、HLC-0〜4、ICP-0〜5、SNN-L0〜5、RISA／SARA Engine
+- 🔴 [Later] 価値実証後、SNNを連想検索の候補生成に使い、通常検索と同じコーパス・予算で命中率と遅延を比較する。PostgreSQLの版・失効・権限を候補の採用時に照合する。
 
 詳細な個別項目と段階名は[旧roadmap](roadmap-archive-2026-09-05.md)および各研究文書を保持する。研究ごとに一つの仮説、単純baseline、held-out分割、計算予算、失敗条件を事前固定する。toy experimentで価値が出る前に本番schemaを追加しない。研究が失敗してもG0〜G3は成立する構成を維持する。
 
