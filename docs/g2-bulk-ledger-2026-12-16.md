@@ -177,3 +177,17 @@ Guided submission rehearsal / 項目別提出の動作確認 / 逐项提交演�
 **日本語。** 新しい人手試験をターミナルで開き、最初の課題の計時前まで準備した。隔離環境の予備試験では三方式とも両課題に合格し、失効根拠の返却は0件だった。元のSARAの採点とAI操作によるリハーサルの記録はバイト単位で保持した。担当者はゲートウェイ設定の訂正課題を以前に経験しており、初見時の作業時間を評価するには限界がある。正確性・実作業時間・応答待ちを分けて記録し、手順書の例示単価（人件費3,600円/時、試験環境36円/時）で費用を推計する。モデル呼び出しは0回。準備時点の新規人手提出は0件。30%削減の達成には、全6通りの実施順でSARAと一括台帳RAGの正解かつ有効な計時の組が揃い、95%区間の下限が30%以上になることが必要。
 
 **简体中文。** 新的人工试验已在终端打开，首项任务尚未开始计时。隔离环境中的自动预检显示，三种方案均通过两项任务，失效证据返回次数为零。原有 SARA 评分和由 AI 操作的演练记录均逐字节保留。操作者先前接触过网关配置更正任务，因此本次试验对首次使用耗时的解释有限。报告分别记录正确性、实际操作耗时和命令响应等待。按试验流程的示例费率估算成本，人工为每小时 3,600 日元，试验环境为每小时 36 日元，模型调用为零。准备时新增人工提交为零。达到 30% 目标要求六种执行顺序都具备 SARA 与批量台账 RAG 正确且计时有效的配对，且 95% 区间下限达到 30%。
+
+## Assistant-operated terminal run / AIによるターミナル実行 / AI 操作终端试验
+
+| Workflow / 方式 / 方案 | Correct / 合格 / 通过 | Correction command wait / 訂正の応答待ち / 更正命令等待 | Withdrawal command wait / 撤回の応答待ち / 撤回命令等待 |
+| --- | ---: | ---: | ---: |
+| SARA | 2/2 | 107.7 ms | 50.1 ms |
+| Bulk ledger RAG / 一括台帳RAG / 批量台账 RAG | 2/2 | 75.0 ms | 18.2 ms |
+| Per-entry RAG / 逐次取得RAG / 逐项 RAG | 2/2 | 314.4 ms | 254.1 ms |
+
+**English.** The assistant completed all six submissions through a second interactive terminal using order group 2. Each passed all five checks, including the search before reindexing and the historical citation check. Across the run, obsolete evidence returns, missed entries, and extra entries were all zero. The saved SARA score and the existing human session were retained. The waits above are one run's summed command response times for each task and workflow. Human hands-on time, labor cost, and full session cost are unavailable from this run. The workflow made zero model calls. The assistant-operated submissions yield zero eligible human pairs, so the 30% target remains undetermined.
+
+**日本語。** AIが別の対話ターミナルを操作し、実施順グループ2の6件を提出した。各提出は索引更新前の検索と旧版の引用を含む5項目すべてに合格した。失効根拠の返却、影響先の見落とし、過剰抽出はいずれも0件だった。保存済みのSARAの採点と人手セッションは保持した。表は今回1回分のコマンド応答待ちの合計。人手の実作業時間・人件費・試験全体の費用は未計測。試験フローのモデル呼び出しは0回。有効な人手計時の組は0件で、30%削減は判定保留。
+
+**简体中文。** AI 通过独立的交互终端按顺序组 2 完成六次提交。每次均通过全部五项检查，包括索引更新前的检索与历史引文核验。失效证据返回、受影响条目漏报与多报均为零。已保存的 SARA 评分及原人工会话均已保留。表中为本次试验中各任务和方案的命令响应等待总和。人工实际操作耗时、人工成本和完整会话成本尚未计量。试验流程的模型调用次数为零。有效人工计时配对为零，30% 降幅仍待判定。
