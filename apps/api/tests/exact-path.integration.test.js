@@ -5,11 +5,13 @@ import { decodeJwt } from 'jose';
 import { sql } from '../src/db/client.js';
 import { exactPathBenchmark } from '../src/routes/exact-path.js';
 import { cssPathCases } from './support/mdn-css-path-cases.js';
+import { editionPathCases } from './support/mdn-edition-path-cases.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
 const integration = process.env.RUN_INTEGRATION === '1' ? test : test.skip;
 const benchmark = process.env.RUN_G2_EXACT_PATH === '1' ? test : test.skip;
+const editionBenchmark = process.env.RUN_G2_EDITION_PATH === '1' ? test : test.skip;
 const day = '2026-01-01';
 const pathUrl = '/search/exact-path';
 const expected = { stable: 'answer', gap: 'abstain', correction: 'abstain',
@@ -178,6 +180,119 @@ integration('exact path fails closed if a late writer holds a citation lock', as
     }
   });
 }, 10_000);
+
+editionBenchmark('G2 compares combined and single exact path changes at the same request count', async () => {
+  const output = process.env.G2_EDITION_PATH_OUTPUT;
+  assert(output && !(await Bun.file(output).exists()), 'Use a new observation output path');
+  const before = '2025-12-31';
+  const after = '2026-01-02';
+  const matureCutover = '2025-06-01';
+  const trials = [0, 1];
+  // Expected editions and decisions are fixed before any request runs.
+  const pairs = [
+    ['before', before, 'earlier',
+      { answer: 'earlier' }, { answer: 'earlier', correct: 'current', hop: 1 }],
+    ['boundary', day, 'current',
+      { answer: 'current' }, { answer: 'current', correct: 'earlier', hop: 0 }],
+    ['after', after, 'current',
+      { answer: 'current' }, { answer: 'current', correct: 'earlier', hop: 1 }],
+    ['first-hop-correction', day, 'current',
+      { cutover: matureCutover, correct: 'current', hop: 0 }, { correct: 'current', hop: 0 }],
+    ['second-hop-correction', after, 'current',
+      { cutover: matureCutover, correct: 'current', hop: 1 }, { correct: 'current', hop: 1 }],
+    ['scope-change', day, 'current',
+      { cutover: matureCutover, dropScope: true }, { correct: 'current', hop: 1, dropScope: true }],
+  ];
+  const rows = [];
+  const suiteStart = performance.now();
+  await pathFixture(async ({ send, call, add }) => {
+    async function observe(item, trial, pair, arm, variant) {
+      const setupStart = performance.now();
+      const [scenario, asOf, startingEdition] = pair;
+      const cutover = variant.cutover ?? day;
+      const procedureId = crypto.randomUUID();
+      const pins = {};
+      for (const [edition, dates] of [['earlier', { until: cutover }], ['current', { from: cutover }]]) {
+        pins[edition] = [
+          await add(item.root, procedureId, { ...dates, indexed: true }),
+          await add(item[edition], procedureId, { ...dates, indexed: true }),
+        ];
+      }
+      const key = await call('/auth/api-keys', 'POST', 201, {
+        name: 'G2 edition comparison reader', scopes: ['records:read', 'sources:read'],
+      });
+      const reader = { Authorization: `Bearer ${key.key}` };
+      const setupMs = performance.now() - setupStart;
+      const answer = (edition) => ({
+        decision: 'answer', reason: null, value: item[edition].path_edge.symbol, citations: pins[edition],
+      });
+      const wanted = variant.dropScope ? { status: 403, data: null }
+        : { status: 200, data: variant.answer ? answer(variant.answer)
+          : { decision: 'abstain', reason: 'evidence_changed', value: null, citations: [] } };
+      const corrected = variant.correct ? pins[variant.correct][variant.hop] : null;
+      let mutationMs = 0;
+      const beforeRelease = async (prepared) => {
+        assert.deepEqual(prepared, answer(startingEdition));
+        const start = performance.now();
+        if (corrected) {
+          const source = await call(`/sources/${corrected.source_id}`, 'PATCH', 200, {
+            title: 'Corrected procedure reference', expected_revision: corrected.source_revision,
+          });
+          assert.equal(source.revision, corrected.source_revision + 1);
+        }
+        if (variant.dropScope) {
+          const [keyRow] = await sql`UPDATE auth.api_keys SET scopes = ARRAY['records:read']::text[]
+            WHERE id = ${key.id} RETURNING scopes`;
+          assert.deepEqual(keyRow.scopes, ['records:read']);
+        }
+        if (corrected || variant.dropScope) mutationMs = performance.now() - start;
+      };
+      const requestStart = performance.now();
+      const { response, body } = await send(pathUrl, 'POST', {
+        procedure_id: procedureId, as_of: asOf, path: item.path,
+      }, reader, { beforeRelease });
+      const requestMs = performance.now() - requestStart;
+      const indexProbe = corrected ?? (variant.dropScope ? pins.current[1] : null);
+      if (indexProbe) {
+        const [chunk] = await sql`SELECT 1 FROM dataset.record_search_chunks
+          WHERE record_version_id = ${indexProbe.record_version_id} LIMIT 1`;
+        assert(chunk, 'Old index row is required for this observation');
+      }
+      const result = { status: response.status, data: body.data };
+      const label = `${item.id} ${scenario} ${arm}`;
+      assert.deepEqual(result, wanted, label);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.equal(body.error?.code ?? null, variant.dropScope ? 'ACCESS_CHANGED' : null);
+      const invalidPins = [...pins.earlier, ...pins.current].filter((pin) =>
+        !wanted.data?.citations.some(({ record_version_id }) => record_version_id === pin.record_version_id));
+      const serialized = JSON.stringify(body);
+      assert(!invalidPins.some((pin) =>
+        [pin.record_version_id, pin.record_id, pin.source_id].some((id) => serialized.includes(id))), label);
+      return {
+        case_id: item.id, language: item.language, trial, arm, scenario, as_of: asOf, cutover,
+        corrected_pin: corrected, scope_removed: !!variant.dropScope, old_index_present: !!indexProbe,
+        wanted, result, setup_ms: setupMs, request_ms: requestMs, mutation_ms: mutationMs,
+      };
+    }
+
+    for (const [index, item] of editionPathCases.entries()) {
+      for (const trial of trials) {
+        for (const [pairIndex, pair] of pairs.entries()) {
+          const variants = [['single', pair[3]], ['combined', pair[4]]];
+          if ((index + trial + pairIndex) % 2) variants.reverse();
+          for (const [arm, variant] of variants) rows.push(await observe(item, trial, pair, arm, variant));
+        }
+      }
+      console.log(`Completed ${item.id}`);
+    }
+  });
+  const manifest = {
+    trials, queries_per_arm: editionPathCases.length * trials.length * pairs.length,
+    corpus_sha256: createHash('sha256').update(JSON.stringify(editionPathCases)).digest('hex'),
+    suite_ms: performance.now() - suiteStart,
+  };
+  await Bun.write(output, [manifest, ...rows].map((row) => JSON.stringify(row)).join('\n') + '\n');
+}, 180_000);
 
 benchmark('G2 CSS API benchmark compares direct return and real model at the same release boundary', async () => {
   const { G2_EXACT_PATH_OUTPUT: output, SARA_EVAL_OLLAMA_URL: endpoint } = process.env;
