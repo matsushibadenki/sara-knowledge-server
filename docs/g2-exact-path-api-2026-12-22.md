@@ -66,6 +66,14 @@
 
 [Per-trial observations / 全試行記録 / 逐轮记录](g2-exact-path-api-2026-12-22.jsonl.gz) · [Previous GitHub Actions failure / 修正したCIエラー / 已修复的 CI 错误](https://github.com/matsushibadenki/sara-knowledge-server/actions/runs/50943788851/job/157266137208)
 
+## Combined conditions / 条件を組み合わせた検証 / 组合条件验证
+
+**English.** TensorWorld varies physical laws and simulation conditions as distinct inputs, and compares selected design predictions with separate measurements. We applied this idea to verification by varying the effective date, Source revision and read scope together while using the same path rules. The synthetic API test checks the day before the edition change, the change date and the day after against explicit expected values and ordered pins. A correction and scope removal after preparation yield HTTP 403 with no response data. With read access still granted, the corrected evidence yields an abstention with no value or citations while the old index chunk still exists. The separately valid earlier edition remains answerable on its effective date. An unapproved draft is present throughout. This is a regression test with zero model calls. [TensorWorld, §§3.2–3.3, 5.3](https://www.tensorworld.com/blog/axiom/v1.0/)
+
+**日本語。** TensorWorldは物理法則とシミュレーション条件を別々に変え、設計の予測結果の一部を別途実測している。SARAでは同じ経路規則を使い、適用日・Sourceの版・読取権限を組み合わせて検証する方法を採用した。合成API試験では切替の前日・当日・翌日の値と経路順の引用を、事前に定めた期待結果と照合する。候補を用意した後に訂正と権限縮小が重なると、応答データなしでHTTP 403を返す。読取権限がある場合も、索引に訂正前のチャンクが残った状態で、該当日の回答を値・引用なしで保留する。別の適用期間に有効な前版はその期間の質問に使える。未承認の下書きも全試行に含めた。モデル呼び出しは0回の回帰試験である。 [TensorWorld §§3.2–3.3, 5.3](https://www.tensorworld.com/blog/axiom/v1.0/)
+
+**简体中文。** TensorWorld 分别改变物理规律和模拟条件，并用独立实测比较部分设计预测。SARA 借鉴了这种验证思路，使用同一套路径规则组合生效日期、Source 版本和读取权限。合成 API 测试将版本切换前一天、当天及次日的值与有序引用，同预先指定的预期结果进行比对。准备候选答案后同时发生更正和权限收缩时，返回 HTTP 403，响应中没有数据。仍有读取权限时，即使索引保留更正前的分块，也会对受影响日期暂缓作答，无值或引用。之前版本在其有效期内仍可作答。所有试次均包含未获批准的草稿。此回归测试的模型调用次数为零。 [TensorWorld，第 3.2–3.3、5.3 节](https://www.tensorworld.com/blog/axiom/v1.0/)
+
 ## Reproduce / 再現 / 复现
 
 Use isolated migrated PostgreSQL and Redis and a seeded administrator. / マイグレーション・管理者登録済みの隔離PostgreSQL・Redisを使う。 / 使用隔离且已迁移的 PostgreSQL、Redis 与预置管理员。 [Setup / 準備 / 设置](g2-evidence-path-2026-12-14.md#reproduce--再現手順--复现步骤)

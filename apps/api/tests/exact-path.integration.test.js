@@ -27,14 +27,14 @@ async function pathFixture(execute) {
       assert.equal(result.response.status, status, `${method} ${path}: ${result.body.error?.code}`);
       return result.body.data;
     }
-    async function add(passage, procedureId, { indexed = false, approved = true, from = '2025-01-01' } = {}) {
+    async function add(passage, procedureId, { indexed = false, approved = true, from = '2025-01-01', until } = {}) {
       const source = await call('/sources', 'POST', 201, {
         source_type: 'manual', title: passage.path_edge.symbol, url: passage.url,
       });
       const record = await call('/records', 'POST', 201, {
         record_type: 'plain_text', source_id: source.id, title: passage.path_edge.symbol,
         content: { path_edge: passage.path_edge }, plain_text: passage.description,
-        metadata: { procedure_id: procedureId, effective_from: from },
+        metadata: { procedure_id: procedureId, effective_from: from, ...(until && { effective_until: until }) },
       });
       const version = record.current_version.id;
       if (approved) {
@@ -90,6 +90,63 @@ integration('exact path endpoint uses only reviewed effective edges and validate
     assert.deepEqual(raced.body.data, { decision: 'abstain', reason: 'evidence_changed', value: null, citations: [] });
     const ambiguous = await call(pathUrl, 'POST', 200, body);
     assert.deepEqual(ambiguous, { decision: 'abstain', reason: 'ambiguous_path', value: null, citations: [] });
+  });
+}, 30_000);
+
+integration('exact path composes edition boundaries with late correction and scope changes', async () => {
+  await pathFixture(async ({ send, call, add }) => {
+    const procedureId = crypto.randomUUID();
+    const path = { start: 'device', relations: ['selects', 'specifies'] };
+    const body = { procedure_id: procedureId, as_of: day, path };
+    const beforeCutover = { ...body, as_of: '2025-12-31' };
+
+    async function addEdition(name, dates) {
+      const profile = name + '-profile';
+      const setting = name + '-setting';
+      const root = await add({
+        url: `https://example.invalid/${procedureId}/${name}/profile`,
+        description: 'Selects the profile for this edition.',
+        path_edge: { symbol: 'device', from: 'device', relation: 'selects', to: profile },
+      }, procedureId, { ...dates, indexed: false });
+      const terminal = await add({
+        url: `https://example.invalid/${procedureId}/${name}/setting`,
+        description: 'Specifies the setting for this profile.',
+        path_edge: { symbol: setting, from: profile, relation: 'specifies', to: setting },
+      }, procedureId, dates);
+      return { decision: 'answer', reason: null, value: setting, citations: [root, terminal] };
+    }
+
+    const earlier = await addEdition('earlier', { until: day });
+    const current = await addEdition('current', { from: day, indexed: true });
+    await addEdition('draft', { from: day, approved: false });
+    assert.deepEqual(await call(pathUrl, 'POST', 200, beforeCutover), earlier);
+    assert.deepEqual(await call(pathUrl, 'POST', 200, body), current);
+    assert.deepEqual(await call(pathUrl, 'POST', 200, { ...body, as_of: '2026-01-02' }), current);
+
+    const key = await call('/auth/api-keys', 'POST', 201, {
+      name: 'Edition reader', scopes: ['records:read', 'sources:read'],
+    });
+    const candidate = current.citations[1];
+    const response = await send(pathUrl, 'POST', body, { Authorization: `Bearer ${key.key}` }, {
+      beforeRelease: async (prepared) => {
+        assert.deepEqual(prepared, current);
+        const corrected = await call(`/sources/${candidate.source_id}`, 'PATCH', 200, {
+          title: 'Corrected setting', expected_revision: candidate.source_revision,
+        });
+        assert.equal(corrected.revision, candidate.source_revision + 1);
+        await sql`UPDATE auth.api_keys SET scopes = ARRAY['records:read']::text[] WHERE id = ${key.id}`;
+      },
+    });
+    assert.equal(response.response.status, 403);
+    assert.equal(response.body.data, null);
+    const [oldChunk] = await sql`SELECT 1 FROM dataset.record_search_chunks
+      WHERE record_version_id = ${candidate.record_version_id} LIMIT 1`;
+    assert(oldChunk);
+
+    assert.deepEqual(await call(pathUrl, 'POST', 200, body), {
+      decision: 'abstain', reason: 'missing_path', value: null, citations: [],
+    });
+    assert.deepEqual(await call(pathUrl, 'POST', 200, beforeCutover), earlier);
   });
 }, 30_000);
 

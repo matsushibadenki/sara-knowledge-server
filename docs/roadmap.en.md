@@ -2,7 +2,7 @@
 
 [日本語](roadmap.md) · **English** · [简体中文](roadmap.zh-CN.md)
 
-Updated December 23, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
+Updated December 24, 2026. See the [design assessment and direction](database-direction-review-2026-09-05.md). This roadmap records current progress and implementation order. Earlier progress reports and the [archived roadmap](roadmap-archive-2026-09-05.md) are historical records.
 
 - 🟢 `[Done]` Implemented in the current codebase.
 - 🟠 `[Next]` High-priority unfinished work.
@@ -181,6 +181,9 @@ Source revisions, provenance pins, and Evidence reference pins are implemented i
 - 🔴 [Later] Consider multi-organization SaaS, safeguards such as RLS, partitioning, and distribution based on measured needs.
 
 ## Research track — independent of the database release
+
+- 🟢 [Done] **Verification under combined evidence conditions.** Inspired by TensorAxiom, added a two-edge API regression test combining an edition change, a Source correction and reduced read scope. Verified the value and both citations before, on and after the transition date, as well as abstention after correction and denial after scope removal. [Three-language verification](g2-exact-path-api-2026-12-22.md#combined-conditions--条件を組み合わせた検証--组合条件验证)
+- 🔴 [Later] On held-out document families in three languages, compare combined date, Source and permission changes against single-change cases at the same request count. Measure errors found per request, correct values with both citations, abstention precision and test runtime. Require zero obsolete or unauthorized returns.
 
 - 🟢 [Done] Replayed the G2 ordered-path diagnostic with direct return of the verified terminal Record field. SARA and simple RAG each kept 24/24 correct answers with both citations, zero excluded references, and reduced generation calls from 24 to zero. [Trilingual results](g2-verified-path-answer.md)
 - 🟢 [Done] Compared direct return and a real model on three previously unused manual families in three languages. Both delivered 18/18 correct stable answers with both citations and excluded invalid responses in all 72 late-change trials per arm. Stable request p95 was 53.2 ms direct and 746.5 ms with the model. [Trilingual results](g2-live-path-answer-2026-12-22.md)
