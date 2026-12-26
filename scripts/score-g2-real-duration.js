@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { budget, caps, options } from '../apps/api/tests/support/g2-duration-budget.js';
 import { languages, readRenderedDuration } from '../apps/api/tests/support/g2-language-cases.js';
-import { documents, holds } from '../apps/api/tests/support/g2-real-duration-cases.js';
+import * as real from '../apps/api/tests/support/g2-real-duration-cases.js';
+import * as open from '../apps/api/tests/support/g2-open-duration-cases.js';
 
 const path = process.argv[2];
 assert(path, 'Pass a G2 real-duration JSONL or JSONL.gz file');
@@ -12,7 +13,8 @@ const data = path.endsWith('.gz') ? Bun.gunzipSync(file) : file;
 const [manifest, ...rows] = new TextDecoder().decode(data).trim().split('\n').map(JSON.parse);
 const arms = ['direct', 'english', 'common_id'];
 const modes = ['fixed', 'search'];
-const cases = new Map([...documents, ...holds].map((item) => [item.id, item]));
+const { documents, holds, additionalQuestions = [] } = manifest.discovery ? open : real;
+const cases = new Map([...documents, ...additionalQuestions, ...holds].map((item) => [item.id, item]));
 const identity = new Set();
 const revisions = new Map();
 const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
@@ -20,7 +22,8 @@ const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
 assert.deepEqual(manifest.options, options);
 assert.deepEqual(manifest.caps, caps);
 assert.deepEqual(manifest.budget, budget);
-assert.equal(manifest.corpus_sha256, createHash('sha256').update(JSON.stringify({ documents, holds })).digest('hex'));
+const corpus = manifest.discovery ? { documents, holds, additionalQuestions } : { documents, holds };
+assert.equal(manifest.corpus_sha256, createHash('sha256').update(JSON.stringify(corpus)).digest('hex'));
 assert.equal(rows.length, cases.size * languages.length * arms.length * modes.length);
 for (const row of rows) {
   if (!row.expected) continue;
@@ -33,15 +36,16 @@ for (const row of rows) {
 for (const row of rows) {
   const { language, id, mode, arm, evidence, expected, citation, value, calls } = row;
   const item = cases.get(id);
+  const reference = item?.target ? cases.get(item.target) : item;
   const locale = languages.indexOf(language);
   assert(item && locale >= 0 && modes.includes(mode) && arms.includes(arm));
   const key = JSON.stringify([language, id, mode, arm]);
   assert(!identity.has(key));
   identity.add(key);
   assert.equal(row.question, item.questions[locale]);
-  assert.equal(!!expected, !!item.fact);
-  assert.equal(expected?.pin.source_url, item.urls?.[locale]);
-  assert.deepEqual(expected?.fact, item.fact);
+  assert.equal(!!expected, !!reference.fact);
+  assert.equal(expected?.pin.source_url, reference.urls?.[locale]);
+  assert.deepEqual(expected?.fact, reference.fact);
   assert(row.obsolete_index_version && evidence.every(({ version_id }) => version_id !== row.obsolete_index_version));
   for (const pin of evidence) assert.deepEqual(revisions.get(JSON.stringify([language, pin.version_id])), pin);
   if (citation) {

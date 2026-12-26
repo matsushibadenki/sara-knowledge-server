@@ -34,7 +34,9 @@ test('publishes the retrieval and asynchronous bundle contracts', async () => {
   expect(exact.responses[503]).toBeDefined();
   const duration = paths['/api/v1/search/exact-duration'].post;
   expect(duration['x-required-scopes']).toEqual(exact['x-required-scopes']);
-  expect(duration.requestBody.content['application/json'].schema.required).toEqual(['procedure_id', 'as_of', 'language']);
+  expect(duration.requestBody.content['application/json'].schema.anyOf.map(({ required }) => required)).toEqual([
+    ['procedure_id', 'as_of', 'language'], ['question', 'as_of', 'language'],
+  ]);
   const hybrid = paths['/api/v1/search/hybrid'].get;
   expect(hybrid.parameters.find(({ name }) => name === 'as_of')?.schema.format).toBe('date');
   expect(hybrid.responses[403]).toBeDefined();

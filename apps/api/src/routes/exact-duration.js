@@ -19,7 +19,7 @@ route.post('/exact-duration',
   bodyLimit({ maxSize: 4096, onError: (c) => failed(c, 413, 'BODY_TOO_LARGE', 'Exact duration input exceeds 4096 bytes.') }),
   async (c) => {
     const parsed = exactDurationRequest.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return failed(c, 400, 'VALIDATION_ERROR', 'Provide a procedure, date and supported language.');
+    if (!parsed.success) return failed(c, 400, 'VALIDATION_ERROR', 'Provide one procedure ID or question, a date and a supported language.');
     const request = parsed.data;
     try {
       const initial = await prepareExactDuration(request);
@@ -28,7 +28,8 @@ route.post('/exact-duration',
         serialize: (status, result) => {
           if (status === 401) return failed(c, 401, 'INVALID_TOKEN', 'The credential is no longer valid.');
           if (status === 403) return failed(c, 403, 'ACCESS_CHANGED', 'The credential no longer grants access.');
-          return c.json({ data: result, meta: { as_of: request.as_of, procedure_id: request.procedure_id }, error: null });
+          const procedureId = request.procedure_id ?? (result.decision === 'answer' ? initial.procedureId : null);
+          return c.json({ data: result, meta: { as_of: request.as_of, procedure_id: procedureId }, error: null });
         },
       });
     } catch (error) {

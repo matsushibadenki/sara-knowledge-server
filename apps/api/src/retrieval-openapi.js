@@ -88,12 +88,12 @@ export const retrievalPaths = {
   '/api/v1/search/exact-duration': {
     post: {
       summary: 'Return a unique reviewed duration with its pinned citation',
-      description: 'Reads eligible procedure editions and verifies evidence and access again before serializing.',
+      description: 'Accepts a procedure ID or a single question naming a documented field and duration intent. Reads eligible editions and verifies evidence and access before serializing. An unresolved question returns no procedure ID.',
       ...auth(pathScopes),
       'x-allowed-user-roles': pathRoles,
       requestBody: { required: true, content: { 'application/json': { schema: exactDurationRequest.toJSONSchema() } } },
       responses: {
-        200: json(envelope(exactDurationResult.toJSONSchema(), object({ as_of: { ...string, format: 'date' }, procedure_id: string }))),
+        200: json(envelope(exactDurationResult.toJSONSchema(), object({ as_of: { ...string, format: 'date' }, procedure_id: nullableString }))),
         ...errors(400, 401, 403, 413, 503),
       },
     },

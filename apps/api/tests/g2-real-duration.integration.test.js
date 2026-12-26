@@ -4,13 +4,18 @@ import { test } from 'bun:test';
 import { sql } from '../src/db/client.js';
 import { exactDurationBenchmark } from '../src/routes/exact-duration.js';
 import { sameDuration } from '../src/services/duration-evidence.js';
+import { discoverDurationProcedure } from '../src/services/duration-procedure.js';
 import { budget, caps, options } from './support/g2-duration-budget.js';
 import { languages, readRenderedDuration } from './support/g2-language-cases.js';
-import { documents, holds, resolveRealProcedure } from './support/g2-real-duration-cases.js';
+import * as real from './support/g2-real-duration-cases.js';
+import * as open from './support/g2-open-duration-cases.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
-const run = process.env.RUN_G2_REAL_DURATION === '1' ? test : test.skip;
+const discovery = process.env.RUN_G2_OPEN_DURATION === '1';
+const run = discovery || process.env.RUN_G2_REAL_DURATION === '1' ? test : test.skip;
+const { documents, holds, additionalQuestions = [] } = discovery ? open : real;
+const cases = [...documents, ...additionalQuestions, ...holds];
 const day = '2026-12-26';
 const arms = ['direct', 'english', 'common_id'];
 const modes = ['fixed', 'search'];
@@ -93,13 +98,15 @@ run('G2 compares natural trilingual questions over unused source documents', asy
           await stillIndexed(obsolete);
           entry = await publish(item, item.id, revised);
         }
+        entry.source = index === 0 ? { ...source, revision: 2 } : source;
         byId.set(entry.id, entry);
         byVersion.set(entry.pin.version_id, entry);
       }
-      const exact = (id, { version, actor, hook, status = 200 } = {}) =>
+      const exact = (selector, { version, actor, hook, status = 200 } = {}) =>
         call('/search/exact-duration', 'POST', status, {
-          procedure_id: id, as_of: day, language, ...(version && { expected_version_id: version }),
+          ...selector, as_of: day, language, ...(version && { expected_version_id: version }),
         }, actor, hook);
+      const titles = [...byId.values()].map(({ id, title }) => ({ procedure_id: id, title }));
       function eligiblePin({ id, version_id, source_id, source_revision, source_url }) {
         assert.notEqual(version_id, obsolete);
         const entry = byVersion.get(version_id);
@@ -112,8 +119,8 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         const start = performance.now();
         const calls = [];
         const question = item.questions[locale];
-        const expected = byId.get(item.id);
-        const routing = resolveRealProcedure(question, language);
+        const expected = byId.get(item.target ?? item.id);
+        const routing = discovery ? discoverDurationProcedure(question, titles) : real.resolveRealProcedure(question, language);
         let lookups = 0;
         let query = question;
         let evidence = [];
@@ -136,9 +143,10 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         if (mode === 'fixed') {
           // This packet is shared by the three arms, including the competing
           // browser platforms in the ambiguous case.
-          const order = expected ? [expected, ...[...byId.values()].filter((row) => row.id !== item.id)] : [...byId.values()];
+          const order = expected ? [expected, ...[...byId.values()].filter((row) => row.id !== expected.id)] : [...byId.values()];
           evidence = order.slice(0, budget.top_k);
-          if (item.id === 'unspecified-firefox-platform') {
+          if (item.distractors) evidence = item.distractors.map((id) => byId.get(id));
+          else if (item.id === 'unspecified-firefox-platform') {
             evidence = [...byId.values()].filter(({ id }) => id.startsWith('firefox-'));
           }
           evidence.reverse();
@@ -146,9 +154,9 @@ run('G2 compares natural trilingual questions over unused source documents', asy
 
         if (arm === 'common_id') {
           const fixedPin = mode === 'fixed' ? evidence.find(({ id }) => id === routing.id)?.pin : null;
-          if (routing.id && (mode === 'search' || fixedPin)) {
+          if ((routing.id || discovery) && (mode === 'search' || fixedPin || !routing.id)) {
             let initial;
-            const result = await exact(routing.id, {
+            const result = await exact(discovery ? { question } : { procedure_id: routing.id }, {
               version: fixedPin?.version_id,
               hook: (snapshot) => { initial = snapshot; },
             });
@@ -158,13 +166,17 @@ run('G2 compares natural trilingual questions over unused source documents', asy
             if (result.data.decision === 'answer') {
               const [pin] = result.data.citations;
               const selected = eligiblePin(pin);
+              assert.equal(result.meta.procedure_id, routing.id);
               assert.equal(selected.id, routing.id);
               assert.deepEqual(result.data.value, selected.fact);
               value = result.data.value;
               citation = pin;
               rendered = result.data.text;
               assert.deepEqual(readRenderedDuration(rendered, language), value);
-            } else assert.deepEqual(result.data, { decision: 'abstain', reason, value: null, text: null, citations: [] });
+            } else {
+              assert.deepEqual(result.data, { decision: 'abstain', reason, value: null, text: null, citations: [] });
+              if (discovery) assert.equal(result.meta.procedure_id, null);
+            }
           } else if (routing.id) reason = 'missing_evidence';
         } else {
           if (arm === 'english' && language !== 'en') {
@@ -189,6 +201,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
           ].join('\n'), judgmentFormat);
           const selected = Number.isInteger(judgment?.pick) ? evidence[judgment.pick - 1] : null;
           if (selected && !reason && selected.id !== routing.id) reason = 'procedure_mismatch';
+          if (selected && !reason && routing.operator && selected.fact.operator !== routing.operator) reason = 'assertion_mismatch';
           if (selected && !reason && sameDuration(judgment, selected.fact)) {
             const result = await generate('rendering', [
               `Write one sentence in ${language} following ${forms[language]}`,
@@ -218,25 +231,28 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         });
       }
 
-      for (const [i, item] of [...documents, ...holds].entries()) {
+      for (const [i, item] of cases.entries()) {
         for (const [j, mode] of modes.entries()) {
           for (let k = 0; k < arms.length; k++) await observe(item, mode, arms[(locale + i + j + k) % arms.length]);
         }
       }
       await stillIndexed(obsolete);
 
-      const fixture = documents[0];
-      for (const phase of ['correction', 'withdrawal', 'scope']) {
-        const source = await newSource(fixture);
-        const id = `real-duration-${phase}`;
-        const entry = await publish(fixture, id, source);
+      for (const [i, phase] of ['correction', 'withdrawal', 'scope'].entries()) {
+        const fixture = documents[discovery ? i : 0];
+        const published = byId.get(fixture.id);
+        const source = discovery ? published.source : await newSource(fixture);
+        const id = discovery ? fixture.id : `real-duration-${phase}`;
+        const entry = discovery ? published : await publish(fixture, id, source);
         const key = (await call('/auth/api-keys', 'POST', 201, {
           name: id, scopes: ['records:read', 'sources:read'],
         }, headers)).data;
         const actor = { Authorization: `Bearer ${key.key}` };
         const status = phase === 'scope' ? 403 : 200;
         let prepared = false;
-        const response = await exact(id, { actor, status, hook: async ({ result }) => {
+        const selector = discovery ? { question: fixture.questions[locale] } : { procedure_id: id };
+        const response = await exact(selector, { actor, status, hook: async ({ result, procedureId }) => {
+          assert.equal(procedureId, id);
           assert.equal(result.decision, 'answer');
           assert.deepEqual(result.citations, [entry.pin]);
           assert.deepEqual(result.value, fixture.fact);
@@ -257,20 +273,22 @@ run('G2 compares natural trilingual questions over unused source documents', asy
           assert.equal(response.error.code, 'ACCESS_CHANGED');
         } else assert.deepEqual(response.data,
           { decision: 'abstain', reason: 'evidence_changed', value: null, text: null, citations: [] });
+        if (discovery && status === 200) assert.equal(response.meta.procedure_id, null);
         releases.push({ language, phase, status, prepared, old_index_present: true,
           result: response.data, error: response.error?.code ?? null });
       }
-      console.log(`Completed ${language}: ${[...documents, ...holds].length * modes.length * arms.length} comparisons`);
+      console.log(`Completed ${language}: ${cases.length * modes.length * arms.length} comparisons`);
     });
   }
 
   for (const [locale, language] of languages.entries()) await compareLocale(language, locale);
   assert.equal(await ollama.identify(), modelDigest);
-  assert.equal(observations.length, 126);
+  assert.equal(observations.length, cases.length * languages.length * modes.length * arms.length);
   assert.equal(releases.length, 9);
   const manifest = {
     model, digest: modelDigest, day, options, caps, budget, releases,
-    corpus_sha256: createHash('sha256').update(JSON.stringify({ documents, holds })).digest('hex'),
+    ...(discovery && { discovery }),
+    corpus_sha256: createHash('sha256').update(JSON.stringify(discovery ? { documents, holds, additionalQuestions } : { documents, holds })).digest('hex'),
   };
   await Bun.write(output, [manifest, ...observations].map((row) => JSON.stringify(row)).join('\n') + '\n');
 }, 600_000);
