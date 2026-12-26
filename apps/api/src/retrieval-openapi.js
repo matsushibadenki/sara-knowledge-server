@@ -1,5 +1,6 @@
 import { proseAssertionKeys } from './services/edition-prose.js';
 import { exactPathRequest, pathRecordLimit, pathRoles, pathScopes } from './services/exact-path-answer.js';
+import { exactDurationRequest, exactDurationResult } from './services/exact-duration-answer.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const string = { type: 'string' };
@@ -84,6 +85,19 @@ const job = json(envelope(object({
 })));
 const bundlePath = '/api/v1/datasets/{id}/snapshots/{snapshotId}/bundle-job';
 export const retrievalPaths = {
+  '/api/v1/search/exact-duration': {
+    post: {
+      summary: 'Return a unique reviewed duration with its pinned citation',
+      description: 'Reads eligible procedure editions and verifies evidence and access again before serializing.',
+      ...auth(pathScopes),
+      'x-allowed-user-roles': pathRoles,
+      requestBody: { required: true, content: { 'application/json': { schema: exactDurationRequest.toJSONSchema() } } },
+      responses: {
+        200: json(envelope(exactDurationResult.toJSONSchema(), object({ as_of: { ...string, format: 'date' }, procedure_id: string }))),
+        ...errors(400, 401, 403, 413, 503),
+      },
+    },
+  },
   '/api/v1/search/exact-path': {
     post: {
       summary: 'Return an exact terminal symbol with two verified citations',

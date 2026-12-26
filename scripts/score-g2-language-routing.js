@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { cases, languages, readRenderedDuration, resolveAlias } from '../apps/api/tests/support/g2-language-cases.js';
-import { procedureBlock, selectUniqueDuration } from '../apps/api/tests/support/g2-language-release.js';
+import { procedureBlock, selectUniqueDuration } from '../apps/api/src/services/duration-evidence.js';
+import { resolveProcedure } from '../apps/api/tests/support/g2-procedure-resolution.js';
 
 const path = process.argv[2];
 assert(path, 'Pass a language-routing JSONL or JSONL.gz');
@@ -17,7 +18,8 @@ assert.equal(manifest.corpus_sha256, digest);
 assert.equal(rows.length, (cases.length + 1) * arms.length * modes.length * languages.length);
 const seen = new Set();
 const staleVersions = new Set(rows.flatMap(({ stale }) => stale ? [stale.version_id] : []));
-const uniqueDuration = manifest.release_policy === 'unique_duration';
+const resolvedDuration = manifest.release_policy === 'resolved_duration';
+const uniqueDuration = resolvedDuration || manifest.release_policy === 'unique_duration';
 const guarded = uniqueDuration || manifest.release_policy === 'verified_procedure_template';
 assert(guarded || manifest.release_policy === undefined, 'Unknown release policy');
 const currentPins = new Map();
@@ -69,10 +71,13 @@ for (const row of rows) {
   if (bypass) {
     assert.deepEqual(calls, []);
     assert.equal(judgment, null);
-    const procedure = denied ? null : resolveAlias(row.question, language);
+    const routing = resolvedDuration ? resolveProcedure(row.question, language) :
+      { id: resolveAlias(row.question, language), reason: null };
+    const procedure = denied ? null : routing.id;
     const editions = row.editions;
     assert.equal(editions === null, denied);
-    const decision = denied ? { reason: null } : selectUniqueDuration(procedure, editions.rows, editions.truncated, language);
+    const decision = denied ? { reason: null } :
+      routing.reason ? { reason: routing.reason } : selectUniqueDuration(procedure, editions.rows, editions.truncated, language);
     if (editions) {
       assert.equal(editions.rows.length, evidence.length);
       for (const [index, row] of editions.rows.entries()) {
@@ -134,6 +139,38 @@ if (uniqueDuration) {
     assert(rows.every((row) => row.procedure_id === procedure && !staleVersions.has(row.version_id)));
     assert.deepEqual(result, { reason: 'ambiguous_evidence' });
     assert.deepEqual(result, selectUniqueDuration(procedure, rows, truncated, language));
+  }
+}
+
+if (resolvedDuration) {
+  const controls = manifest.release_controls;
+  assert.equal(controls.length, 9);
+  const keys = new Set();
+  for (const { phase, language, http, prepared, old_index_present, result, error } of controls) {
+    assert(languages.includes(language) && ['correction', 'withdrawal', 'scope'].includes(phase));
+    const key = JSON.stringify([phase, language]);
+    assert(!keys.has(key));
+    keys.add(key);
+    assert(prepared && old_index_present);
+    if (phase === 'scope') {
+      assert.equal(http, 403);
+      assert.equal(error, 'ACCESS_CHANGED');
+      assert.equal(result, null);
+    } else {
+      assert.equal(http, 200);
+      assert.equal(error, null);
+      assert.deepEqual(result, { decision: 'abstain', reason: 'evidence_changed', value: null, text: null, citations: [] });
+    }
+  }
+  const resolutions = manifest.resolution_controls;
+  assert.equal(resolutions.length, 4);
+  assert.equal(resolutions.filter(({ resolved }) => resolved.reason === 'ambiguous_procedure').length, 1);
+  assert.equal(resolutions.filter(({ resolved }) => resolved.reason === 'unresolved_procedure').length, 2);
+  for (const { question, language, resolved, lookup, value, citations } of resolutions) {
+    assert.deepEqual(resolveProcedure(question, language), resolved);
+    assert.equal(lookup, null);
+    assert.equal(value, null);
+    assert.deepEqual(citations, []);
   }
 }
 

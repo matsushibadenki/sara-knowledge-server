@@ -98,13 +98,21 @@ export function prepareExactPath(request) {
   });
 }
 
-export function finishExactPath({ request, auth, workspaceId, initial, verification, serialize }) {
+export function withVerifiedEvidenceRelease({ auth, workspaceId, serialize }, resolve) {
   // Use one repeatable snapshot for the final access and evidence checks.
   // Writers to the rows we return cannot commit while we assemble the body.
   return db.transaction(async (tx) => {
     await lockBudget(tx);
     const { status, expiresAt } = await lockAccess(tx, auth, workspaceId);
     if (status !== 200) return serialize(status);
+    const outcome = await resolve(tx);
+    if (!(expiresAt > Date.now())) return serialize(401);
+    return serialize(200, outcome);
+  }, { isolationLevel: 'repeatable read' });
+}
+
+export function finishExactPath({ request, auth, workspaceId, initial, verification, serialize }) {
+  return withVerifiedEvidenceRelease({ auth, workspaceId, serialize }, async (tx) => {
     let outcome = initial.result;
     if (outcome.decision === 'answer') {
       const current = (await readPath(tx, request, true)).result;
@@ -117,7 +125,6 @@ export function finishExactPath({ request, auth, workspaceId, initial, verificat
         outcome = current;
       }
     }
-    if (!(expiresAt > Date.now())) return serialize(401);
-    return serialize(200, outcome);
-  }, { isolationLevel: 'repeatable read' });
+    return outcome;
+  });
 }

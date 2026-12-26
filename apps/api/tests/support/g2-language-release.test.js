@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'bun:test';
 import { languages, readRenderedDuration } from './g2-language-cases.js';
-import { procedureBlock, renderVerifiedDuration, selectUniqueDuration } from './g2-language-release.js';
+import { resolveProcedure } from './g2-procedure-resolution.js';
+import { procedureBlock, renderVerifiedDuration, selectUniqueDuration } from '../../src/services/duration-evidence.js';
 
 test('verified durations preserve numbers, units and bounds in all supported languages', () => {
   for (const language of languages) {
@@ -40,4 +41,21 @@ test('exact duration selection requires one complete reviewed claim from the req
   assert.deepEqual(select([{ ...row, edition_assertion: { key: 'duration', value: '{"value": 23}' } }]),
     { reason: 'invalid_evidence' });
   assert.deepEqual(selectUniqueDuration(null, [row], false, 'ja'), { reason: 'unresolved_procedure' });
+});
+
+test('Japanese subject and action cues require a unique procedure', () => {
+  // This catalog contains only registered names. A paraphrase is never an alias.
+  const catalog = [
+    { id: 'panel', aliases: ['', '化粧板の調湿', ''] },
+    { id: 'mat', aliases: ['', '作業マットの調湿', ''] },
+  ];
+  const resolve = (question) => resolveProcedure(question, 'ja', catalog);
+  assert.deepEqual(resolve('化粧用の板材を湿度に合わせるには何分必要ですか？'), { id: 'panel', reason: null });
+  assert.deepEqual(resolve('作業マットと化粧用の板材を環境になじませるには何分必要ですか？'),
+    { id: null, reason: 'ambiguous_procedure' });
+  for (const question of [
+    '化粧用の板金を環境になじませるには何分必要ですか？',
+    '化粧用の板材の冷却には何分必要ですか？',
+    '化粧用の板材を環境になじませない場合、何分必要ですか？',
+  ]) assert.deepEqual(resolve(question), { id: null, reason: 'unresolved_procedure' });
 });
