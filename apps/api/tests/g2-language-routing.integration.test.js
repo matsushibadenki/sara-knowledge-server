@@ -5,6 +5,7 @@ import { sql } from '../src/db/client.js';
 import { exactDurationBenchmark } from '../src/routes/exact-duration.js';
 import { cases, languages, readRenderedDuration, resolveAlias } from './support/g2-language-cases.js';
 import { procedureBlock, sameDuration, selectUniqueDuration } from '../src/services/duration-evidence.js';
+import { budget, caps, options } from './support/g2-duration-budget.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { resolveProcedure } from './support/g2-procedure-resolution.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
@@ -13,9 +14,6 @@ const run = process.env.RUN_G2_LANGUAGE_ROUTING === '1' ? test : test.skip;
 const day = '2026-01-01';
 const arms = ['direct', 'english', 'common_id'];
 const modes = ['fixed', 'search'];
-const options = { temperature: 0, seed: 42, num_ctx: 768 };
-const caps = { translation: 48, judgment: 64, rendering: 32 };
-const budget = { model_calls: 3, total_context_tokens: 2304, output_tokens: 144, lookups: 1, top_k: 3 };
 const format = (properties) => ({
   type: 'object', additionalProperties: false, properties, required: Object.keys(properties),
 });
