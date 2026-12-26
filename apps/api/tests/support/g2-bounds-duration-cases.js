@@ -1,7 +1,7 @@
-const alb = ['', 'ja_jp/', 'zh_cn/'].map((locale) =>
-  `https://docs.aws.amazon.com/${locale}elasticloadbalancing/latest/application/target-group-health-checks.html`);
-const cloud = ['', '?hl=ja', '?hl=zh-cn'].map((locale) =>
-  `https://docs.cloud.google.com/run/docs/configuring/request-timeout${locale}`);
+import inventory from './g2-bounds-development-sources.json';
+
+const alb = inventory.sources.filter(({ family }) => family === 'alb').map(({ url }) => url);
+const cloud = inventory.sources.filter(({ family }) => family === 'cloud-run').map(({ url }) => url);
 const cadenceTitle = ['ALB health check', 'ALB ヘルスチェック', 'ALB 运行状况检查'].map((subject) =>
   subject + ' `HealthCheckIntervalSeconds`');
 const waitTitle = cadenceTitle.map((title) => title.replace('Interval', 'Timeout'));

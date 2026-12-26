@@ -1,0 +1,11 @@
+{
+  "schema": "sara.development-sources/1",
+  "sources": [
+    { "family": "alb", "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html" },
+    { "family": "alb", "url": "https://docs.aws.amazon.com/ja_jp/elasticloadbalancing/latest/application/target-group-health-checks.html" },
+    { "family": "alb", "url": "https://docs.aws.amazon.com/zh_cn/elasticloadbalancing/latest/application/target-group-health-checks.html" },
+    { "family": "cloud-run", "url": "https://docs.cloud.google.com/run/docs/configuring/request-timeout" },
+    { "family": "cloud-run", "url": "https://docs.cloud.google.com/run/docs/configuring/request-timeout?hl=ja" },
+    { "family": "cloud-run", "url": "https://docs.cloud.google.com/run/docs/configuring/request-timeout?hl=zh-cn" }
+  ]
+}
