@@ -74,10 +74,9 @@ async function readDuration(tx, request, lock = false) {
   `);
   const candidates = rows.slice(0, candidateLimit);
   const truncated = rows.length > candidateLimit;
-  const selection = selectUniqueDuration(resolved.id, candidates, truncated, request.language);
+  const selection = selectUniqueDuration(resolved.id, candidates, truncated, request.language, resolved.operator);
   let result;
   if (selection.reason) result = abstain(selection.reason);
-  else if (resolved.operator && selection.fact.operator !== resolved.operator) result = abstain('assertion_mismatch');
   else if (request.expected_version_id && request.expected_version_id !== selection.citation.version_id) {
     result = abstain('evidence_changed');
   } else result = { decision: 'answer', reason: null,

@@ -31,19 +31,28 @@ export function renderVerifiedDuration({ operator, value, unit }, language) {
   return `时长${bound}${value}${label}。`;
 }
 
-export function selectUniqueDuration(procedure, rows, truncated, language) {
-  if (!procedure) return { reason: 'unresolved_procedure' };
-  if (truncated || rows.length > 1) return { reason: 'ambiguous_evidence' };
-  if (!rows.length) return { reason: 'missing_evidence' };
+function readFact(row) {
+  if (row.edition_assertion?.key !== 'duration') return null;
+  try {
+    const fact = JSON.parse(row.edition_assertion.value);
+    return fact && Object.keys(fact).length === 3 ? fact : null;
+  } catch { return null; }
+}
 
-  const [row] = rows;
-  if (procedureBlock(procedure, row.procedure_id)) return { reason: 'procedure_mismatch' };
-  if (row.edition_assertion?.key !== 'duration') return { reason: 'invalid_evidence' };
-  let fact;
-  try { fact = JSON.parse(row.edition_assertion.value); } catch { return { reason: 'invalid_evidence' }; }
-  if (!fact || Object.keys(fact).length !== 3) return { reason: 'invalid_evidence' };
-  const text = renderVerifiedDuration(fact, language);
-  if (!text) return { reason: 'invalid_evidence' };
+export function selectUniqueDuration(procedure, rows, truncated, language, operator) {
+  if (!procedure) return { reason: 'unresolved_procedure' };
+  if (truncated || (!operator && rows.length > 1)) return { reason: 'ambiguous_evidence' };
+  if (!rows.length) return { reason: 'missing_evidence' };
+  if (rows.some((row) => procedureBlock(procedure, row.procedure_id))) return { reason: 'procedure_mismatch' };
+  const claims = rows.map((row) => {
+    const fact = readFact(row);
+    return { row, fact, text: fact && renderVerifiedDuration(fact, language) };
+  });
+  if (claims.some(({ text }) => !text)) return { reason: 'invalid_evidence' };
+  const matching = operator ? claims.filter(({ fact }) => fact.operator === operator) : claims;
+  if (!matching.length) return { reason: 'assertion_mismatch' };
+  if (matching.length !== 1) return { reason: 'ambiguous_evidence' };
+  const [{ row, fact, text }] = matching;
 
   const { id, version_id, source_id, source_revision, source_url } = row;
   if (![id, version_id, source_id].every((id) => typeof id === 'string' && id) ||

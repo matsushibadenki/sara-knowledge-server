@@ -5,16 +5,18 @@ import { budget, caps, options } from '../apps/api/tests/support/g2-duration-bud
 import { languages, readRenderedDuration } from '../apps/api/tests/support/g2-language-cases.js';
 import * as real from '../apps/api/tests/support/g2-real-duration-cases.js';
 import * as open from '../apps/api/tests/support/g2-open-duration-cases.js';
+import * as bounds from '../apps/api/tests/support/g2-bounds-duration-cases.js';
 
 const path = process.argv[2];
 assert(path, 'Pass a G2 real-duration JSONL or JSONL.gz file');
 const file = await Bun.file(path).arrayBuffer();
 const data = path.endsWith('.gz') ? Bun.gunzipSync(file) : file;
 const [manifest, ...rows] = new TextDecoder().decode(data).trim().split('\n').map(JSON.parse);
-const contextual = manifest.routing_policy === 'reviewed_context';
+const useBounds = manifest.routing_policy === 'reviewed_bounds';
+const contextual = useBounds || manifest.routing_policy === 'reviewed_context';
 const arms = ['direct', 'english', 'common_id'];
 const modes = ['fixed', 'search'];
-const { documents, holds, additionalQuestions = [] } = manifest.discovery ? open : real;
+const { documents, holds, additionalQuestions = [] } = useBounds ? bounds : manifest.discovery ? open : real;
 const cases = new Map([...documents, ...additionalQuestions, ...holds].map((item) => [item.id, item]));
 const identity = new Set();
 const revisions = new Map();
@@ -66,6 +68,11 @@ for (const row of rows) {
     assert.equal(row.correct, true);
   }
   if (contextual && arm === 'common_id' && !expected) assert.equal(row.correct, true);
+  if (useBounds && arm === 'common_id' && expected) {
+    assert(['approved_recurrence', 'approved_response_wait'].includes(row.routing.basis));
+    assert.equal(row.routing.id, reference.procedure ?? reference.id);
+    assert.equal(row.correct, true);
+  }
 }
 
 const releaseKeys = new Set();
@@ -73,7 +80,10 @@ const phases = contextual ? ['competition', 'correction', 'withdrawal', 'scope']
 assert.equal(manifest.releases.length, languages.length * phases.length);
 for (const { phase, language, question, status, prepared, old_index_present, result, error } of manifest.releases) {
   assert(languages.includes(language) && phases.includes(phase));
-  if (contextual) assert.equal(question, additionalQuestions[0].questions[languages.indexOf(language)]);
+  if (contextual) {
+    const fixture = useBounds ? cases.get(bounds.lateCases[phase]) : additionalQuestions[0];
+    assert.equal(question, fixture.questions[languages.indexOf(language)]);
+  }
   const key = JSON.stringify([phase, language]);
   assert(!releaseKeys.has(key));
   releaseKeys.add(key);

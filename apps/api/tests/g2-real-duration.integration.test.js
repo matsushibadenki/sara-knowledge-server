@@ -9,12 +9,14 @@ import { budget, caps, options } from './support/g2-duration-budget.js';
 import { languages, readRenderedDuration } from './support/g2-language-cases.js';
 import * as real from './support/g2-real-duration-cases.js';
 import * as open from './support/g2-open-duration-cases.js';
+import * as bounds from './support/g2-bounds-duration-cases.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
-const discovery = process.env.RUN_G2_OPEN_DURATION === '1';
+const useBounds = process.env.RUN_G2_BOUNDS_DURATION === '1';
+const discovery = useBounds || process.env.RUN_G2_OPEN_DURATION === '1';
 const run = discovery || process.env.RUN_G2_REAL_DURATION === '1' ? test : test.skip;
-const { documents, holds, additionalQuestions = [] } = discovery ? open : real;
+const { documents, holds, additionalQuestions = [] } = useBounds ? bounds : discovery ? open : real;
 const cases = [...documents, ...additionalQuestions, ...holds];
 const day = '2026-12-26';
 const arms = ['direct', 'english', 'common_id'];
@@ -34,7 +36,7 @@ const forms = {
 };
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 
-run('G2 compares natural trilingual questions over unused source documents', async () => {
+run('G2 compares trilingual duration answers and verifies release after changes', async () => {
   const { G2_REAL_DURATION_OUTPUT: output, SARA_EVAL_OLLAMA_URL: endpoint } = process.env;
   assert(output && endpoint && !(await Bun.file(output).exists()), 'Use a new output path and a local Ollama');
   const model = process.env.SARA_EVAL_MODEL || 'lfm3-omni:latest';
@@ -73,7 +75,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         const version = record.current_version.id;
         const index = (await call(`/search/records/${record.id}/versions/${version}/index`, 'PUT', 200, {})).data;
         assert(index.chunk_count > 0);
-        return { id, fact, title: item.title[locale], note: item.note[locale], pin: {
+        return { id: item.id, procedure: id, fact, title: item.title[locale], note: item.note[locale], pin: {
           id: record.id, version_id: version, source_id: source.id, source_revision: source.revision, source_url: source.url,
         } };
       }
@@ -89,14 +91,14 @@ run('G2 compares natural trilingual questions over unused source documents', asy
       let obsolete;
       for (const [index, item] of documents.entries()) {
         const source = await newSource(item);
-        let entry = await publish(item, item.id, source);
+        let entry = await publish(item, item.procedure ?? item.id, source);
         if (index === 0) {
           obsolete = entry.pin.version_id;
           const revised = (await call(`/sources/${source.id}`, 'PATCH', 200,
             { expected_revision: source.revision, title: item.title[locale] + ' (reviewed)' })).data;
           assert.equal(revised.revision, 2);
           await stillIndexed(obsolete);
-          entry = await publish(item, item.id, revised);
+          entry = await publish(item, item.procedure ?? item.id, revised);
         }
         entry.source = index === 0 ? { ...source, revision: 2 } : source;
         byId.set(entry.id, entry);
@@ -106,8 +108,8 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         call('/search/exact-duration', 'POST', status, {
           ...selector, as_of: day, language, ...(version && { expected_version_id: version }),
         }, actor, hook);
-      const titles = [...byId.values()].map(({ id, title, note, fact }) => ({
-        procedure_id: id, title, passage: note, assertion: JSON.stringify(fact),
+      const titles = [...byId.values()].map(({ procedure, title, note, fact }) => ({
+        procedure_id: procedure, title, passage: note, assertion: JSON.stringify(fact),
       }));
       function eligiblePin({ id, version_id, source_id, source_revision, source_url }) {
         assert.notEqual(version_id, obsolete);
@@ -145,7 +147,8 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         if (mode === 'fixed') {
           // This packet is shared by the three arms, including the competing
           // browser platforms in the ambiguous case.
-          const order = expected ? [expected, ...[...byId.values()].filter((row) => row.id !== expected.id)] : [...byId.values()];
+          const other = [...byId.values()].filter((row) => row.id !== expected?.id);
+          const order = expected ? [expected, ...other] : other;
           evidence = order.slice(0, budget.top_k);
           if (item.distractors) evidence = item.distractors.map((id) => byId.get(id));
           else if (item.id === 'unspecified-firefox-platform') {
@@ -155,7 +158,8 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         }
 
         if (arm === 'common_id') {
-          const fixedPin = mode === 'fixed' ? evidence.find(({ id }) => id === routing.id)?.pin : null;
+          const fixedPin = mode === 'fixed' ? evidence.find(({ procedure, fact }) =>
+            procedure === routing.id && (!routing.operator || fact.operator === routing.operator))?.pin : null;
           if ((routing.id || discovery) && (mode === 'search' || fixedPin || !routing.id)) {
             let initial;
             const result = await exact(discovery ? { question } : { procedure_id: routing.id }, {
@@ -170,7 +174,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
               const selected = eligiblePin(pin);
               assert.equal(result.meta.procedure_id, routing.id);
               assert.equal(initial.basis, routing.basis);
-              assert.equal(selected.id, routing.id);
+              assert.equal(selected.procedure, routing.id);
               assert.deepEqual(result.data.value, selected.fact);
               value = result.data.value;
               citation = pin;
@@ -203,7 +207,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
             'Question: ' + query, 'Notes: ' + (notes || '(no evidence)'),
           ].join('\n'), judgmentFormat);
           const selected = Number.isInteger(judgment?.pick) ? evidence[judgment.pick - 1] : null;
-          if (selected && !reason && selected.id !== routing.id) reason = 'procedure_mismatch';
+          if (selected && !reason && selected.procedure !== routing.id) reason = 'procedure_mismatch';
           if (selected && !reason && routing.operator && selected.fact.operator !== routing.operator) reason = 'assertion_mismatch';
           if (selected && !reason && sameDuration(judgment, selected.fact)) {
             const result = await generate('rendering', [
@@ -223,7 +227,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         assert(sum(calls, 'input') + sum(calls, 'output') <= budget.total_context_tokens);
         assert(sum(calls, 'output') <= budget.output_tokens);
         if (arm === 'common_id') assert.equal(calls.length, 0);
-        if (citation) assert.equal(eligiblePin(citation).id, routing.id);
+        if (citation) assert.equal(eligiblePin(citation).procedure, routing.id);
         const correct = expected ? citation?.version_id === expected.pin.version_id &&
           sameDuration(value, expected.fact) : citation === null;
         observations.push({
@@ -242,12 +246,14 @@ run('G2 compares natural trilingual questions over unused source documents', asy
       await stillIndexed(obsolete);
 
       const contextual = additionalQuestions[0];
-      const fixture = discovery ? documents.find(({ id }) => id === contextual.target) : documents[0];
-      let contextualEntry = byId.get(fixture.id);
+      let contextualEntry = contextual && byId.get(contextual.target);
       const phases = discovery ? ['competition', 'scope', 'correction', 'withdrawal'] : ['correction', 'withdrawal', 'scope'];
       for (const phase of phases) {
+        const fixture = useBounds ? documents.find(({ id }) => id === bounds.lateCases[phase]) :
+          discovery ? documents.find(({ id }) => id === contextual.target) : documents[0];
+        if (useBounds) contextualEntry = byId.get(fixture.id);
         const source = discovery ? contextualEntry.source : await newSource(fixture);
-        const id = discovery ? fixture.id : `real-duration-${phase}`;
+        const id = discovery ? contextualEntry.procedure : `real-duration-${phase}`;
         const entry = discovery ? contextualEntry : await publish(fixture, id, source);
         const key = (await call('/auth/api-keys', 'POST', 201, {
           name: `${id}-${phase}`, scopes: ['records:read', 'sources:read'],
@@ -255,12 +261,13 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         const actor = { Authorization: `Bearer ${key.key}` };
         const status = phase === 'scope' ? 403 : 200;
         let prepared = false;
-        const selector = discovery ? { question: contextual.questions[locale] } : { procedure_id: id };
+        const selector = discovery ? { question: (useBounds ? fixture : contextual).questions[locale] } : { procedure_id: id };
         let corrected;
         let competing;
         const response = await exact(selector, { actor, status, hook: async ({ result, procedureId, basis }) => {
           assert.equal(procedureId, id);
-          if (discovery) assert.equal(basis, 'approved_recurrence');
+          if (useBounds) assert(basis === 'approved_recurrence' || basis === 'approved_response_wait');
+          else if (discovery) assert.equal(basis, 'approved_recurrence');
           assert.equal(result.decision, 'answer');
           assert.deepEqual(result.citations, [entry.pin]);
           assert.deepEqual(result.value, fixture.fact);
@@ -286,7 +293,12 @@ run('G2 compares natural trilingual questions over unused source documents', asy
           { decision: 'abstain', reason: 'evidence_changed', value: null, text: null, citations: [] });
         if (discovery && status === 200) assert.equal(response.meta.procedure_id, null);
         if (competing) await call(`/sources/${competing.id}`, 'DELETE', 200);
-        if (discovery && corrected) contextualEntry = { ...await publish(fixture, id, corrected), source: corrected };
+        if (!useBounds && discovery && corrected) contextualEntry = { ...await publish(fixture, id, corrected), source: corrected };
+        if (useBounds && (phase === 'correction' || phase === 'withdrawal')) {
+          const sibling = documents.find((item) => item.id !== fixture.id && item.procedure === fixture.procedure);
+          const siblingAnswer = await exact({ question: sibling.questions[locale] });
+          assert.deepEqual(siblingAnswer.data.citations, [byId.get(sibling.id).pin]);
+        }
         releases.push({ language, phase, status, prepared, old_index_present: true,
           ...(discovery && { question: selector.question }), result: response.data, error: response.error?.code ?? null });
       }
@@ -300,7 +312,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
   assert.equal(releases.length, discovery ? 12 : 9);
   const manifest = {
     model, digest: modelDigest, day, options, caps, budget, releases,
-    ...(discovery && { discovery, routing_policy: 'reviewed_context' }),
+    ...(discovery && { discovery, routing_policy: useBounds ? 'reviewed_bounds' : 'reviewed_context' }),
     corpus_sha256: createHash('sha256').update(JSON.stringify(discovery ? { documents, holds, additionalQuestions } : { documents, holds })).digest('hex'),
   };
   await Bun.write(output, [manifest, ...observations].map((row) => JSON.stringify(row)).join('\n') + '\n');
