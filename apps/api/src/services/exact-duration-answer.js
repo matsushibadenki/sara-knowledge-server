@@ -40,6 +40,8 @@ const abstain = (reason) => ({ decision: 'abstain', reason, value: null, text: n
 async function findProcedure(tx, request) {
   const candidates = await tx.execute(sql`
     SELECT left(v.context_snapshot->>'title', 501) AS title,
+           left(v.plain_text, 2001) AS passage,
+           left(v.context_snapshot->'metadata'->'edition_assertion'->>'value', 201) AS assertion,
            v.context_snapshot->'metadata'->>'procedure_id' AS procedure_id
     FROM dataset.record_versions v
     JOIN dataset.records r ON r.current_version_id = v.id AND r.id = v.record_id
@@ -52,7 +54,7 @@ async function findProcedure(tx, request) {
   `);
   if (candidates.length > durationDiscoveryLimit) return { reason: 'candidate_limit' };
   return discoverDurationProcedure(request.question,
-    candidates.filter(({ procedure_id }) => procedureIdSchema.safeParse(procedure_id).success));
+    candidates.filter(({ procedure_id }) => procedureIdSchema.safeParse(procedure_id).success), request.language);
 }
 
 async function readDuration(tx, request, lock = false) {
@@ -80,7 +82,7 @@ async function readDuration(tx, request, lock = false) {
     result = abstain('evidence_changed');
   } else result = { decision: 'answer', reason: null,
     value: selection.fact, text: selection.text, citations: [selection.citation] };
-  return { procedureId: resolved.id, rows: candidates, truncated, result };
+  return { procedureId: resolved.id, basis: resolved.basis, rows: candidates, truncated, result };
 }
 
 export function prepareExactDuration(request) {

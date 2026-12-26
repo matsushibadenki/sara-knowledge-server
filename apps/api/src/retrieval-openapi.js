@@ -88,7 +88,7 @@ export const retrievalPaths = {
   '/api/v1/search/exact-duration': {
     post: {
       summary: 'Return a unique reviewed duration with its pinned citation',
-      description: 'Accepts a procedure ID or a single question naming a documented field and duration intent. Reads eligible editions and verifies evidence and access before serializing. An unresolved question returns no procedure ID.',
+      description: 'Accepts a procedure ID or a single question about a documented duration. A default recurrence can be resolved from a unique shared subject and approved passage. Rechecks evidence and access before serializing. An unresolved question returns no procedure ID.',
       ...auth(pathScopes),
       'x-allowed-user-roles': pathRoles,
       requestBody: { required: true, content: { 'application/json': { schema: exactDurationRequest.toJSONSchema() } } },

@@ -30,3 +30,34 @@ test('does not resolve partial fields, uncertain scopes or incompatible intents'
     { title: 'Service `worker.readTimeout` or `another field`', procedure_id: 'mixed' },
   ])).toEqual({ id: null, reason: 'unresolved_procedure' });
 });
+
+test('finds a default cadence only when the approved passage corroborates the subject and value', () => {
+  const examples = [
+    ['en', 'Relay Agent', 'How often does the Relay Agent run the job by default?',
+      'The Relay Agent runs the job every 20 seconds by default.'],
+    ['ja', 'Relay エージェント', 'Relay エージェントは既定でどの間隔で処理しますか？',
+      'Relay エージェントは既定で20秒間隔で処理を実行する。'],
+    ['zh-CN', 'Relay 探针', 'Relay 探针默认多久检查一次？', 'Relay 探针默认每隔 20 秒检查一次。'],
+  ];
+  const assertion = JSON.stringify({ operator: 'exact', value: 20, unit: 'second' });
+  for (const [language, subject, question, passage] of examples) {
+    const schedule = { title: subject + ' `worker.cycleLength`', procedure_id: 'schedule', passage, assertion };
+    expect(discoverDurationProcedure(question, [schedule], language)).toEqual({
+      id: 'schedule', operator: 'exact', basis: 'approved_recurrence', reason: null,
+    });
+    expect(discoverDurationProcedure(question, [schedule, { ...schedule, procedure_id: 'other' }], language))
+      .toEqual({ id: null, reason: 'ambiguous_procedure' });
+    expect(discoverDurationProcedure(question, [{ ...schedule, passage: passage.replace('20', '30') }], language))
+      .toEqual({ id: null, reason: 'unresolved_procedure' });
+    expect(discoverDurationProcedure(question.replace('Relay ', ''), [schedule], language))
+      .toEqual({ id: null, reason: 'unresolved_procedure' });
+  }
+  const [language, subject, question, passage] = examples[0];
+  const schedule = { title: subject + ' `worker.cycleLength`', procedure_id: 'schedule', assertion };
+  expect(discoverDurationProcedure(question, [{ ...schedule, passage: passage.replace('runs', 'does not run') }], language))
+    .toEqual({ id: null, reason: 'unresolved_procedure' });
+  expect(discoverDurationProcedure(question + ' Or is this the timeout?', [{ ...schedule, passage }], language))
+    .toEqual({ id: null, reason: 'unresolved_procedure' });
+  expect(discoverDurationProcedure(question + ' `worker.unknownCycle`', [{ ...schedule, passage }], language))
+    .toEqual({ id: null, reason: 'unresolved_procedure' });
+});

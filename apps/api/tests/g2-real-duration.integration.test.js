@@ -106,7 +106,9 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         call('/search/exact-duration', 'POST', status, {
           ...selector, as_of: day, language, ...(version && { expected_version_id: version }),
         }, actor, hook);
-      const titles = [...byId.values()].map(({ id, title }) => ({ procedure_id: id, title }));
+      const titles = [...byId.values()].map(({ id, title, note, fact }) => ({
+        procedure_id: id, title, passage: note, assertion: JSON.stringify(fact),
+      }));
       function eligiblePin({ id, version_id, source_id, source_revision, source_url }) {
         assert.notEqual(version_id, obsolete);
         const entry = byVersion.get(version_id);
@@ -120,7 +122,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         const calls = [];
         const question = item.questions[locale];
         const expected = byId.get(item.target ?? item.id);
-        const routing = discovery ? discoverDurationProcedure(question, titles) : real.resolveRealProcedure(question, language);
+        const routing = discovery ? discoverDurationProcedure(question, titles, language) : real.resolveRealProcedure(question, language);
         let lookups = 0;
         let query = question;
         let evidence = [];
@@ -167,6 +169,7 @@ run('G2 compares natural trilingual questions over unused source documents', asy
               const [pin] = result.data.citations;
               const selected = eligiblePin(pin);
               assert.equal(result.meta.procedure_id, routing.id);
+              assert.equal(initial.basis, routing.basis);
               assert.equal(selected.id, routing.id);
               assert.deepEqual(result.data.value, selected.fact);
               value = result.data.value;
@@ -238,27 +241,35 @@ run('G2 compares natural trilingual questions over unused source documents', asy
       }
       await stillIndexed(obsolete);
 
-      for (const [i, phase] of ['correction', 'withdrawal', 'scope'].entries()) {
-        const fixture = documents[discovery ? i : 0];
-        const published = byId.get(fixture.id);
-        const source = discovery ? published.source : await newSource(fixture);
+      const contextual = additionalQuestions[0];
+      const fixture = discovery ? documents.find(({ id }) => id === contextual.target) : documents[0];
+      let contextualEntry = byId.get(fixture.id);
+      const phases = discovery ? ['competition', 'scope', 'correction', 'withdrawal'] : ['correction', 'withdrawal', 'scope'];
+      for (const phase of phases) {
+        const source = discovery ? contextualEntry.source : await newSource(fixture);
         const id = discovery ? fixture.id : `real-duration-${phase}`;
-        const entry = discovery ? published : await publish(fixture, id, source);
+        const entry = discovery ? contextualEntry : await publish(fixture, id, source);
         const key = (await call('/auth/api-keys', 'POST', 201, {
-          name: id, scopes: ['records:read', 'sources:read'],
+          name: `${id}-${phase}`, scopes: ['records:read', 'sources:read'],
         }, headers)).data;
         const actor = { Authorization: `Bearer ${key.key}` };
         const status = phase === 'scope' ? 403 : 200;
         let prepared = false;
-        const selector = discovery ? { question: fixture.questions[locale] } : { procedure_id: id };
-        const response = await exact(selector, { actor, status, hook: async ({ result, procedureId }) => {
+        const selector = discovery ? { question: contextual.questions[locale] } : { procedure_id: id };
+        let corrected;
+        let competing;
+        const response = await exact(selector, { actor, status, hook: async ({ result, procedureId, basis }) => {
           assert.equal(procedureId, id);
+          if (discovery) assert.equal(basis, 'approved_recurrence');
           assert.equal(result.decision, 'answer');
           assert.deepEqual(result.citations, [entry.pin]);
           assert.deepEqual(result.value, fixture.fact);
           prepared = true;
-          if (phase === 'correction') await call(`/sources/${source.id}`, 'PATCH', 200,
-            { expected_revision: source.revision, title: fixture.title[locale] + ' (corrected)' });
+          if (phase === 'competition') {
+            competing = await newSource(fixture);
+            await publish(fixture, `${id}-other`, competing);
+          } else if (phase === 'correction') corrected = (await call(`/sources/${source.id}`, 'PATCH', 200,
+            { expected_revision: source.revision, title: fixture.title[locale] + ' (corrected)' })).data;
           else if (phase === 'withdrawal') await call(`/sources/${source.id}`, 'DELETE', 200);
           else {
             const [updated] = await sql`UPDATE auth.api_keys SET scopes = ARRAY['records:read']::text[]
@@ -274,8 +285,10 @@ run('G2 compares natural trilingual questions over unused source documents', asy
         } else assert.deepEqual(response.data,
           { decision: 'abstain', reason: 'evidence_changed', value: null, text: null, citations: [] });
         if (discovery && status === 200) assert.equal(response.meta.procedure_id, null);
+        if (competing) await call(`/sources/${competing.id}`, 'DELETE', 200);
+        if (discovery && corrected) contextualEntry = { ...await publish(fixture, id, corrected), source: corrected };
         releases.push({ language, phase, status, prepared, old_index_present: true,
-          result: response.data, error: response.error?.code ?? null });
+          ...(discovery && { question: selector.question }), result: response.data, error: response.error?.code ?? null });
       }
       console.log(`Completed ${language}: ${cases.length * modes.length * arms.length} comparisons`);
     });
@@ -284,10 +297,10 @@ run('G2 compares natural trilingual questions over unused source documents', asy
   for (const [locale, language] of languages.entries()) await compareLocale(language, locale);
   assert.equal(await ollama.identify(), modelDigest);
   assert.equal(observations.length, cases.length * languages.length * modes.length * arms.length);
-  assert.equal(releases.length, 9);
+  assert.equal(releases.length, discovery ? 12 : 9);
   const manifest = {
     model, digest: modelDigest, day, options, caps, budget, releases,
-    ...(discovery && { discovery }),
+    ...(discovery && { discovery, routing_policy: 'reviewed_context' }),
     corpus_sha256: createHash('sha256').update(JSON.stringify(discovery ? { documents, holds, additionalQuestions } : { documents, holds })).digest('hex'),
   };
   await Bun.write(output, [manifest, ...observations].map((row) => JSON.stringify(row)).join('\n') + '\n');

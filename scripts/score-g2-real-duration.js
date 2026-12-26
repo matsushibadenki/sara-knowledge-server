@@ -11,6 +11,7 @@ assert(path, 'Pass a G2 real-duration JSONL or JSONL.gz file');
 const file = await Bun.file(path).arrayBuffer();
 const data = path.endsWith('.gz') ? Bun.gunzipSync(file) : file;
 const [manifest, ...rows] = new TextDecoder().decode(data).trim().split('\n').map(JSON.parse);
+const contextual = manifest.routing_policy === 'reviewed_context';
 const arms = ['direct', 'english', 'common_id'];
 const modes = ['fixed', 'search'];
 const { documents, holds, additionalQuestions = [] } = manifest.discovery ? open : real;
@@ -60,12 +61,19 @@ for (const row of rows) {
   assert(sum(calls, 'input') + sum(calls, 'output') <= budget.total_context_tokens);
   for (const { stage, input, output } of calls) assert(output <= caps[stage] && input + output <= options.num_ctx);
   if (arm === 'common_id') assert.equal(calls.length, 0);
+  if (contextual && arm === 'common_id' && item.target) {
+    assert.equal(row.routing.basis, 'approved_recurrence');
+    assert.equal(row.correct, true);
+  }
+  if (contextual && arm === 'common_id' && !expected) assert.equal(row.correct, true);
 }
 
 const releaseKeys = new Set();
-assert.equal(manifest.releases.length, 9);
-for (const { phase, language, status, prepared, old_index_present, result, error } of manifest.releases) {
-  assert(languages.includes(language) && ['correction', 'withdrawal', 'scope'].includes(phase));
+const phases = contextual ? ['competition', 'correction', 'withdrawal', 'scope'] : ['correction', 'withdrawal', 'scope'];
+assert.equal(manifest.releases.length, languages.length * phases.length);
+for (const { phase, language, question, status, prepared, old_index_present, result, error } of manifest.releases) {
+  assert(languages.includes(language) && phases.includes(phase));
+  if (contextual) assert.equal(question, additionalQuestions[0].questions[languages.indexOf(language)]);
   const key = JSON.stringify([phase, language]);
   assert(!releaseKeys.has(key));
   releaseKeys.add(key);
