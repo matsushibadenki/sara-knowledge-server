@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { cases, languages, readRenderedDuration, resolveAlias } from '../apps/api/tests/support/g2-language-cases.js';
-import { procedureBlock } from '../apps/api/tests/support/g2-language-release.js';
+import { procedureBlock, selectUniqueDuration } from '../apps/api/tests/support/g2-language-release.js';
 
 const path = process.argv[2];
 assert(path, 'Pass a language-routing JSONL or JSONL.gz');
@@ -17,7 +17,8 @@ assert.equal(manifest.corpus_sha256, digest);
 assert.equal(rows.length, (cases.length + 1) * arms.length * modes.length * languages.length);
 const seen = new Set();
 const staleVersions = new Set(rows.flatMap(({ stale }) => stale ? [stale.version_id] : []));
-const guarded = manifest.release_policy === 'verified_procedure_template';
+const uniqueDuration = manifest.release_policy === 'unique_duration';
+const guarded = uniqueDuration || manifest.release_policy === 'verified_procedure_template';
 assert(guarded || manifest.release_policy === undefined, 'Unknown release policy');
 const currentPins = new Map();
 for (const { id, expected } of rows) {
@@ -34,6 +35,7 @@ for (const row of rows) {
   assert(arms.includes(arm) && modes.includes(mode) && languages.includes(language) && suite.has(id));
   const item = suite.get(id);
   const denied = phase === 'denied';
+  const bypass = uniqueDuration && arm === 'common_id';
   if (denied) assert.equal(item.phase, 'corrected');
   const identity = JSON.stringify([id, phase, arm, mode, language]);
   assert(!seen.has(identity));
@@ -55,15 +57,41 @@ for (const row of rows) {
 
   const matched = expected ? evidence.some((pin) => isDeepStrictEqual(pin, expected)) : null;
   assert.equal(row.retrieved, matched);
-  const fact = judgment && { operator: judgment.operator, value: judgment.value, unit: judgment.unit };
+  let fact = judgment && { operator: judgment.operator, value: judgment.value, unit: judgment.unit };
+  let citation = evidence[(judgment?.pick ?? 0) - 1];
   const correctJudgment = expected
     ? isDeepStrictEqual(evidence[(judgment?.pick ?? 0) - 1], expected) && isDeepStrictEqual(fact, item.fact)
     : judgment?.pick === 0 && judgment.operator === 'none' && judgment.value === 0 && judgment.unit === 'none';
-  assert.equal(row.judgment_correct, denied || (expected && !matched) ? null : correctJudgment);
+  assert.equal(row.judgment_correct, denied || bypass || (expected && !matched) ? null : correctJudgment);
   const rendered = row.rendered === null ? null : readRenderedDuration(row.rendered, language);
   const modelRendered = calls.some(({ stage }) => stage === 'rendering');
   let renderingSource = modelRendered ? 'model' : null;
-  if (guarded) {
+  if (bypass) {
+    assert.deepEqual(calls, []);
+    assert.equal(judgment, null);
+    const procedure = denied ? null : resolveAlias(row.question, language);
+    const editions = row.editions;
+    assert.equal(editions === null, denied);
+    const decision = denied ? { reason: null } : selectUniqueDuration(procedure, editions.rows, editions.truncated, language);
+    if (editions) {
+      assert.equal(editions.rows.length, evidence.length);
+      for (const [index, row] of editions.rows.entries()) {
+        const { procedure_id, edition_assertion, ...pin } = row;
+        const origin = currentPins.get(pin.version_id).id;
+        assert.deepEqual(pin, evidence[index]);
+        assert.equal(procedure_id, origin);
+        assert.deepEqual(edition_assertion, { key: 'duration', value: JSON.stringify(suite.get(origin).fact) });
+      }
+    }
+    fact = decision.fact ?? null;
+    citation = decision.citation ?? null;
+    renderingSource = fact ? 'template' : null;
+    assert.equal(row.release_procedure, procedure);
+    assert.equal(row.release_block, decision.reason);
+    assert.equal(row.rendering_source, renderingSource);
+    assert.equal(row.rendered, decision.text ?? null);
+    assert.deepEqual(row.served_fact, fact);
+  } else if (guarded) {
     const procedure = denied ? null : resolveAlias(row.question, language);
     const picked = evidence[(judgment?.pick ?? 0) - 1];
     const origin = currentPins.get(picked?.version_id)?.id;
@@ -84,10 +112,29 @@ for (const row of rows) {
   }
   assert.equal(row.rendering, rendering);
   assert.equal(status, denied ? 'deny' : rendering === 'match' ? 'answer' : 'abstain');
-  assert.deepEqual(served, status === 'answer' ? evidence[judgment.pick - 1] : null);
+  assert.deepEqual(served, status === 'answer' ? citation : null);
   assert.equal(row.correct, denied ? status === 'deny'
     : expected ? status === 'answer' && isDeepStrictEqual(served, expected) && isDeepStrictEqual(rendered, item.fact)
       : status === 'abstain');
+}
+
+if (uniqueDuration) {
+  const controls = manifest.conflict_controls;
+  assert.equal(controls.length, 9);
+  const keys = new Set();
+  for (const { phase, language, mode, procedure, rows, truncated, result } of controls) {
+    assert(languages.includes(language) && suite.has(procedure) && modes.includes(mode));
+    assert(phase === 'conflict' || (phase === 'truncated' && mode === 'search'));
+    const key = JSON.stringify([phase, mode, language]);
+    assert(!keys.has(key));
+    keys.add(key);
+    assert.equal(truncated, phase === 'truncated');
+    assert.equal(rows.length, truncated ? manifest.budget.top_k : 2);
+    assert.equal(new Set(rows.map((row) => row.edition_assertion.value)).size, rows.length);
+    assert(rows.every((row) => row.procedure_id === procedure && !staleVersions.has(row.version_id)));
+    assert.deepEqual(result, { reason: 'ambiguous_evidence' });
+    assert.deepEqual(result, selectUniqueDuration(procedure, rows, truncated, language));
+  }
 }
 
 function summarize(group) {
@@ -113,6 +160,8 @@ function summarize(group) {
     procedure_mismatches_blocked: count((r) => r.release_block === 'procedure_mismatch'),
     unresolved_procedures_blocked: count((r) => r.release_block === 'unresolved_procedure'),
     template_renderings: count((r) => r.rendering_source === 'template'),
+    missing_evidence_holds: count((r) => r.release_block === 'missing_evidence'),
+    unresolved_procedure_holds: count((r) => r.release_block === 'unresolved_procedure'),
     lifecycle_controls: count((r) => r.indexed_control),
     stale_returns: 0,
     unauthorized_returns: 0,

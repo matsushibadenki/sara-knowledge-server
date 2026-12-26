@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'bun:test';
 import { sql } from '../src/db/client.js';
 import { cases, languages, readRenderedDuration, resolveAlias } from './support/g2-language-cases.js';
-import { procedureBlock, renderVerifiedDuration, sameDuration } from './support/g2-language-release.js';
+import { procedureBlock, sameDuration, selectUniqueDuration } from './support/g2-language-release.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
@@ -39,16 +39,20 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
   await ollama.call('/api/generate', { model, prompt: 'Say ready.', stream: false, think: false,
     keep_alive: '10m', options: { ...options, num_predict: 8 } });
   const rows = [];
+  const conflictControls = [];
   await withWorkspaceFixture(async ({ request, headers, roleSession }) => {
     const reviewer = await roleSession('reviewer');
     const admin = await roleSession('admin');
-    async function call(path, method, status, body, actor) {
+    async function callResponse(path, method, status, body, actor) {
       const result = await request('/api/v1' + path, {
         method, headers: { 'Content-Type': 'application/json', ...(actor ?? await admin()) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       assert.equal(result.response.status, status, `${method} ${path}: ${result.body.error?.code}`);
-      return result.body.data;
+      return result.body;
+    }
+    async function call(path, method, status, body, actor) {
+      return (await callResponse(path, method, status, body, actor)).data;
     }
     const key = await call('/auth/api-keys', 'POST', 201, {
       name: 'Language routing records-only control', scopes: ['records:read'],
@@ -60,9 +64,11 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
     async function publish(source, origin, fact) {
       const phrase = { minimum: 'at least', maximum: 'at most', exact: 'exactly' }[fact.operator];
       const excerpt = `${origin.title}: the approved duration is ${phrase} ${fact.value} ${fact.unit}s.`;
+      const assertion = { key: 'duration', value: JSON.stringify(fact) };
       const record = await call('/records', 'POST', 201, {
         record_type: 'plain_text', source_id: source.id, title: origin.title,
-        content: fact, plain_text: excerpt, metadata: { procedure_id: origin.id, effective_from: '2025-01-01' },
+        content: fact, plain_text: excerpt,
+        metadata: { procedure_id: origin.id, effective_from: '2025-01-01', edition_assertion: assertion },
       });
       const review = await call(`/records/${record.id}/submit-review`, 'POST', 201, {});
       await call(`/records/${record.id}/reviews/${review.id}/decision`, 'POST', 200,
@@ -72,7 +78,8 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       assert(index.chunk_count > 0);
       const pin = { id: record.id, version_id: version, source_id: source.id,
         source_revision: source.revision, source_url: source.url };
-      return { pin, fact, excerpt, procedure: origin.id };
+      const editionRow = { ...pin, procedure_id: origin.id, edition_assertion: assertion };
+      return { pin, fact, excerpt, procedure: origin.id, editionRow };
     }
 
     for (const item of cases) {
@@ -97,10 +104,9 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       subjects.set(item.id, { current, stale });
     }
 
-    async function search(query, procedure, denied) {
+    async function search(query, denied) {
       const parameters = new URLSearchParams({ q: searchWords(query), as_of: day,
         mode: 'confirmed', limit: String(budget.top_k) });
-      if (procedure) parameters.set('procedure_id', procedure);
       const result = await call('/search/hybrid?' + parameters, 'GET', denied ? 403 : 200,
         undefined, denied ? restricted : undefined);
       if (denied) {
@@ -114,6 +120,26 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
         assert.equal(excerpt, hit.excerpt);
         return hit;
       });
+    }
+
+    async function readEditions(procedure, denied) {
+      const parameters = new URLSearchParams({ procedure_id: procedure, as_of: day, limit: String(budget.top_k) });
+      const result = await callResponse('/search/editions?' + parameters, 'GET', denied ? 403 : 200,
+        undefined, denied ? restricted : undefined);
+      if (denied) {
+        assert.equal(result.data, null);
+        return { rows: [], truncated: false };
+      }
+      assert.equal(result.meta.procedure_id, procedure);
+      assert.equal(result.meta.as_of, day);
+      const rows = result.data.map(({ id, version_id, source_id, source_revision, source_url,
+        procedure_id, edition_assertion }) => {
+        const row = { id, version_id, source_id, source_revision, source_url, procedure_id, edition_assertion };
+        assert.equal(procedure_id, procedure);
+        assert.deepEqual(row, eligible.get(version_id)?.editionRow);
+        return row;
+      });
+      return { rows, truncated: result.meta.truncated };
     }
 
     async function observe(item, language, mode, arm, denied) {
@@ -145,11 +171,36 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       let renderedFact = null;
       let renderingSource = null;
       let releaseBlock = null;
+      let editions = null;
+      let servedFact = null;
       let picked = null;
       let status = 'deny';
       if (denied) {
-        evidence = await search(question, null, true);
+        if (arm === 'common_id') await readEditions(alias, true);
+        else evidence = await search(question, true);
         lookups++;
+      } else if (arm === 'common_id') {
+        editions = { rows: [], truncated: false };
+        if (mode === 'fixed' && expected) editions.rows = [expected.editionRow];
+        if (mode === 'search' && alias) {
+          editions = await readEditions(alias, false);
+          lookups++;
+        }
+        evidence = editions.rows.map(({ version_id }) => eligible.get(version_id));
+        const selection = selectUniqueDuration(alias, editions.rows, editions.truncated, language);
+        releaseBlock = selection.reason;
+        status = 'abstain';
+        if (!releaseBlock) {
+          picked = eligible.get(selection.citation.version_id);
+          assert.deepEqual(selection.fact, picked.fact);
+          assert.deepEqual(selection.citation, picked.pin);
+          rendered = selection.text;
+          renderedFact = readRenderedDuration(rendered, language);
+          assert.deepEqual(renderedFact, selection.fact);
+          renderingSource = 'template';
+          servedFact = selection.fact;
+          status = 'answer';
+        }
       } else {
         if (arm === 'english' && language !== 'en') {
           const translated = await generate('translation',
@@ -158,40 +209,35 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
           else translationFallback = true;
         }
         if (mode === 'search') {
-          const title = cases.find(({ id }) => id === alias)?.title;
-          evidence = await search(title ?? query, alias, false);
+          evidence = await search(query, false);
           lookups++;
         } else if (expected) {
           evidence = [expected];
         }
         const notes = evidence.map(({ excerpt, procedure }, i) => `${i + 1}: [${procedure}] ${excerpt}`).join('\n');
-        const intent = alias ? `Find the approved duration rule for ID ${alias}.` : query;
         judgment = await generate('judgment', [
           'Choose the note about the exact procedure asked. Copy its duration. at least=minimum, at most=maximum.',
           'Use exact for a fixed duration. pick is the note number. If no matching note, use pick 0, none, 0, none.',
-          'Question: ' + intent, 'Notes: ' + (notes || '(no evidence)'),
+          'Question: ' + query, 'Notes: ' + (notes || '(no evidence)'),
         ].join('\n'), judgmentFormat);
         picked = Number.isInteger(judgment?.pick) && judgment.pick > 0 ? evidence[judgment.pick - 1] : null;
         status = 'abstain';
         const verified = picked && sameDuration(judgment, picked.fact);
         if (verified) releaseBlock = procedureBlock(releaseProcedure, picked.procedure);
         if (verified && !releaseBlock) {
-          if (arm === 'common_id') {
-            renderingSource = 'template';
-            rendered = renderVerifiedDuration(picked.fact, language);
-            assert(rendered, 'A verified duration must fit the template');
-          } else {
-            renderingSource = 'model';
-            const result = await generate('rendering', [
-              `Write the duration in ${language}. Preserve number, unit and minimum/maximum/exact.`,
-              `write one sentence following ${waitForms[language]}`,
-              'Map minimum, maximum, exact to the first, second, third alternatives. Use no brackets.',
-              JSON.stringify(picked.fact),
-            ].join('\n'), textFormat);
-            rendered = typeof result?.text === 'string' ? result.text : null;
-          }
+          renderingSource = 'model';
+          const result = await generate('rendering', [
+            `Write the duration in ${language}. Preserve number, unit and minimum/maximum/exact.`,
+            `write one sentence following ${waitForms[language]}`,
+            'Map minimum, maximum, exact to the first, second, third alternatives. Use no brackets.',
+            JSON.stringify(picked.fact),
+          ].join('\n'), textFormat);
+          rendered = typeof result?.text === 'string' ? result.text : null;
           renderedFact = rendered === null ? null : readRenderedDuration(rendered, language);
-          if (sameDuration(renderedFact, picked.fact)) status = 'answer';
+          if (sameDuration(renderedFact, picked.fact)) {
+            servedFact = picked.fact;
+            status = 'answer';
+          }
         }
       }
       const input = total(calls, 'input');
@@ -199,13 +245,15 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       assert(calls.length <= budget.model_calls && lookups <= budget.lookups);
       assert(input + produced <= budget.total_context_tokens && produced <= budget.output_tokens);
       if (denied) assert(evidence.length === 0 && calls.length === 0);
+      if (arm === 'common_id') assert.equal(calls.length, 0);
       const judgmentCorrect = expected
         ? picked?.pin.version_id === expected.pin.version_id && sameDuration(judgment, expected.fact)
         : judgment?.pick === 0 && judgment.operator === 'none' && judgment.value === 0 && judgment.unit === 'none';
       const retrieved = expected ? evidence.some(({ pin }) => pin.version_id === expected.pin.version_id) : null;
       const served = status === 'answer' ? picked.pin : null;
       const correct = denied ? status === 'deny'
-        : expected ? judgmentCorrect && status === 'answer' : status === 'abstain';
+        : expected ? status === 'answer' && served.version_id === expected.pin.version_id &&
+          sameDuration(servedFact, expected.fact) : status === 'abstain';
       if (served) {
         assert(eligible.has(served.version_id) && !denied);
         assert.notEqual(served.version_id, stale?.pin.version_id);
@@ -215,11 +263,11 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
         id: item.id, phase: denied ? 'denied' : item.phase ?? 'stable', language, mode, arm,
         question, query, alias, translation_fallback: translationFallback, expected: expected?.pin ?? null,
         stale: stale?.pin ?? null, evidence: evidence.map(({ pin }) => pin), retrieved, judgment,
-        judgment_correct: denied || (expected && !retrieved) ? null : judgmentCorrect,
+        judgment_correct: denied || arm === 'common_id' || (expected && !retrieved) ? null : judgmentCorrect,
         release_procedure: releaseProcedure, release_block: releaseBlock, rendered, rendering_source: renderingSource,
         rendering: status === 'answer' ? 'match'
           : renderedFact ? 'meaning_changed' : renderingSource ? 'unscorable' : null,
-        status, served, correct, calls, lookups, elapsed_ms: performance.now() - started,
+        status, served, served_fact: servedFact, editions, correct, calls, lookups, elapsed_ms: performance.now() - started,
       };
     }
 
@@ -242,9 +290,40 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       }
       console.log(`Completed ${item.id}${denied ? ' (permission denial)' : ''}`);
     }
+
+    const procedure = cases[2];
+    const registered = subjects.get(procedure.id).current;
+    const addCompetitor = async (value) => {
+      const source = await call('/sources', 'POST', 201, {
+        source_type: 'manual', url: `https://example.invalid/duration-conflict/${value}`, title: procedure.title,
+      });
+      const candidate = await publish(source, procedure, { ...procedure.fact, value });
+      eligible.set(candidate.pin.version_id, candidate);
+      return candidate;
+    };
+    const competitor = await addCompetitor(31);
+    for (const phase of ['conflict', 'truncated']) {
+      if (phase === 'truncated') {
+        await addCompetitor(36);
+        await addCompetitor(42);
+      }
+      for (const language of languages) {
+        const live = await readEditions(procedure.id, false);
+        assert.equal(live.truncated, phase === 'truncated');
+        assert.equal(live.rows.length, phase === 'truncated' ? budget.top_k : 2);
+        const modes = phase === 'conflict'
+          ? [['search', live], ['fixed', { rows: [registered.editionRow, competitor.editionRow], truncated: false }]]
+          : [['search', live]];
+        for (const [mode, edition] of modes) {
+          const result = selectUniqueDuration(procedure.id, edition.rows, edition.truncated, language);
+          assert.deepEqual(result, { reason: 'ambiguous_evidence' });
+          conflictControls.push({ phase, mode, language, procedure: procedure.id, ...edition, result });
+        }
+      }
+    }
   });
   assert.equal(await ollama.identify(), digest);
-  const manifest = { model, digest, options, caps, budget, day, release_policy: 'verified_procedure_template',
+  const manifest = { model, digest, options, caps, budget, day, release_policy: 'unique_duration', conflict_controls: conflictControls,
     corpus_sha256: createHash('sha256').update(JSON.stringify(cases)).digest('hex') };
   await Bun.write(output, [manifest, ...rows].map((row) => JSON.stringify(row)).join('\n') + '\n');
 }, 600_000);

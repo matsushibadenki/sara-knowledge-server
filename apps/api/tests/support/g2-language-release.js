@@ -30,3 +30,26 @@ export function renderVerifiedDuration({ operator, value, unit }, language) {
   if (language === 'ja') return `時間は${value}${label}${bound}です。`;
   return `时长${bound}${value}${label}。`;
 }
+
+export function selectUniqueDuration(procedure, rows, truncated, language) {
+  if (!procedure) return { reason: 'unresolved_procedure' };
+  if (truncated || rows.length > 1) return { reason: 'ambiguous_evidence' };
+  if (!rows.length) return { reason: 'missing_evidence' };
+
+  const [row] = rows;
+  if (procedureBlock(procedure, row.procedure_id)) return { reason: 'procedure_mismatch' };
+  if (row.edition_assertion?.key !== 'duration') return { reason: 'invalid_evidence' };
+  let fact;
+  try { fact = JSON.parse(row.edition_assertion.value); } catch { return { reason: 'invalid_evidence' }; }
+  if (!fact || Object.keys(fact).length !== 3) return { reason: 'invalid_evidence' };
+  const text = renderVerifiedDuration(fact, language);
+  if (!text) return { reason: 'invalid_evidence' };
+
+  const { id, version_id, source_id, source_revision, source_url } = row;
+  if (![id, version_id, source_id].every((id) => typeof id === 'string' && id) ||
+    !Number.isSafeInteger(source_revision) || source_revision < 1 ||
+    typeof source_url !== 'string' || !URL.canParse(source_url) || !['http:', 'https:'].includes(new URL(source_url).protocol)) {
+    return { reason: 'invalid_evidence' };
+  }
+  return { reason: null, fact, text, citation: { id, version_id, source_id, source_revision, source_url } };
+}
