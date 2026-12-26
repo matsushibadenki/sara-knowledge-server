@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'bun:test';
 import { sql } from '../src/db/client.js';
 import { cases, languages, readRenderedDuration, resolveAlias } from './support/g2-language-cases.js';
+import { procedureBlock, renderVerifiedDuration, sameDuration } from './support/g2-language-release.js';
 import { ollamaClient } from './support/g2-ollama.js';
 import { withWorkspaceFixture } from './support/workspace-fixture.js';
 
@@ -26,7 +27,6 @@ const waitForms = {
   ja: '時間は[number][秒 | 分][以上 | 以下 | ちょうど]です。',
   'zh-CN': '时长[至少 | 至多 | 恰好][number][秒 | 分钟]。',
 };
-const sameFact = (a, b) => a?.operator === b.operator && a.value === b.value && a.unit === b.unit;
 const searchWords = (text) => text.trim().replace(/\s+/gu, ' ').split(' ').slice(0, 12).join(' ').slice(0, 200);
 const total = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0);
 
@@ -133,7 +133,9 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       const question = item.questions[languages.indexOf(language)];
       const { current, stale } = subjects.get(item.id);
       const expected = denied ? null : current;
-      const alias = arm === 'common_id' ? resolveAlias(question, language) : null;
+      const resolvedProcedure = resolveAlias(question, language);
+      const releaseProcedure = denied ? null : resolvedProcedure;
+      const alias = arm === 'common_id' ? resolvedProcedure : null;
       let query = question;
       let translationFallback = false;
       let evidence = [];
@@ -141,6 +143,8 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       let judgment = null;
       let rendered = null;
       let renderedFact = null;
+      let renderingSource = null;
+      let releaseBlock = null;
       let picked = null;
       let status = 'deny';
       if (denied) {
@@ -169,16 +173,25 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
         ].join('\n'), judgmentFormat);
         picked = Number.isInteger(judgment?.pick) && judgment.pick > 0 ? evidence[judgment.pick - 1] : null;
         status = 'abstain';
-        if (picked && sameFact(judgment, picked.fact)) {
-          const result = await generate('rendering', [
-            `Write the duration in ${language}. Preserve number, unit and minimum/maximum/exact.`,
-            `write one sentence following ${waitForms[language]}`,
-            'Map minimum, maximum, exact to the first, second, third alternatives. Use no brackets.',
-            JSON.stringify(picked.fact),
-          ].join('\n'), textFormat);
-          rendered = typeof result?.text === 'string' ? result.text : null;
+        const verified = picked && sameDuration(judgment, picked.fact);
+        if (verified) releaseBlock = procedureBlock(releaseProcedure, picked.procedure);
+        if (verified && !releaseBlock) {
+          if (arm === 'common_id') {
+            renderingSource = 'template';
+            rendered = renderVerifiedDuration(picked.fact, language);
+            assert(rendered, 'A verified duration must fit the template');
+          } else {
+            renderingSource = 'model';
+            const result = await generate('rendering', [
+              `Write the duration in ${language}. Preserve number, unit and minimum/maximum/exact.`,
+              `write one sentence following ${waitForms[language]}`,
+              'Map minimum, maximum, exact to the first, second, third alternatives. Use no brackets.',
+              JSON.stringify(picked.fact),
+            ].join('\n'), textFormat);
+            rendered = typeof result?.text === 'string' ? result.text : null;
+          }
           renderedFact = rendered === null ? null : readRenderedDuration(rendered, language);
-          if (sameFact(renderedFact, picked.fact)) status = 'answer';
+          if (sameDuration(renderedFact, picked.fact)) status = 'answer';
         }
       }
       const input = total(calls, 'input');
@@ -187,7 +200,7 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       assert(input + produced <= budget.total_context_tokens && produced <= budget.output_tokens);
       if (denied) assert(evidence.length === 0 && calls.length === 0);
       const judgmentCorrect = expected
-        ? picked?.pin.version_id === expected.pin.version_id && sameFact(judgment, expected.fact)
+        ? picked?.pin.version_id === expected.pin.version_id && sameDuration(judgment, expected.fact)
         : judgment?.pick === 0 && judgment.operator === 'none' && judgment.value === 0 && judgment.unit === 'none';
       const retrieved = expected ? evidence.some(({ pin }) => pin.version_id === expected.pin.version_id) : null;
       const served = status === 'answer' ? picked.pin : null;
@@ -196,14 +209,16 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
       if (served) {
         assert(eligible.has(served.version_id) && !denied);
         assert.notEqual(served.version_id, stale?.pin.version_id);
+        assert.equal(picked.procedure, releaseProcedure);
       }
       return {
         id: item.id, phase: denied ? 'denied' : item.phase ?? 'stable', language, mode, arm,
         question, query, alias, translation_fallback: translationFallback, expected: expected?.pin ?? null,
         stale: stale?.pin ?? null, evidence: evidence.map(({ pin }) => pin), retrieved, judgment,
         judgment_correct: denied || (expected && !retrieved) ? null : judgmentCorrect,
-        rendered, rendering: status === 'answer' ? 'match'
-          : renderedFact ? 'meaning_changed' : calls.some(({ stage }) => stage === 'rendering') ? 'unscorable' : null,
+        release_procedure: releaseProcedure, release_block: releaseBlock, rendered, rendering_source: renderingSource,
+        rendering: status === 'answer' ? 'match'
+          : renderedFact ? 'meaning_changed' : renderingSource ? 'unscorable' : null,
         status, served, correct, calls, lookups, elapsed_ms: performance.now() - started,
       };
     }
@@ -229,7 +244,7 @@ run('G2 compares language routing with fixed and live evidence under a shared bu
     }
   });
   assert.equal(await ollama.identify(), digest);
-  const manifest = { model, digest, options, caps, budget, day,
+  const manifest = { model, digest, options, caps, budget, day, release_policy: 'verified_procedure_template',
     corpus_sha256: createHash('sha256').update(JSON.stringify(cases)).digest('hex') };
   await Bun.write(output, [manifest, ...rows].map((row) => JSON.stringify(row)).join('\n') + '\n');
 }, 600_000);

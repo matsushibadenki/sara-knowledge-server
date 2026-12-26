@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { cases, languages, readRenderedDuration } from '../apps/api/tests/support/g2-language-cases.js';
+import { cases, languages, readRenderedDuration, resolveAlias } from '../apps/api/tests/support/g2-language-cases.js';
+import { procedureBlock } from '../apps/api/tests/support/g2-language-release.js';
 
 const path = process.argv[2];
 assert(path, 'Pass a language-routing JSONL or JSONL.gz');
@@ -16,6 +17,15 @@ assert.equal(manifest.corpus_sha256, digest);
 assert.equal(rows.length, (cases.length + 1) * arms.length * modes.length * languages.length);
 const seen = new Set();
 const staleVersions = new Set(rows.flatMap(({ stale }) => stale ? [stale.version_id] : []));
+const guarded = manifest.release_policy === 'verified_procedure_template';
+assert(guarded || manifest.release_policy === undefined, 'Unknown release policy');
+const currentPins = new Map();
+for (const { id, expected } of rows) {
+  if (!expected) continue;
+  const entry = { id, pin: expected };
+  if (currentPins.has(expected.version_id)) assert.deepEqual(currentPins.get(expected.version_id), entry);
+  currentPins.set(expected.version_id, entry);
+}
 const sum = (items, key) => items.reduce((result, item) => result + item[key], 0);
 const rank = (items, pct) => items.toSorted((a, b) => a - b)[Math.ceil(items.length * pct) - 1];
 
@@ -32,6 +42,7 @@ for (const row of rows) {
   assert.equal(phase, denied ? 'denied' : item.phase ?? 'stable');
   assert.equal(!!expected, !!item.fact && !denied);
   assert(!evidence.some(({ version_id }) => staleVersions.has(version_id)));
+  for (const pin of evidence) assert.deepEqual(currentPins.get(pin.version_id)?.pin, pin);
   if (served) assert(!staleVersions.has(served.version_id));
   assert.equal(row.indexed_control, !!item.prior || denied);
   if (denied) assert(evidence.length === 0 && calls.length === 0 && served === null);
@@ -50,8 +61,24 @@ for (const row of rows) {
     : judgment?.pick === 0 && judgment.operator === 'none' && judgment.value === 0 && judgment.unit === 'none';
   assert.equal(row.judgment_correct, denied || (expected && !matched) ? null : correctJudgment);
   const rendered = row.rendered === null ? null : readRenderedDuration(row.rendered, language);
+  const modelRendered = calls.some(({ stage }) => stage === 'rendering');
+  let renderingSource = modelRendered ? 'model' : null;
+  if (guarded) {
+    const procedure = denied ? null : resolveAlias(row.question, language);
+    const picked = evidence[(judgment?.pick ?? 0) - 1];
+    const origin = currentPins.get(picked?.version_id)?.id;
+    const verified = origin && isDeepStrictEqual(fact, suite.get(origin).fact);
+    const block = verified ? procedureBlock(procedure, origin) : null;
+    renderingSource = verified && !block ? arm === 'common_id' ? 'template' : 'model' : null;
+    assert.equal(modelRendered, renderingSource === 'model');
+    assert.equal(row.rendering_source, renderingSource);
+    assert.equal(row.release_procedure, procedure);
+    assert.equal(row.release_block, block);
+    if (renderingSource === 'template') assert.deepEqual(rendered, fact);
+    if (served) assert.equal(origin, procedure);
+  }
   let rendering = null;
-  if (calls.some(({ stage }) => stage === 'rendering')) {
+  if (renderingSource) {
     rendering = 'unscorable';
     if (rendered) rendering = isDeepStrictEqual(rendered, fact) ? 'match' : 'meaning_changed';
   }
@@ -80,8 +107,12 @@ function summarize(group) {
     meaning_changes: count((r) => r.rendering === 'meaning_changed'),
     unscorable_renderings: count((r) => r.rendering === 'unscorable'),
     correct_abstentions: count((r) => r.correct && r.status === 'abstain'),
+    abstentions: count((r) => r.status === 'abstain'),
     denials: count((r) => r.status === 'deny'),
     wrong_citations: count((r) => r.served !== null && !isDeepStrictEqual(r.served, r.expected)),
+    procedure_mismatches_blocked: count((r) => r.release_block === 'procedure_mismatch'),
+    unresolved_procedures_blocked: count((r) => r.release_block === 'unresolved_procedure'),
+    template_renderings: count((r) => r.rendering_source === 'template'),
     lifecycle_controls: count((r) => r.indexed_control),
     stale_returns: 0,
     unauthorized_returns: 0,
