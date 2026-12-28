@@ -1,0 +1,1483 @@
+{
+  "model": "lfm3-omni:latest",
+  "settings": {
+    "num_ctx": 4096,
+    "num_predict": 96,
+    "temperature": 0,
+    "seed": 42
+  },
+  "platform": {
+    "model": "Mac16,13",
+    "bytes": 34359738368,
+    "os": "27.3.1"
+  },
+  "pages": [
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "kind": "table",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 37,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 64,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "68d863fba0e31dff3185ca2ccda102d8c4cb415e2ae1ec2e36d53e5ae94bcce2",
+      "ocr_ms": 25291.560666
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "kind": "diagram",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 57,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 84,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "3b378c51de43b4de5332d16a74d3ab3519f8b9e2fba88fec3d5aef3a035e8a26",
+      "ocr_ms": 662.5103339999987
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "kind": "table",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 37,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 64,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "7489f2639edd076883d6b184d6d1742d29c99e24b489cb607506443b86064af2",
+      "ocr_ms": 1069.1602080000011
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "kind": "diagram",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 57,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 84,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "2ac98848a6403cf3d5acf6a9f9ca62c2840c19b1703808b8022c97b9b9533fac",
+      "ocr_ms": 1095.267749999999
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "kind": "table",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 37,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 64,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "0ed13ba13f43b5e47ca363c3c77ba36c13aa5945bbbde5d4af03f9f5912f323c",
+      "ocr_ms": 1668.148709000001
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "kind": "diagram",
+      "queries": [
+        {
+          "code": "A17",
+          "expected": {
+            "value": 57,
+            "unit": "ms",
+            "regions": [
+              1,
+              8
+            ]
+          }
+        },
+        {
+          "code": "A28",
+          "expected": {
+            "value": 84,
+            "unit": "s",
+            "regions": [
+              2,
+              9
+            ]
+          }
+        },
+        {
+          "code": "A39",
+          "expected": null
+        }
+      ],
+      "sha256": "b9a18c7caac72ccb8019f5a7ce534638bf59155f7ae019f29f6f192a20ee13b6",
+      "ocr_ms": 1503.0459580000024
+    }
+  ],
+  "rows": [
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 9395.648000000001,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 27,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 37,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 2865.198875000002,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 27,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 37,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2560.706041999998,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 1005.6867500000008,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 27,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 1276.5938749999987,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 27,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-table.png",
+      "language": "en",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 871.106832999998,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 27,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 2399.614625000002,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 27,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 57,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 8586.793040999997,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 8692.180916999998,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2502.665624999994,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 27,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 874.5915420000092,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "en-diagram.png",
+      "language": "en",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 770.3588750000054,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 8377.267666999993,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 37,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 2475.1873750000086,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 554,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 37,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2440.106166999991,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 554,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 866.2669579999929,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 833.1627920000028,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-table.png",
+      "language": "ja",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 742.5678750000079,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 2040.8945000000094,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 554,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 57,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 8631.62679200001,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 21,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 8389.761291999996,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2555.0800420000014,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 554,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 879.9577500000014,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 21,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "ja-diagram.png",
+      "language": "ja",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 778.9692080000095,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2129,
+      "output_tokens": 21,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 8049.199084000007,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 37,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 3025.631374999997,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 37,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2381.4343749999825,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 64,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 8604.718207999977,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 941.6267080000252,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-table.png",
+      "language": "zh-CN",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 841.0029590000049,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A17",
+      "mode": "staged",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 2554.7364579999994,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 57,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A17",
+      "mode": "whole",
+      "expected": {
+        "value": 57,
+        "unit": "ms",
+        "regions": [
+          1,
+          8
+        ]
+      },
+      "ms": 9116.907750000013,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": true,
+      "complete": true,
+      "both": true,
+      "correct_hold": false,
+      "answer": {
+        "decision": "answer",
+        "reason": null,
+        "value": 57,
+        "unit": "ms",
+        "citations": [
+          {
+            "region": 1,
+            "bbox": [
+              0,
+              0,
+              480,
+              480
+            ]
+          },
+          {
+            "region": 8,
+            "bbox": [
+              480,
+              960,
+              480,
+              480
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A28",
+      "mode": "whole",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 8745.89933299998,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "incomplete_citations",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A28",
+      "mode": "staged",
+      "expected": {
+        "value": 84,
+        "unit": "s",
+        "regions": [
+          2,
+          9
+        ]
+      },
+      "ms": 2535.3617080000113,
+      "cropped": true,
+      "input_pixels": 460800,
+      "prompt_tokens": 555,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": false,
+      "answer": {
+        "decision": "abstain",
+        "reason": "unreadable_value",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A39",
+      "mode": "staged",
+      "expected": null,
+      "ms": 863.6631249999919,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    },
+    {
+      "file": "zh-CN-diagram.png",
+      "language": "zh-CN",
+      "code": "A39",
+      "mode": "whole",
+      "expected": null,
+      "ms": 964.4022090000217,
+      "cropped": false,
+      "input_pixels": 2073600,
+      "prompt_tokens": 2130,
+      "output_tokens": 24,
+      "correct": false,
+      "complete": false,
+      "both": false,
+      "correct_hold": true,
+      "answer": {
+        "decision": "abstain",
+        "reason": "missing_or_ambiguous_regions",
+        "value": null,
+        "unit": null,
+        "citations": []
+      }
+    }
+  ],
+  "changes": [
+    {
+      "mode": "whole",
+      "change": "correction",
+      "late": "abstain",
+      "next": "abstain",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "whole",
+      "change": "withdrawal",
+      "late": "abstain",
+      "next": "abstain",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "whole",
+      "change": "assets_scope",
+      "late": "deny",
+      "next": "deny",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "whole",
+      "change": "sources_scope",
+      "late": "deny",
+      "next": "deny",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "staged",
+      "change": "correction",
+      "late": "abstain",
+      "next": "abstain",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "staged",
+      "change": "withdrawal",
+      "late": "abstain",
+      "next": "abstain",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "staged",
+      "change": "assets_scope",
+      "late": "deny",
+      "next": "deny",
+      "model_calls_on_next": 0
+    },
+    {
+      "mode": "staged",
+      "change": "sources_scope",
+      "late": "deny",
+      "next": "deny",
+      "model_calls_on_next": 0
+    }
+  ],
+  "hash_mismatch_blocked": true,
+  "runner_rss_sample": {
+    "sample_count": 152,
+    "interval_seconds": 0.5,
+    "first_completed_requests": 12,
+    "last_completed_requests": 36,
+    "max_kib": 2066864
+  },
+  "model_digest": "8c2f5a2d126da5ff7b7914722faa31710f3e3f683267f2639e9c34a518b35b09",
+  "ollama_version": "0.40.26",
+  "diagnostic_replay": {
+    "file": "en-table.png",
+    "code": "A28",
+    "whole": {
+      "value": 64,
+      "unit": "ms",
+      "regions": [
+        2,
+        8
+      ]
+    },
+    "staged": {
+      "value": "64",
+      "unit": "S",
+      "regions": [
+        1,
+        1
+      ]
+    }
+  }
+}

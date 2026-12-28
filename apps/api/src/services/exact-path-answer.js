@@ -67,7 +67,7 @@ async function readPath(tx, request, lock = false) {
   return resolvePath(request.path, rows);
 }
 
-async function lockAccess(tx, auth, workspaceId) {
+async function lockAccess(tx, auth, workspaceId, scopes) {
   const [membership] = await tx.execute(sql`
     SELECT m.role FROM auth.workspace_memberships m
     JOIN auth.users u ON u.id = m.user_id
@@ -87,7 +87,7 @@ async function lockAccess(tx, auth, workspaceId) {
   `);
   const expiresAt = key?.expires === null ? Infinity : key?.expires * 1000;
   if (!key || !(expiresAt > Date.now())) return { status: 401 };
-  const allowed = pathScopes.every((scope) => hasRequiredScope(key.scopes, scope));
+  const allowed = scopes.every((scope) => hasRequiredScope(key.scopes, scope));
   return { status: allowed ? 200 : 403, expiresAt };
 }
 
@@ -98,12 +98,12 @@ export function prepareExactPath(request) {
   });
 }
 
-export function withVerifiedEvidenceRelease({ auth, workspaceId, serialize }, resolve) {
+export function withVerifiedEvidenceRelease({ auth, workspaceId, serialize, scopes = pathScopes }, resolve) {
   // Use one repeatable snapshot for the final access and evidence checks.
   // Writers to the rows we return cannot commit while we assemble the body.
   return db.transaction(async (tx) => {
     await lockBudget(tx);
-    const { status, expiresAt } = await lockAccess(tx, auth, workspaceId);
+    const { status, expiresAt } = await lockAccess(tx, auth, workspaceId, scopes);
     if (status !== 200) return serialize(status);
     const outcome = await resolve(tx);
     if (!(expiresAt > Date.now())) return serialize(401);
