@@ -25,6 +25,9 @@ const sum = (items, key) => items.reduce((total, item) => total + item[key], 0);
 assert.deepEqual(manifest.options, options);
 assert.deepEqual(manifest.caps, caps);
 assert.deepEqual(manifest.budget, budget);
+if (manifest.diagnostic === true) {
+  assert.deepEqual(manifest.corpus_source_urls, [...new Set(documents.flatMap(({ urls }) => urls))].sort());
+}
 const corpus = manifest.discovery ? { documents, holds, additionalQuestions } : { documents, holds };
 assert.equal(manifest.corpus_sha256, createHash('sha256').update(JSON.stringify(corpus)).digest('hex'));
 assert.equal(rows.length, cases.size * languages.length * arms.length * modes.length);

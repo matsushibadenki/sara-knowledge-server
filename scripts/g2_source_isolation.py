@@ -1,6 +1,7 @@
 """Shared source and approval checks for G2 review, model runs and scoring."""
 import argparse
 from datetime import date
+from functools import lru_cache
 import gzip
 import hashlib
 import json
@@ -22,6 +23,7 @@ PYTHON_REFERENCE_LOCALES = ("", "ja/", "zh-cn/")
 PYTHON_REFERENCE_PATH = re.compile(r"(?:(?:ja|zh-cn)/)?([0-9]+\.[0-9]+/library/[a-zA-Z0-9_.-]+\.html)")
 
 
+@lru_cache(maxsize=4096)
 def source_url_identity(url):
     # A browser can display a Unicode path while storing the same URL as UTF-8
     # escapes. Keep reserved escapes such as %2F distinct from delimiters.
@@ -107,7 +109,9 @@ def diagnostic_sources(additional_runs=()):
                     continue
                 row = json.loads(line)
                 row = row.get("record", row)
-                if "packet_sha256" in row:
+                # Holdout comparisons identify a question packet. Other runners
+                # pin a corpus and explicitly declare their development use.
+                if "packet_sha256" in row or ("corpus_sha256" in row and row.get("diagnostic") is True):
                     diagnostic = row.get("diagnostic") is True
                     found |= diagnostic
                     if diagnostic:

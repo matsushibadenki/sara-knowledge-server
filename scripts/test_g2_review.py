@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from g2_source_isolation import expand_development_sources, source_url_identity, validate_frozen_sources
+from g2_source_isolation import diagnostic_sources, expand_development_sources, source_url_identity, validate_frozen_sources
 
 spec = importlib.util.spec_from_file_location("g2_review", Path(__file__).with_name("g2-review.py"))
 review = importlib.util.module_from_spec(spec)
@@ -101,6 +101,37 @@ class HeldoutReadinessTest(unittest.TestCase):
                             source_url_identity("https://example.org/manual/ja?version=1"))
         self.assertNotEqual(source_url_identity("https://example.org/manual?version=1"),
                             source_url_identity("https://example.org/manual?version=2"))
+
+    def test_historical_development_sources_are_excluded(self):
+        locations = (
+            "https://docs.aws.amazon.com/lambda/latest/dg/configuration-timeout.html",
+            "https://developer.mozilla.org/ja/docs/Web/HTTP/Reference/Headers/Access-Control-Max-Age",
+            "https://developer.mozilla.org/zh-CN/docs/Web/CSS/Reference/Properties/scroll-snap-type",
+            "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map/keys",
+            "https://docs.python.org/3.13/library/array.html",
+        )
+        excluded = diagnostic_sources()
+        for url in locations:
+            with self.subTest(url=url):
+                self.cases[0]["forbidden_sources"] = [{"url": url + "#section"}]
+                self.assertIn(self.cases[0]["id"], review.heldout_readiness(
+                    self.packet, self.approvals, used_sources=excluded)["overlap_case_ids"])
+
+    def test_corpus_diagnostic_loads_current_manifest_without_reusing_stale_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp, "comparison.jsonl")
+            for suffix in ("first", "second"):
+                url = f"https://example.org/development/{suffix}"
+                archive.write_text(json.dumps({"corpus_sha256": "fixture", "diagnostic": True,
+                                               "corpus_source_urls": [url]}) + "\n", encoding="utf-8")
+                sources = diagnostic_sources([archive])
+                self.assertIn(("url", url), sources)
+                if suffix == "second":
+                    self.assertNotIn(("url", "https://example.org/development/first"), sources)
+            archive.write_text(json.dumps({"corpus_sha256": "fixture", "diagnostic": False,
+                                           "corpus_source_urls": [url]}) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "No diagnostic manifest"):
+                diagnostic_sources([archive])
 
     def test_review_and_frozen_packet_exclude_translations_of_the_same_reference(self):
         japanese = "https://docs.python.org/ja/3.12/library/collections.html#collections.Counter"

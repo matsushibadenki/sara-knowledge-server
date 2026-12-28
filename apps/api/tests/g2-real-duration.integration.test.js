@@ -312,6 +312,8 @@ run('G2 compares trilingual duration answers and verifies release after changes'
   assert.equal(releases.length, discovery ? 12 : 9);
   const manifest = {
     model, digest: modelDigest, day, options, caps, budget, releases,
+    diagnostic: true,
+    corpus_source_urls: [...new Set(documents.flatMap(({ urls }) => urls))].sort(),
     ...(discovery && { discovery, routing_policy: useBounds ? 'reviewed_bounds' : 'reviewed_context' }),
     corpus_sha256: createHash('sha256').update(JSON.stringify(discovery ? { documents, holds, additionalQuestions } : { documents, holds })).digest('hex'),
   };

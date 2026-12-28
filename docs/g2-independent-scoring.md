@@ -75,6 +75,26 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_score_g2_independent.py
 
 **简体中文。** `freeze-heldout` 写入独立批准版本的模式和开发来源清单。运行器与评分器会依据清单及已存档诊断重新核对，因此批准后被用于诊断的页面也无法纳入正式比较。新诊断的清单覆盖完整语料，包括未进入排名的来源。旧日志提供各个已记录阶段的引用。如果诊断日志位于仓库之外，请在审核和评分命令中通过 `--development-run` 指定，并为运行器在 `G2_EVAL_DEVELOPMENT_RUNS` 写入路径数组。URL 或正文哈希不同的同源资料仍需人工确认。
 
+<a id="development-source-audit"></a>
+
+### December 28 source audit / 12月28日の出典再照合 / 12 月 28 日来源复查
+
+**English.** Registered 75 official page URLs recorded in six earlier duration and evidence-path diagnostics. The duration runner now declares development use and writes the complete source URL list in its JSONL manifest, so the independent-source check can exclude a page even if it never appeared in the ranked results. The scan rereads the archives and source inventory on every check and caches only URL normalization in memory. [Historical source inventory](../apps/api/tests/support/g2-historical-development-sources.json)
+
+**日本語。** 過去6件の時間回答・根拠経路の診断で記録した公式ページ75件を開発出典一覧に登録した。時間回答の比較ランナーは、今後のJSONLに開発利用の区分と全出典URLを保存する。検索順位に現れなかった資料も独立評価から除外できる。照合のたびにアーカイブと一覧を読み直し、URLの正規化結果だけをメモリで再利用する。 [過去の開発出典一覧](../apps/api/tests/support/g2-historical-development-sources.json)
+
+**简体中文。** 登记六次既往时长作答和证据路径诊断中记录的 75 个官方页面。时长对照运行器今后会在 JSONL 清单中标明开发用途并记录完整来源 URL，因此从未进入排名的资料也可从独立评估中排除。每次检查都重新读取归档和清单，仅在内存中复用 URL 规范化结果。 [既往开发来源清单](../apps/api/tests/support/g2-historical-development-sources.json)
+
+| Verification / 検証 / 验证 | Result / 結果 / 结果 |
+| --- | --- |
+| Source scan median, four alternating runs per version / 出典照合の中央値、変更前後各4回を交互に実施 / 来源扫描中位数，新旧版本各交替运行四次 | 1.74 → 0.61 s · 2.31 → 1.06 s |
+| Result equivalence for the same files / 同一ファイルでの集合一致 / 相同文件的集合一致 | 169 identities in each run / 各回169件一致 / 每次均为169项且一致 |
+| Eligible candidates / 適格候補 / 合格候选 | en 108 · ja 108 · zh-CN 108 |
+| Eligible human approvals / 有効な人手承認 / 有效人工批准 | en 0/100 · ja 19/100 · zh-CN 0/100 |
+| G2 Python contracts / G2 Python契約 / G2 Python 约定 | 40 passed / 40件通過 / 40 项通过 |
+
+The timing compares the old and new normalization on the same archive and manifest set on one local machine. / 同じアーカイブと出典一覧を使い、同じ開発機で正規化の変更前後を計測した。 / 在同一台本地开发机上，使用同一组归档和清单对照规范化修改前后的用时。
+
 ## Runtime results / 計測結果 / 运行指标
 
 **English.** Results report retrieval and total p50/p95, the number of queries with model dispatch, and input/output tokens per 1,000 queries for each arm and group. The p95 uses nearest rank. Missing measurements, mismatched declared conditions, and retrieval or token budget overruns stop scoring. Token rates describe model usage. Monetary costs, indexing, and human operations require separate measurements.
