@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { evaluatePruning, pruningExperiment } from './evidence-pruning.js';
+import { compareStagedPruning, evaluatePruning, pruningExperiment, stagedPruningExperiment } from './evidence-pruning.js';
 
 test('held-out cross-language regression rejects equal-width pruning and restores the full pack', () => {
   const { coverage, control } = pruningExperiment();
@@ -52,4 +52,50 @@ test('rejected-only validation cannot approve a smaller candidate and duplicate 
   expect(report.reason).toBe('no_supported_validation');
   expect(report.pack).toBe(pack);
   expect(() => evaluatePruning(pack, new Set([1]), [invalid, invalid])).toThrow('unique');
+});
+
+test('staged pruning compares equal-size candidates and keeps the baseline after a failed check', () => {
+  const { coverage, control, discoveryOverfit, finalRegression } = stagedPruningExperiment();
+  expect(coverage.accepted).toBe(true);
+  expect(coverage.heldOut.cases).toHaveLength(2);
+  expect(coverage.discovery[0].result.candidateBytes).toBe(control.discovery[0].result.candidateBytes);
+  expect(control.confirmation.regressions).toEqual(['zh', 'ja+zh']);
+  expect(control.heldOut).toBeNull();
+  expect(control.pack).toHaveLength(6);
+
+  expect(discoveryOverfit.selected).toBe('aggressive');
+  expect(discoveryOverfit.discovery.every(({ result }) => result.accepted)).toBe(true);
+  expect(discoveryOverfit.confirmation.accepted).toBe(false);
+  expect(discoveryOverfit.heldOut).toBeNull();
+  expect(discoveryOverfit.accepted).toBe(false);
+  expect(discoveryOverfit.pack).toHaveLength(6);
+  expect(discoveryOverfit.routeEvaluations).toBe(18);
+
+  expect(finalRegression.confirmation.accepted).toBe(true);
+  expect(finalRegression.heldOut.regressions).toEqual(['rollback']);
+  expect(finalRegression.accepted).toBe(false);
+  expect(finalRegression.pack).toHaveLength(6);
+});
+
+test('staged pruning honors the search budget and rejects renamed or reordered split overlaps', () => {
+  const pack = [{ id: 1, revision: 1 }, { id: 2, revision: 1 }, { id: 3, revision: 1 }];
+  const candidates = [
+    { name: 'first', keepIds: new Set([1, 2]) },
+    { name: 'second', keepIds: new Set([2]) },
+  ];
+  const lookup = (label, requiredIds) => ({ label, intent: 'exact_lookup', requiredIds });
+  const splits = {
+    discovery: [lookup('discovery', [1, 2])],
+    confirmation: [lookup('confirmation', [1])],
+    heldOut: [lookup('held-out', [2])],
+    searchBudget: 1,
+  };
+  const result = compareStagedPruning(pack, candidates, splits);
+  expect(result.discovery).toHaveLength(1);
+  expect(result.omittedCandidates).toBe(1);
+  expect(result.routeEvaluations).toBe(6);
+  expect(result.accepted).toBe(true);
+  expect(() => compareStagedPruning(pack, candidates, {
+    ...splits, heldOut: [lookup('reordered', [2, 1, 2])],
+  })).toThrow('must be disjoint');
 });
