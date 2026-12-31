@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { publicSummary, report } from './g2-operator-report.js';
+import { inspectOperatorLog } from './g2-operator-session.js';
 import { bulkArms, operatorPlan } from '../apps/api/tests/support/g2-operator-plan.js';
 
 const rates = { currency: 'JPY', labor_per_hour: 3600, stack_per_hour: 36 };
@@ -41,6 +45,34 @@ test('retains correctness and labels excluded time without claiming that the thr
   expect(report([first, second], rates, { timingExclusions: [annotation] }).time_saved).toBeNull();
   expect(() => report([first], rates, { timingExclusions: [{ ...annotation, operator: 'unknown' }] }))
     .toThrow('does not match a submitted task');
+});
+
+test('the session status uses saved order and timing exclusions without reporting answer content', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sara-operator-status-'));
+  const path = join(dir, 'operator.jsonl');
+  const [header, first] = session('participant', 0);
+  const records = [
+    { ...header, arms: bulkArms, tasks: ['correction', 'withdrawal'] },
+    { ...first, investigation_wait_seconds: 0.4, answer: 'private answer' },
+  ].map((row) => JSON.stringify(row)).join('\n');
+  try {
+    writeFileSync(path, records + '\n');
+    writeFileSync(path + '.timing-exclusions.json', JSON.stringify([
+      { task: 'correction', arm: 'sara', reason: 'assisted' },
+    ]));
+    writeFileSync(path + '.in-progress', '');
+    const status = inspectOperatorLog(path);
+    expect(status).toEqual({
+      operator: 'participant', mode: 'human', order: 0, submitted: 1, total_tasks: 6,
+      next: { task: 'correction', arm: 'rag' }, correct: 1, timing_exclusions: 1,
+      comparable_human_pairs: 0, in_progress: true, locked: false,
+    });
+    expect(JSON.stringify(status)).not.toContain('private answer');
+    writeFileSync(path, records);
+    expect(() => inspectOperatorLog(path)).toThrow('incomplete last line');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('publishes aggregate readiness and suppresses incomplete human timing and private fields', () => {

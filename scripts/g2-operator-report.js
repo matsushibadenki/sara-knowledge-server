@@ -206,13 +206,12 @@ export function publicSummary(result) {
   };
 }
 
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const publish = args[0] === '--public-summary';
-  const [ratePath, ...paths] = publish ? args.slice(1) : args;
-  assert(ratePath && paths.length, 'Usage: bun scripts/g2-operator-report.js [--public-summary] rates.json session.jsonl [session.jsonl …]');
-  const rates = JSON.parse(readFileSync(ratePath, 'utf8'));
-  const logs = paths.map((path) => readFileSync(path, 'utf8').trim().split('\n').map((line) => JSON.parse(line)));
+export function readOperatorLogs(paths, { requireCompleteLines = false } = {}) {
+  const logs = paths.map((path) => {
+    const contents = readFileSync(path, 'utf8');
+    if (requireCompleteLines) assert(contents.endsWith('\n'), 'Participant log has an incomplete last line');
+    return contents.trim().split('\n').map((line) => JSON.parse(line));
+  });
   const timingExclusions = paths.flatMap((path, index) => {
     let contents;
     try {
@@ -224,6 +223,16 @@ if (import.meta.main) {
     const [{ study, operator }] = logs[index];
     return JSON.parse(contents).map(({ task, arm, reason }) => ({ study, operator, task, arm, reason }));
   });
+  return { logs, timingExclusions };
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const publish = args[0] === '--public-summary';
+  const [ratePath, ...paths] = publish ? args.slice(1) : args;
+  assert(ratePath && paths.length, 'Usage: bun scripts/g2-operator-report.js [--public-summary] rates.json session.jsonl [session.jsonl …]');
+  const rates = JSON.parse(readFileSync(ratePath, 'utf8'));
+  const { logs, timingExclusions } = readOperatorLogs(paths);
   const result = report(logs, rates, { timingExclusions });
   console.log(JSON.stringify(publish ? publicSummary(result) : result, null, 2));
 }

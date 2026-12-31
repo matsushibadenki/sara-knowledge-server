@@ -1,12 +1,12 @@
 # Measuring correction work / 訂正作業の価値実証 / 更正作业的价值验证
 
-2026-12-23 · [Decision criteria / 判定基準 / 判定标准](success-criteria.md#g2-operations) · [Bulk-ledger protocol / 一括台帳での試験 / 批量台账试验](g2-bulk-ledger-2026-12-16.md) · [Independent review / 独立評価のレビュー / 独立评估审核](g2-independent-review-supplement-2026-12-09.md)
+2027-01-01 · [Decision criteria / 判定基準 / 判定标准](success-criteria.md#g2-operations) · [Bulk-ledger protocol / 一括台帳での試験 / 批量台账试验](g2-bulk-ledger-2026-12-16.md) · [Independent review / 独立評価のレビュー / 独立评估审核](g2-independent-review-supplement-2026-12-09.md)
 
 ## Measurement status / 測定状況 / 测量状态
 
 | Measure / 指標 / 指标 | Snapshot / 現況 / 当前结果 |
 | --- | --- |
-| Independently eligible human approvals / 独立評価に算入できる人手承認 / 可计入独立评估的人工批准 | English 0/100 · 日本語 19/100 · 简体中文 0/100 |
+| Independently eligible human approvals / 独立評価に算入できる人手承認 / 可计入独立评估的人工批准 | English 7/100 · 日本語 19/100 · 简体中文 0/100 |
 | Automated correction and withdrawal correctness per arm / 自動試験の訂正・撤回の正確性（各方式） / 自动更正及撤回正确数（每组） | SARA 12/12 · per-entry RAG 12/12 · bulk RAG 12/12 |
 | Eligible hands-on pairs vs bulk RAG / 一括RAGと比較できる実作業時間の対 / 可与批量 RAG 比较的有效人工计时配对 | 0 |
 | Completed human order groups / 完了した人手試験の実施順グループ / 已完成人工试验的顺序组 | 0/6 |
@@ -19,6 +19,8 @@
 **简体中文。** 重新汇总已提交的独立审核，每种语言均有 108 道合格候选。保存的未完成会话中，更正任务的三种方案均通过评分。两份 RAG 提交由 AI 操作，SARA 提交中也有应排除的计时。该会话的撤回任务未完成，评分保留为演练记录。六种自动顺序用于测量准确性和响应等待。待所有顺序组完成同等正确性下与批量 RAG 的人工配对计时后，再判定是否达到 30%。后续计时使用新会话，并单独保留辅助操作记录。
 
 ## Reproduce the gate / 判定の再現 / 复现判定
+
+[Isolated local launcher and terminal rehearsal / 隔離環境の起動と端末試験 / 隔离环境启动与终端演练](g2-operator-local.md)
 
 ```sh
 python3 scripts/g2-review.py check docs/g2-independent-review-candidates-2026-12-05.json \
